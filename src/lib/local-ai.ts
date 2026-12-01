@@ -5,10 +5,17 @@
  *  - webllm: WebLLM (MLC, WebGPU) — best quality
  *  - chrome: Chrome built-in LanguageModel (Gemini Nano)
  */
-import { pipeline, env, type TextGenerationPipeline } from "@huggingface/transformers";
+/** Browser-only engines. Heavy packages load on demand so the server build stays light. */
 
-env.allowLocalModels = true;
-env.useBrowserCache = true;
+async function loadTransformersModule() {
+  if (typeof window === "undefined") {
+    throw new Error("Local Transformers models only run in the browser.");
+  }
+  const mod = await import("@huggingface/transformers");
+  mod.env.allowLocalModels = true;
+  mod.env.useBrowserCache = true;
+  return mod;
+}
 
 export type Engine = "transformers" | "webllm" | "chrome";
 
@@ -92,6 +99,7 @@ export async function checkChromeAI(): Promise<"available" | "downloadable" | "u
 
 async function loadTransformers(modelId: TransformersModel, onProgress?: (p: LoadProgress) => void): Promise<EngineInstance> {
   onProgress?.({ status: "initiate" });
+  const { pipeline } = await loadTransformersModule();
   const pipe = await pipeline("text-generation", modelId, {
     dtype: "q4",
     progress_callback: (progress: any) => {
@@ -106,7 +114,7 @@ async function loadTransformers(modelId: TransformersModel, onProgress?: (p: Loa
     engine: "transformers",
     model: modelId,
     generate: async (prompt, opts) => {
-      const result = await (pipe as TextGenerationPipeline)(prompt, {
+      const result = await pipe(prompt, {
         max_new_tokens: opts.maxNewTokens ?? 512,
         temperature: opts.temperature ?? 0.7,
         do_sample: true,
@@ -120,6 +128,9 @@ async function loadTransformers(modelId: TransformersModel, onProgress?: (p: Loa
 }
 
 async function loadWebLLM(modelId: WebLLMModel, onProgress?: (p: LoadProgress) => void): Promise<EngineInstance> {
+  if (typeof window === "undefined") {
+    throw new Error("WebLLM only runs in the browser.");
+  }
   const { CreateMLCEngine } = await import("@mlc-ai/web-llm");
   onProgress?.({ status: "initiate" });
   const engine = await CreateMLCEngine(modelId, {
@@ -137,19 +148,19 @@ async function loadWebLLM(modelId: WebLLMModel, onProgress?: (p: LoadProgress) =
     generate: async (prompt, opts) => {
       const reply = await engine.chat.completions.create({
         messages: [{ role: "user", content: prompt }],
-        max_tokens: opts.maxNewTokens ?? 512,
         temperature: opts.temperature ?? 0.7,
+        max_tokens: opts.maxNewTokens ?? 512,
       });
       return reply.choices[0]?.message?.content?.trim() ?? "";
     },
     stream: async (prompt, opts) => {
-      let full = "";
       const stream = await engine.chat.completions.create({
         messages: [{ role: "user", content: prompt }],
-        max_tokens: opts.maxNewTokens ?? 512,
         temperature: opts.temperature ?? 0.7,
+        max_tokens: opts.maxNewTokens ?? 512,
         stream: true,
       });
+      let full = "";
       for await (const chunk of stream) {
         const token = chunk.choices[0]?.delta?.content ?? "";
         if (token) {
@@ -166,12 +177,12 @@ async function loadWebLLM(modelId: WebLLMModel, onProgress?: (p: LoadProgress) =
 }
 
 async function loadChrome(onProgress?: (p: LoadProgress) => void): Promise<EngineInstance> {
-  // @ts-expect-error Chrome built-in
-  if (typeof window === "undefined" || !window.LanguageModel) {
-    throw new Error("Chrome LanguageModel not available. Use Chrome 148+ desktop.");
-  }
   onProgress?.({ status: "initiate" });
-  // @ts-expect-error
+  const status = await checkChromeAI();
+  if (status === "unavailable") {
+    throw new Error("Chrome built-in AI is not available in this browser.");
+  }
+  // @ts-expect-error Chrome built-in
   const session = await window.LanguageModel.create({
     monitor(m: any) {
       m.addEventListener("downloadprogress", (e: any) => {
@@ -179,94 +190,80 @@ async function loadChrome(onProgress?: (p: LoadProgress) => void): Promise<Engin
       });
     },
   });
+  onProgress?.({ status: "ready" });
   return {
     engine: "chrome",
     model: "chrome-nano",
     generate: async (prompt, opts) => {
-      // @ts-expect-error
-      const text = await session.prompt(prompt, {
+      const result = await session.prompt(prompt, {
         temperature: opts.temperature ?? 0.7,
       });
-      return String(text).trim();
+      return String(result).trim();
     },
-    stream: async (prompt, opts) => {
-      // @ts-expect-error
-      const stream = session.promptStreaming(prompt, {
-        temperature: opts.temperature ?? 0.7,
-      });
-      let full = "";
-      for await (const chunk of stream) {
-        const token = String(chunk);
-        full += token;
-        opts.onToken(token);
-      }
-      return full.trim();
+    unload: async () => {
+      session.destroy?.();
     },
   };
-}
-
-export async function loadEngine(
-  engine: Engine,
-  modelId: LocalModelId,
-  onProgress?: (p: LoadProgress) => void,
-): Promise<EngineInstance> {
-  if (current && current.engine === engine && current.model === modelId) return current;
-  if (loading) return loading;
-
-  loading = (async () => {
-    try {
-      let instance: EngineInstance;
-      if (engine === "transformers") instance = await loadTransformers(modelId as TransformersModel, onProgress);
-      else if (engine === "webllm") instance = await loadWebLLM(modelId as WebLLMModel, onProgress);
-      else instance = await loadChrome(onProgress);
-      current = instance;
-      onProgress?.({ status: "ready" });
-      return instance;
-    } finally {
-      loading = null;
-    }
-  })();
-
-  return loading;
 }
 
 export async function generateWithEngine(
   engine: Engine,
   modelId: LocalModelId,
   prompt: string,
-  options: { maxNewTokens?: number; temperature?: number; onProgress?: (p: LoadProgress) => void; onToken?: (token: string) => void } = {},
+  opts: {
+    maxNewTokens?: number;
+    temperature?: number;
+    onProgress?: (p: LoadProgress) => void;
+    onToken?: (token: string) => void;
+  } = {},
 ): Promise<string> {
-  const instance = await loadEngine(engine, modelId, options.onProgress);
-  if (options.onToken && instance.stream) {
-    return instance.stream(prompt, {
-      maxNewTokens: options.maxNewTokens,
-      temperature: options.temperature,
-      onToken: options.onToken,
+  if (current && (current.engine !== engine || current.model !== modelId)) {
+    await current.unload?.();
+    current = null;
+  }
+  if (!current) {
+    if (!loading) {
+      loading = (async () => {
+        if (engine === "chrome") return loadChrome(opts.onProgress);
+        if (engine === "webllm") return loadWebLLM(modelId as WebLLMModel, opts.onProgress);
+        return loadTransformers(modelId as TransformersModel, opts.onProgress);
+      })();
+    }
+    try {
+      current = await loading;
+    } finally {
+      loading = null;
+    }
+  }
+  opts.onProgress?.({ status: "ready" });
+  if (opts.onToken && current.stream) {
+    return current.stream(prompt, {
+      maxNewTokens: opts.maxNewTokens,
+      temperature: opts.temperature,
+      onToken: opts.onToken,
     });
   }
-  return instance.generate(prompt, options);
+  return current.generate(prompt, {
+    maxNewTokens: opts.maxNewTokens,
+    temperature: opts.temperature,
+  });
 }
 
 export async function unloadCurrentEngine(): Promise<void> {
-  if (current?.unload) {
-    await current.unload();
+  if (current) {
+    await current.unload?.();
+    current = null;
   }
-  current = null;
 }
 
-export function getCurrentEngine(): { engine: Engine; model: LocalModelId } | null {
-  return current ? { engine: current.engine, model: current.model } : null;
-}
-
-/** Chrome Summarizer helper (no key). Returns null if unavailable. */
-export async function summarizeWithChrome(text: string, type: "key-points" | "tldr" | "teaser" = "key-points"): Promise<string | null> {
-  if (typeof window === "undefined" || !("Summarizer" in window)) return null;
+export async function summarizeWithChrome(text: string): Promise<string> {
+  const status = await checkChromeAI();
+  if (status === "unavailable") throw new Error("Chrome AI unavailable");
+  // @ts-expect-error Chrome built-in
+  const session = await window.LanguageModel.create();
   try {
-    // @ts-expect-error
-    const summarizer = await window.Summarizer.create({ type, format: "plain-text" });
-    // @ts-expect-error
-    return await summarizer.summarize(text);
-  } catch {
-    return null;
+    return String(await session.prompt(`Summarise this for a Kenyan JSS teacher:\n\n${text}`)).trim();
+  } finally {
+    session.destroy?.();
   }
 }
