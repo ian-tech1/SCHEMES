@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
-import { GROK_PROVIDERS, authClient, authEnabled, signIn } from "@/lib/auth/client";
+import { GROK_PROVIDERS, authClient, authEnabled, signIn, signInWithGoogle } from "@/lib/auth/client";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { buttonClass, fieldClass, Field } from "@/components/bits";
 import { updateProfile } from "@/lib/cbe.functions";
@@ -135,8 +135,34 @@ function Login() {
         </button>
       </form>
       <div className="mt-4 space-y-2">
+        {authEnabled ? (
+          <button
+            type="button"
+            className={`${buttonClass("ghost")} w-full`}
+            onClick={() => {
+              setError("");
+              setBusy(true);
+              void signInWithGoogle({ callbackURL: "/desk" })
+                .catch((err: unknown) => {
+                  return signIn("grok-google", { callbackURL: "/desk" }).catch(() => {
+                    throw err;
+                  });
+                })
+                .catch((err: unknown) => {
+                  setError(
+                    err instanceof Error
+                      ? err.message
+                      : "Google sign-in did not finish. Use email and password, or ask the admin to set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in Vercel.",
+                  );
+                })
+                .finally(() => setBusy(false));
+            }}
+          >
+            Continue with Google
+          </button>
+        ) : null}
         {authEnabled && grokOAuthEnabled
-          ? GROK_PROVIDERS.map((provider) => (
+          ? GROK_PROVIDERS.filter((p) => p.providerId !== "grok-google").map((provider) => (
               <button
                 key={provider.providerId}
                 type="button"
@@ -153,7 +179,10 @@ function Login() {
             ))
           : null}
       </div>
-      <p className="mt-2 text-xs text-ink/60">Google and X sign-in open through the Grok account. Email and password stay on this site if that window does not finish.</p>
+      <p className="mt-2 text-xs text-ink/60">
+        Google sign-in uses your Google account on this site when Google OAuth is configured in Vercel.
+        Email and password always work on this site if the Google window does not finish.
+      </p>
       <a className="mt-4 text-sm font-semibold text-leaf" href={waLink("254723278526")} target="_blank" rel="noreferrer">
         WhatsApp {IAN_NAME}
       </a>
