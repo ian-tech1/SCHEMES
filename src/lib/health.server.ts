@@ -1,12 +1,7 @@
 /**
  * Deployment self-check (server-only).
- *
- * Answers the questions a failed Vercel deploy raises — which database is
- * actually connected, did the migrations run, is a signing secret configured,
- * is the public URL right — as JSON, so the `/status` page and an uptime
- * monitor can both read it without server logs.
  */
-import { authConfigured } from "./auth/server";
+import { authConfigured, nativeGoogleConfigured } from "./auth/server";
 import { emailAndPasswordEnabled } from "./auth/email-password";
 import { dbSource, ensureDbReady, getSql } from "./db";
 import { loadDarajaRuntime } from "./integration-vars.server";
@@ -86,7 +81,6 @@ function versionOf(version: string): [number, number] {
   return [major, minor];
 }
 
-/** Build the report. Never throws — a broken database is reported, not raised. */
 export async function healthReport(): Promise<HealthReport> {
   let bootstrapError: string | null = null;
   try {
@@ -118,7 +112,6 @@ export async function healthReport(): Promise<HealthReport> {
   };
   const checks: HealthCheck[] = [];
 
-  // Database
   if (db.error || bootstrapError) {
     checks.push({
       id: "database",
@@ -146,7 +139,6 @@ export async function healthReport(): Promise<HealthReport> {
     });
   }
 
-  // Migrations
   if (db.pending.length) {
     checks.push({
       id: "migrations",
@@ -163,7 +155,6 @@ export async function healthReport(): Promise<HealthReport> {
     });
   }
 
-  // Auth
   checks.push({
     id: "auth",
     label: "Sign-in",
@@ -171,6 +162,15 @@ export async function healthReport(): Promise<HealthReport> {
     detail: authConfigured
       ? `Email and password sign-in is on${emailAndPasswordEnabled ? "" : " (only when a provider is configured)"}.`
       : "Sign-in is switched off (VITE_AUTH_ENABLED=false). Every visitor shares the dev user.",
+  });
+
+  checks.push({
+    id: "google-oauth",
+    label: "Google sign-in",
+    status: nativeGoogleConfigured ? "ok" : isProduction() ? "warn" : "ok",
+    detail: nativeGoogleConfigured
+      ? "Native Google OAuth is configured (GOOGLE_CLIENT_ID + GOOGLE_CLIENT_SECRET)."
+      : "GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET are not set. Continue with Google will fail on Vercel until you add them and register https://YOUR_DOMAIN/api/auth/callback/google in Google Cloud Console.",
   });
 
   checks.push({
@@ -233,7 +233,7 @@ export async function healthReport(): Promise<HealthReport> {
       darajaParty = saved.partyB || darajaShort;
       if (saved.callbackUrl.startsWith("https://")) callback = saved.callbackUrl;
     } catch {
-      // Reported with the database check when the table is missing.
+      // ignore
     }
   }
   const darajaPay = Boolean(darajaShort && darajaPass && callback);
@@ -246,7 +246,6 @@ export async function healthReport(): Promise<HealthReport> {
       : "The M-Pesa prompt is not fully set. Add the Daraja key, secret, shortcode, passkey and HTTPS callback under School variables.",
   });
 
-  // Runtime
   const [major] = versionOf(process.version);
   checks.push({
     id: "runtime",
