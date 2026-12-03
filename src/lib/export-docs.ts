@@ -520,6 +520,7 @@ async function buildPdf(doc: ExportDoc): Promise<Blob> {
     if (data.vocabulary?.length) tocRows.push({ label: "Words to know", page: 0 });
     (data.sections ?? []).forEach((section, index) => tocRows.push({ label: `${index + 1}. ${section.heading}`, page: 0 }));
     if (data.tryThis?.length) tocRows.push({ label: "Exercise", page: 0 });
+    if (data.assignment?.length) tocRows.push({ label: "Assignment", page: 0 });
     if (data.remember?.length) tocRows.push({ label: "Remember", page: 0 });
     const drawContents = () => {
       let cy = 40;
@@ -586,6 +587,11 @@ async function buildPdf(doc: ExportDoc): Promise<Blob> {
       sectionPages.set("Exercise", pdf.getNumberOfPages());
       chapterHeading("Exercise", 13);
       data.tryThis.forEach((item, index) => writeText(`${index + 1}. ${item.replace(/^\d+\.\s*/, "")}`));
+    }
+    if (data.assignment?.length) {
+      sectionPages.set("Assignment", pdf.getNumberOfPages());
+      chapterHeading("Assignment", 13);
+      data.assignment.forEach((item, index) => writeText(`${index + 1}. ${item.replace(/^Assignment\s*\d+[.)]?\s*/i, "")}`));
     }
     if (data.remember?.length) {
       sectionPages.set("Remember", pdf.getNumberOfPages());
@@ -916,6 +922,10 @@ async function buildDocx(doc: ExportDoc): Promise<Blob> {
     if (data.tryThis?.length) {
       children.push(heading("Exercise"));
       data.tryThis.forEach((item, index) => children.push(p(`${index + 1}. ${item.replace(/^\d+\.\s*/, "")}`)));
+    }
+    if (data.assignment?.length) {
+      children.push(heading("Assignment"));
+      data.assignment.forEach((item, index) => children.push(p(`${index + 1}. ${item.replace(/^Assignment\s*\d+[.)]?\s*/i, "")}`)));
     }
     if (data.remember?.length) {
       children.push(heading("Remember"));

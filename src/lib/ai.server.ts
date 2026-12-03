@@ -230,11 +230,12 @@ Write learner notes JSON that still teaches the subject, not study tips:
   const coverage = [...new Set([...selected, ...legacy.map((item) => `${b.strand}: ${item}`)].filter((item) => !item.endsWith(": ")))].slice(0, 12);
   const contents = coverage.map((item, index) => {
     const [strand, ...parts] = item.split(":");
-    return `{"strand":"${strand?.trim() || b.strand}","substrand":"${parts.join(":").trim() || b.substrand}","page":${index + 2}}`;
+    return `{"strand":"${strand?.trim() || b.strand}","substrand":"${parts.join(":").trim() || b.substrand}","page":${index + 3}}`;
   }).join(",\n    ");
   return `Write concise, classroom-ready full learner notes for ${b.grade} ${b.subject}. Use Kenyan English and stay strictly within the selected scope. Finish each selected sub-strand before the next. This is an original teaching resource, not an official textbook; never invent source-book page references.
-Required order: summary; contents; 3 measurable outcomes; prerequisite; 6–8 useful vocabulary terms; one numbered section for EACH selected sub-strand; 8 varied practice questions; 8 matching worked solutions; 4 common mistakes with corrections; 5 recap points. Keep explanations direct and age-appropriate. Do not pad with generic uses, repeat sections, or add unselected topics.
-In each section, include the exact strand and sub-strand, then 4–5 labelled categories: "Concept and vocabulary", "Rules or key ideas", "Method or steps", "Application", and "Common misconception". Each category is a short, specific teaching paragraph. Give exactly 2 distinct worked examples for each sub-strand, with clear steps and a final answer. For Mathematics, examples and practice must test the named mathematical idea, use correct rules and units, and show a check where suitable. For other subjects, use evidence and examples genuinely relevant to that sub-strand.
+Follow the uploaded school-note layout: identify grade and learning area, then print STRAND and SUB-STRAND clearly, give the topic heading, introduce and explain the idea in short connected teaching paragraphs, state definitions/rules/steps where they belong, show worked examples, and set EXERCISE and ASSIGNMENT sections. Keep learner-facing wording natural; do not force the same generic category labels into every subject.
+Required order: summary; contents; 3 measurable outcomes; prerequisite; 6–8 useful vocabulary terms; one numbered section for EACH selected sub-strand; 8 varied practice questions under EXERCISE; 3–5 distinct follow-up tasks under ASSIGNMENT; 8 matching worked exercise solutions; 4 common mistakes with corrections; 5 recap points. Keep explanations direct and age-appropriate. Do not pad with generic uses, repeat sections, or add unselected topics.
+In each section, include the exact strand and sub-strand, a concise introduction/meaning, relevant subject-specific rules or a numbered method, and at least 4 short labelled teaching blocks only when useful. Labels should read like the supplied notes (for example Introduction, Meaning, Rules, Steps, or Safety), not generic filler. Give exactly 2 distinct worked examples for each sub-strand, with clear steps and a final answer. For Mathematics, examples and practice must test the named mathematical idea, use correct rules and units, and show a check where suitable. For other subjects, use evidence and examples genuinely relevant to that sub-strand.
 Return valid JSON only in this shape (empty paragraphs are permitted when categories are supplied):
 {
   "summary": "A concise paragraph naming the grade, strand and central idea.",
@@ -242,8 +243,9 @@ Return valid JSON only in this shape (empty paragraphs are permitted when catego
   "prerequisite": "Prior knowledge needed.",
   "contents": [${contents}],
   "vocabulary": [{"term":"...","meaning":"clear learner-friendly definition"}],
-  "sections": [{"heading":"1. Sub-strand name","strand":"${b.strand}","substrand":"selected sub-strand","categories":[{"label":"Concept and vocabulary","content":"..."},{"label":"Rules or key ideas","content":"..."},{"label":"Method or steps","content":"..."},{"label":"Application","content":"..."},{"label":"Common misconception","content":"..."}],"paragraphs":[],"examples":["Question; numbered working; answer.","Different question; numbered working; answer."]}],
+  "sections": [{"heading":"1. Sub-strand name","strand":"${b.strand}","substrand":"selected sub-strand","categories":[{"label":"Introduction","content":"..."},{"label":"Meaning","content":"..."},{"label":"Rules or steps","content":"..."},{"label":"Subject-specific teaching point","content":"..."}],"paragraphs":[],"examples":["Question; numbered working; answer.","Different question; numbered working; answer."]}],
   "tryThis": ["Eight distinct questions, easy to harder, no answers alongside them"],
+  "assignment": ["Three to five original follow-up tasks, distinct from the exercise and scoped to the selected sub-strands"],
   "answerKey": ["One fully worked answer per question, in matching order"],
   "answerKeyNote": "Model solutions for the teacher.",
   "remember": ["Five useful recap points"],
@@ -759,7 +761,9 @@ export async function writeCbe(
   personalKey?: string,
 ): Promise<unknown> {
   const researchDisabled = process.env.DISABLE_PUBLIC_RESEARCH?.trim().toLowerCase() === "true";
-  const researchSources = researchDisabled ? [] : await collectPublicResearch(brief);
+  // Notes follow the teacher-selected scope and supplied note indexes; fetching
+  // public pages adds latency without improving the requested textbook-style format.
+  const researchSources = researchDisabled || brief.kind === "notes" ? [] : await collectPublicResearch(brief);
   const groundedBrief: Brief = { ...brief, researchSources };
   const provenance = (mode: GenerationProvenance["mode"], writer = "Manus AI"): GenerationProvenance => {
     const sources = researchSources.map(({ title, url, license, retrievedAt, retrieval }) => ({ title, url, license, retrievedAt, retrieval }));

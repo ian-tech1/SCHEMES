@@ -28,7 +28,7 @@ const brief: Brief = {
   lessonMinutes: 40,
 };
 
-test("full-notes prompt uses selected sub-strands, labelled teaching categories and concise worked practice", () => {
+test("full-notes prompt follows the uploaded school-note sequence and includes a separate assignment", () => {
   const prompt = notesSchema({
     ...brief,
     grade: "Grade 9",
@@ -39,10 +39,12 @@ test("full-notes prompt uses selected sub-strands, labelled teaching categories 
     selectedTopics: [{ strand: "Numbers", topic: "Integers", pagesFrom: "", pagesTo: "", subtopics: [{ title: "Operations on integers", pagesFrom: "", pagesTo: "" }] }],
     depth: "full",
   });
-  assert.match(prompt, /one numbered section for EACH selected sub-strand/i);
-  assert.match(prompt, /Concept and vocabulary/);
+  assert.match(prompt, /Follow the uploaded school-note layout/i);
+  assert.match(prompt, /STRAND and SUB-STRAND clearly/i);
+  assert.match(prompt, /distinct follow-up tasks under ASSIGNMENT/i);
+  assert.match(prompt, /Introduction, Meaning, Rules, Steps, or Safety/i);
   assert.match(prompt, /exactly 2 distinct worked examples/);
-  assert.match(prompt, /8 varied practice questions/);
+  assert.match(prompt, /8 varied practice questions under EXERCISE/i);
   assert.match(prompt, /For Mathematics, examples and practice must test the named mathematical idea/i);
   assert.doesNotMatch(prompt, /five distinct worked examples|12 to 20 topic-specific questions|20 exercise questions/);
 });

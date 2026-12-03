@@ -40,6 +40,7 @@ test("full-note gate rejects outlines and incomplete answers", () => {
   const audit = auditAiDocument(brief({ depth: "full" }), shortNotes);
   assert.equal(audit.passed, false);
   assert.equal(audit.gates.find((gate) => gate.name === "Document completeness")?.passed, false);
+  assert.match(audit.gates.find((gate) => gate.name === "Document completeness")?.detail ?? "", /separate assignment tasks/i);
   assert.equal(audit.gates.find((gate) => gate.name === "Teaching depth")?.passed, true, "the selected sub-strand is represented even though its teaching content is incomplete");
   assert.equal(audit.gates.find((gate) => gate.name === "Worked practice and answer key")?.passed, false);
 });

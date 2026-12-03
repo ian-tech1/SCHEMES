@@ -455,7 +455,7 @@ function LessonPackView({ body }: { body: LessonPlanPackBody }) {
 
 function NotesView({ body }: { body: NotesBody }) {
   const full = (body.sections?.length ?? 0) >= 5 || (body.sections ?? []).some((section) => (section.categories?.length ?? 0) >= 4);
-  const words = [body.summary, ...(body.sections ?? []).flatMap((section) => [...(section.paragraphs ?? []), ...(section.categories ?? []).map((item) => item.content), ...(section.examples ?? [])])].join(" ").split(/\s+/).filter(Boolean).length;
+  const words = [body.summary, ...(body.sections ?? []).flatMap((section) => [...(section.paragraphs ?? []), ...(section.categories ?? []).map((item) => item.content), ...(section.examples ?? [])]), ...(body.tryThis ?? []), ...(body.assignment ?? [])].join(" ").split(/\s+/).filter(Boolean).length;
   const minutes = Math.max(1, Math.round(words / 130));
   return (
     <article className="space-y-7">
@@ -470,7 +470,7 @@ function NotesView({ body }: { body: NotesBody }) {
           <span className="rounded-full border border-paper/25 px-3 py-1">About {minutes} min read</span>
         </div>
       </section>
-      <p className="text-sm text-ink/70">Start with the contents and learning goals. Study each section, try the worked examples, then complete the exercise before checking the answers.</p>
+      <p className="text-sm text-ink/70">Start with the contents and learning goals. Study each section, follow the worked examples, complete the exercise, then work through the separate assignment before checking the exercise answers.</p>
       {body.contents?.length ? (
         <section className="rounded-2xl border border-line bg-paper p-5 shadow-sm">
           <AnchoredHeading id="notes-contents">Contents</AnchoredHeading>
@@ -541,6 +541,11 @@ function NotesView({ body }: { body: NotesBody }) {
         <AnchoredHeading id="notes-exercise">Exercise</AnchoredHeading>
         <ol className="mt-3 list-decimal space-y-2 pl-5">{(body.tryThis ?? []).map((item) => <li key={item}>{item.replace(/^\d+\.\s*/, "")}</li>)}</ol>
       </section>
+      {body.assignment?.length ? <section className="rounded-2xl border-2 border-leaf bg-leaf/5 p-5">
+        <AnchoredHeading id="notes-assignment">Assignment</AnchoredHeading>
+        <p className="mt-1 text-sm text-ink/70">Complete these follow-up tasks separately from the in-chapter exercise.</p>
+        <ol className="mt-3 list-decimal space-y-2 pl-5">{body.assignment.map((item) => <li key={item}>{item.replace(/^Assignment\s*\d+[.)]?\s*/i, "")}</li>)}</ol>
+      </section> : null}
       {body.answerKey?.length ? <details className="rounded-xl border border-line bg-paper p-4">
         <summary className="cursor-pointer font-semibold">Answers to the exercise</summary>
         <p className="mt-2 text-xs text-ink/70">{body.answerKeyNote || "Model solutions. Check every figure against the approved text before marking."}</p>

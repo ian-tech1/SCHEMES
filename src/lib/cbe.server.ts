@@ -1078,6 +1078,7 @@ function normalizeNotes(raw: unknown, input: GenInput): NotesBody {
   const vocab = Array.isArray(rec.vocabulary) ? rec.vocabulary : [];
   const sections = Array.isArray(rec.sections) ? rec.sections : [];
   const practice = blockList(rec.tryThis, full ? 10 : 4, full ? 700 : 420);
+  const assignment = blockList(rec.assignment, full ? 5 : 3, 700);
   const topic = flattenTopicSelections(input.selectedTopics ?? [])[0];
   const focus = topic ? `${topic.topic} — ${topic.subtopic}` : input.substrand || input.strand;
   const notes: NotesBody = {
@@ -1103,6 +1104,7 @@ function normalizeNotes(raw: unknown, input: GenInput): NotesBody {
       };
     }),
     tryThis: practice,
+    assignment: full ? assignment : [],
     answerKey: blockList(rec.answerKey, full ? 10 : 4, full ? 1800 : 1000),
     answerKeyNote: text(rec.answerKeyNote, 600) || "Model solutions for the teacher. Check every figure, unit and example against the approved text before marking.",
     remember: list(rec.remember, full ? 12 : 4, 280),
@@ -1133,6 +1135,9 @@ function normalizeNotes(raw: unknown, input: GenInput): NotesBody {
   }
   if (full && (notes.vocabulary.filter((item) => item.term && item.meaning).length < 6 || practice.length < 8 || practice.length > 10 || (notes.answerKey?.length ?? 0) !== practice.length || (notes.mistakes?.length ?? 0) < 4 || (notes.remember?.length ?? 0) < 4)) {
     throw new Error(`Full notes for ${focus} must include vocabulary, eight to ten practice questions with matching answers, a recap and common mistakes. Retry generation.`);
+  }
+  if (full && (assignment.length < 3 || assignment.some((item) => practice.some((exercise) => item.toLowerCase() === exercise.toLowerCase())))) {
+    throw new Error(`Full notes for ${focus} need at least three separate assignment tasks, distinct from the exercise. Retry generation.`);
   }
   if (practice.length < minimumPractice || (notes.answerKey?.length ?? 0) !== practice.length || notes.sections.some((section) => (full ? (section.categories?.length ?? 0) < 4 && section.paragraphs.length < 2 : (section.categories?.length ?? 0) < 1 && section.paragraphs.length < 1) || section.examples.length < (full ? 2 : 1))) {
     throw new Error(`Notes for ${focus} are missing explanations, examples, practice, or matching answers. Retry generation.`);

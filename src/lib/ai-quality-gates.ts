@@ -66,6 +66,8 @@ function structureChecks(brief: Brief, output: Record<string, unknown>): string[
     if (sections.length < expectedSections) failures.push(`Notes need at least ${expectedSections} developed sections.`);
     if (vocabulary.filter((item) => text(asRecord(item).term) && text(asRecord(item).meaning)).length < expectedVocabulary) failures.push(`Notes need at least ${expectedVocabulary} vocabulary terms with meanings.`);
     if (brief.depth === "full") {
+      const assignment = list(output, "assignment").filter((item) => text(item));
+      if (assignment.length < 3 || assignment.length > 5) failures.push("Full notes need three to five separate assignment tasks in addition to the exercise.");
       const thin = sections.filter((section) => {
         const categories = list(section, "categories").filter((category) => text(asRecord(category).label) && text(asRecord(category).content));
         return categories.length < 4 && list(section, "paragraphs").filter((paragraph) => text(paragraph)).length < 2;

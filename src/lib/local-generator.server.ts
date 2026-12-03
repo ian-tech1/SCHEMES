@@ -328,53 +328,53 @@ function teachingExamples(family: ReturnType<typeof noteFamily>, strand: string,
 function mathTeachingCategories(topic: string): { label: string; content: string }[] {
   const t = topic.toLowerCase();
   if (/integer|directed|negative/.test(t)) return [
-    { label: "Concept and vocabulary", content: "Integers are whole numbers, their negatives, and zero. On a number line, numbers farther right are greater; zero is neither positive nor negative." },
+    { label: "Meaning", content: "Integers are whole numbers, their negatives, and zero. On a number line, numbers farther right are greater; zero is neither positive nor negative." },
     { label: "Rules", content: "Adding a negative moves left; adding a positive moves right. Subtracting a number means adding its opposite. Like signs give a positive product or quotient; unlike signs give a negative one." },
-    { label: "Method", content: "For addition, compare distances from zero and keep the sign of the larger absolute value. For subtraction, add the opposite. For multiplication or division, decide the sign first, then calculate absolute values." },
-    { label: "Application", content: "Integers can describe values above or below zero, or gains and losses. Keep the sign attached to the value and check the result on a number line or with the inverse operation." },
-    { label: "Common misconception", content: "A negative sign does not always make the answer negative: subtracting a negative changes to addition, and two negative factors have a positive product." },
+    { label: "Steps", content: "For addition, compare distances from zero and keep the sign of the larger absolute value. For subtraction, add the opposite. For multiplication or division, decide the sign first, then calculate absolute values." },
+    { label: "Check your answer", content: "Integers can describe values above or below zero, or gains and losses. Keep the sign attached to the value and check the result on a number line or with the inverse operation." },
+    { label: "Common error", content: "A negative sign does not always make the answer negative: subtracting a negative changes to addition, and two negative factors have a positive product." },
   ];
   if (/fraction/.test(t)) return [
-    { label: "Concept and vocabulary", content: "A fraction names equal parts of a whole: the denominator counts the equal parts and the numerator counts selected parts." },
+    { label: "Meaning", content: "A fraction names equal parts of a whole: the denominator counts the equal parts and the numerator counts selected parts." },
     { label: "Rules", content: "Add or subtract fractions using a common denominator. Multiply numerator and denominator by the same non-zero number to make an equivalent fraction." },
-    { label: "Method", content: "Find a common denominator, rewrite each fraction, combine numerators, keep the denominator, and simplify where possible." },
-    { label: "Application", content: "Fractions describe parts of a measured quantity or shared whole. Check that the answer is a sensible size compared with the starting fractions." },
-    { label: "Common misconception", content: "Do not add denominators when combining fractions; the denominator names the size of the equal parts." },
+    { label: "Steps", content: "Find a common denominator, rewrite each fraction, combine numerators, keep the denominator, and simplify where possible." },
+    { label: "Check your answer", content: "Fractions describe parts of a measured quantity or shared whole. Check that the answer is a sensible size compared with the starting fractions." },
+    { label: "Common error", content: "Do not add denominators when combining fractions; the denominator names the size of the equal parts." },
   ];
   if (/percent|percentage|discount/.test(t)) return [
-    { label: "Concept and vocabulary", content: "Percent means per hundred. Write p% as p/100 or as a decimal before using it in a calculation." },
+    { label: "Meaning", content: "Percent means per hundred. Write p% as p/100 or as a decimal before using it in a calculation." },
     { label: "Rules", content: "To find p% of an amount, calculate p/100 × the amount. For a discount, subtract the discount from the marked price." },
-    { label: "Method", content: "Convert the percentage to a fraction over 100, multiply by the amount, and include the appropriate unit." },
-    { label: "Application", content: "Percentages compare a part with a whole of 100, for example a discount or class score. Identify whether the question asks for the percentage amount or final amount." },
-    { label: "Common misconception", content: "The discount is not the final price: subtract it from the original amount." },
+    { label: "Steps", content: "Convert the percentage to a fraction over 100, multiply by the amount, and include the appropriate unit." },
+    { label: "Check your answer", content: "Percentages compare a part with a whole of 100, for example a discount or class score. Identify whether the question asks for the percentage amount or final amount." },
+    { label: "Common error", content: "The discount is not the final price: subtract it from the original amount." },
   ];
   if (/algebra|equation|linear|factoris/.test(t)) return [
-    { label: "Concept and vocabulary", content: "An equation states that two expressions have the same value; a variable is a letter representing a number." },
+    { label: "Meaning", content: "An equation states that two expressions have the same value; a variable is a letter representing a number." },
     { label: "Rules", content: "Keep an equation balanced by applying the same operation to both sides. Use inverse operations to isolate the variable." },
-    { label: "Method", content: "Simplify, undo addition or subtraction, undo multiplication or division, and substitute the result into the original equation to check." },
-    { label: "Application", content: "Define a variable for the unknown, translate the statement into an equality, solve, and explain what the value represents." },
-    { label: "Common misconception", content: "A term does not simply cross the equals sign; show the same operation on both sides." },
+    { label: "Steps", content: "Simplify, undo addition or subtraction, undo multiplication or division, and substitute the result into the original equation to check." },
+    { label: "Use", content: "Define a variable for the unknown, translate the statement into an equality, solve, and explain what the value represents." },
+    { label: "Common error", content: "A term does not simply cross the equals sign; show the same operation on both sides." },
   ];
   if (/ratio|proportion/.test(t)) return [
-    { label: "Concept and vocabulary", content: "A ratio compares quantities in a fixed order. Each term represents a number of equal parts." },
+    { label: "Meaning", content: "A ratio compares quantities in a fixed order. Each term represents a number of equal parts." },
     { label: "Rules", content: "Equivalent ratios are formed by multiplying or dividing all terms by the same non-zero number. Add terms to find total parts when sharing." },
-    { label: "Method", content: "Add the ratio terms, divide the total quantity by that sum to find one part, then multiply by each term. Check the shares add to the total." },
-    { label: "Application", content: "Ratios compare quantities such as ingredients or group sizes. Keep units consistent and preserve the stated order." },
-    { label: "Common misconception", content: "Do not treat the ratio terms as the actual shares; first find the value of one part." },
+    { label: "Steps", content: "Add the ratio terms, divide the total quantity by that sum to find one part, then multiply by each term. Check the shares add to the total." },
+    { label: "Use", content: "Ratios compare quantities such as ingredients or group sizes. Keep units consistent and preserve the stated order." },
+    { label: "Common error", content: "Do not treat the ratio terms as the actual shares; first find the value of one part." },
   ];
   if (/area|perimeter|mensuration/.test(t)) return [
-    { label: "Concept and vocabulary", content: "Area measures the surface inside a boundary in square units. Perimeter measures the total distance around it in linear units." },
+    { label: "Meaning", content: "Area measures the surface inside a boundary in square units. Perimeter measures the total distance around it in linear units." },
     { label: "Rules", content: "For a rectangle, area = length × width; perimeter = 2 × (length + width). Choose the formula named in the question." },
-    { label: "Method", content: "Record measurements, select the formula, substitute values with units, calculate, and state the answer in square units for area or linear units for perimeter." },
-    { label: "Application", content: "Use area for covering a surface and perimeter for fencing or edging a boundary. Convert units before combining measurements." },
-    { label: "Common misconception", content: "Area uses square units; perimeter uses ordinary length units." },
+    { label: "Steps", content: "Record measurements, select the formula, substitute values with units, calculate, and state the answer in square units for area or linear units for perimeter." },
+    { label: "Use", content: "Use area for covering a surface and perimeter for fencing or edging a boundary. Convert units before combining measurements." },
+    { label: "Common error", content: "Area uses square units; perimeter uses ordinary length units." },
   ];
   return [
-    { label: "Concept and vocabulary", content: `${topic} is the selected mathematical idea. Define its terms from the class text and identify the values or symbols given.` },
+    { label: "Meaning", content: `${topic} is the selected mathematical idea. Define its terms from the class text and identify the values or symbols given.` },
     { label: "Rules", content: `Use the rule for ${topic} taught in the approved class material. Keep signs, units and operation order consistent.` },
-    { label: "Method", content: "Write what is given and required, select the rule, substitute values, show each calculation and check the result." },
-    { label: "Application", content: `Apply ${topic} to a new question with different values. Explain why the selected rule fits the question.` },
-    { label: "Common misconception", content: `Do not choose an operation merely because the numbers appear; match it to the meaning of ${topic}.` },
+    { label: "Steps", content: "Write what is given and required, select the rule, substitute values, show each calculation and check the result." },
+    { label: "Use", content: `Apply ${topic} to a new question with different values. Explain why the selected rule fits the question.` },
+    { label: "Common error", content: `Do not choose an operation merely because the numbers appear; match it to the meaning of ${topic}.` },
   ];
 }
 
@@ -386,7 +386,7 @@ function notesDraft(brief: Brief) {
   const full = brief.depth !== "summary";
 
   const summary = full
-    ? `${brief.grade} ${brief.subject}. STRAND: ${brief.strand}. These classroom notes teach each selected sub-strand in order using labelled explanations, worked examples and practice. They are not an official textbook; check curriculum details against the approved class text.`
+    ? `${brief.levelLabel.toUpperCase()} EDUCATION · ${brief.subject.toUpperCase()} · ${brief.grade.toUpperCase()} · ${brief.year}. STRAND: ${brief.strand}. These classroom notes introduce each selected sub-strand, explain the idea in sequence, show worked examples, and finish with an exercise and assignment. They are not an official textbook; check curriculum details against the approved class text.`
     : `Short notes for ${primary}.`;
 
   const contents = ordered.slice(0, full ? 12 : 3).map((item, index) => ({
@@ -402,7 +402,7 @@ function notesDraft(brief: Brief) {
     const teaching = teachingParagraphs(sectionFamily, item.strand, topic);
     const categories = sectionFamily === "math"
       ? mathTeachingCategories(topic)
-      : teaching.slice(0, 5).map((content, categoryIndex) => ({ label: ["Concept and vocabulary", "Key ideas", "Method or steps", "Application", "Common misconception"][categoryIndex]!, content }));
+      : teaching.slice(0, 5).map((content, categoryIndex) => ({ label: ["Introduction", "Meaning and key ideas", "Explanation or steps", "Examples and use", "Check your understanding"][categoryIndex]!, content }));
     const examples = [0, 1].map((exampleIndex) => {
       const worked = sectionFamily === "math" ? mathItem(topic, exampleIndex) : null;
       return worked ? `${worked.prompt}\n${worked.answer}` : teachingExamples(sectionFamily, item.strand, topic, 1)[0]!;
@@ -441,6 +441,17 @@ function notesDraft(brief: Brief) {
       })
     : [`Answer 1. A clear example of ${primary}.`, `Answer 2. The method in the correct order.`, `Answer 3. The unit or the evidence is stated.`];
 
+  const assignment = full ? Array.from({ length: Math.max(3, Math.min(5, ordered.length || 3)) }, (_, index) => {
+    const topic = ordered[index % Math.max(1, ordered.length)]?.label || primary;
+    const variant = index % 3;
+    if (family === "math") return `Assignment ${index + 1}. ${["Write and solve a new question", "Set a short real-life problem and show the calculation for", "Explain one likely error, correct it, and verify a result for"][variant]} ${topic}. Use different values from the worked examples, show each step, and include a suitable check.`;
+    if (family === "language") return `Assignment ${index + 1}. ${["Write a short paragraph", "Prepare a short dialogue", "Edit a short paragraph"][variant]} using ${topic}; underline the language feature and explain how it helps the reader.`;
+    if (family === "science") return `Assignment ${index + 1}. ${["Describe a safe observation", "Plan a simple fair investigation", "Explain a result using evidence"][variant]} about ${topic}. Record observations before writing a conclusion.`;
+    if (family === "faith") return `Assignment ${index + 1}. ${["Explain", "Compare", "Apply"][variant]} ${topic} using the class text, then describe a practical choice a learner can make. Do not add an unverified quotation.`;
+    if (family === "social") return `Assignment ${index + 1}. ${["Give an example", "Compare two examples", "Explain a cause and effect"][variant]} of ${topic} using lesson evidence or a familiar community setting.`;
+    return `Assignment ${index + 1}. ${["Plan", "Draw and label", "Evaluate"][variant]} a small practical task on ${topic}; include materials, ordered steps, a safety point and a quality check.`;
+  }) : [];
+
   return {
     summary,
     objectives: full
@@ -455,6 +466,7 @@ function notesDraft(brief: Brief) {
     vocabulary: noteVocabulary(primary, family).slice(0, full ? 8 : 4),
     sections,
     tryThis,
+    assignment,
     answerKey,
     answerKeyNote: "Model solutions for the teacher. Check every figure, unit and example against the approved text before marking.",
     remember: full

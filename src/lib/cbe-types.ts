@@ -359,6 +359,8 @@ export type NotesBody = {
     examples: string[];
   }[];
   tryThis: string[];
+  /** Follow-up assignment tasks, distinct from the in-chapter exercise. */
+  assignment?: string[];
   answerKey?: string[];
   answerKeyNote?: string;
   remember: string[];

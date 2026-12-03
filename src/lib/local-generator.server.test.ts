@@ -16,11 +16,15 @@ test("local full mathematics notes pass the same strict completeness gate", () =
   const brief: Brief = { ...base, kind: "notes" };
   const draft = createLocalDraft(brief);
   requireAiDocumentQuality(brief, draft);
-  const output = draft as { sections: { strand: string; substrand: string; categories: { label: string; content: string }[]; examples: string[] }[]; tryThis: string[]; answerKey: string[]; answerKeyNote: string };
+  const output = draft as { summary: string; sections: { strand: string; substrand: string; categories: { label: string; content: string }[]; examples: string[] }[]; tryThis: string[]; assignment: string[]; answerKey: string[]; answerKeyNote: string };
+  assert.match(output.summary, /JUNIOR SCHOOL EDUCATION.*MATHEMATICS.*GRADE 9/i);
   assert.equal(output.sections.length, 3);
   assert.ok(output.sections.every((section) => section.strand === "Algebra" && section.substrand && section.categories.length >= 4));
+  assert.equal(output.sections[0]!.categories[0]!.label, "Meaning");
   assert.equal(output.sections[0]!.examples.length, 2);
   assert.equal(output.tryThis.length, 8);
+  assert.equal(output.assignment.length, 3);
+  assert.ok(output.assignment.every((item) => /Assignment \d/.test(item)));
   assert.equal(output.answerKey.length, output.tryThis.length);
   assert.match(output.answerKeyNote, /model solutions/i);
   assert.match(output.sections[0]!.examples[0]!, /3x \+ 5 = 20/);
