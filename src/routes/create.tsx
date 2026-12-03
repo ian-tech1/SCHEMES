@@ -58,6 +58,8 @@ function IndependentCreateBody() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [progress, setProgress] = useState("");
+  const [progressStartedAt, setProgressStartedAt] = useState(0);
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
 
   useEffect(() => {
     if (!me) return;
@@ -65,6 +67,14 @@ function IndependentCreateBody() {
     setQuestionCount(me.settings.defaultQuestionCount ?? 20);
     setQuestionTypes(me.settings.defaultQuestionTypes?.length ? me.settings.defaultQuestionTypes : ["mcq", "short", "structured"]);
   }, [me]);
+
+  useEffect(() => {
+    if (!busy || !progressStartedAt) return;
+    const updateElapsed = () => setElapsedSeconds(Math.floor((Date.now() - progressStartedAt) / 1000));
+    updateElapsed();
+    const timer = window.setInterval(updateElapsed, 1000);
+    return () => window.clearInterval(timer);
+  }, [busy, progressStartedAt]);
 
   useEffect(() => {
     if (subject.toLowerCase().includes("math") && grade === "Grade 7" && term === "Term 3") {
@@ -92,7 +102,9 @@ function IndependentCreateBody() {
   async function submit(event: FormEvent) {
     event.preventDefault();
     setError("");
-    setProgress("");
+    setProgress("Preparing your resource…");
+    setProgressStartedAt(Date.now());
+    setElapsedSeconds(0);
     setBusy(true);
     const submittedTopics = kind === "exam" ? examTopics : topics;
     const first = submittedTopics[0] ?? topics[0];
@@ -141,7 +153,7 @@ function IndependentCreateBody() {
         doubleLesson: 0,
         homeworkDay: "",
         room: "",
-      }, (state) => setProgress(state === "queued" ? "Queued — waiting for Manus AI…" : state === "processing" ? "Manus AI is writing this resource…" : "Saving your finished resource…"));
+      }, (state) => setProgress(state === "queued" ? "Queued — waiting for an available writer…" : state === "processing" ? "Your resource is being written by the configured AI writers…" : "Saving your finished resource to your library…"));
     } catch (err) {
       const message = err instanceof Error ? err.message : "The writing could not be queued.";
       setError(message);
@@ -166,7 +178,11 @@ function IndependentCreateBody() {
         <p className="mt-2 max-w-3xl text-ink/75">Write detailed notes, lesson plans, revision questions or a teacher-created exam paper directly from selected topics. This creates a standalone library file; a scheme is not required.</p>
       </header>
       <AiUsageNotice />
-      {busy && progress ? <p role="status" className="rounded-xl bg-paper px-4 py-3 text-sm font-semibold text-leaf">{progress}</p> : null}
+      {busy && progress ? <div role="status" aria-live="polite" className="rounded-xl bg-paper px-4 py-3 text-sm text-leaf">
+        <p className="font-semibold">{progress}</p>
+        <p className="mt-1 text-xs text-ink/70">Elapsed: {Math.floor(elapsedSeconds / 60)}:{String(elapsedSeconds % 60).padStart(2, "0")}</p>
+        {elapsedSeconds >= 30 && progress.includes("written") ? <p className="mt-1 text-xs text-ink/70">The app is preserving your selected content and trying configured writers in order. If one is slow or unavailable, the next configured option is tried automatically.</p> : null}
+      </div> : null}
 
       <Panel className="grid gap-3 sm:grid-cols-2">
         <Field label="Resource type">
@@ -345,7 +361,7 @@ function IndependentCreateBody() {
       </Panel> : null}
 
       {error ? <p role="alert" className="rounded-xl border border-clay bg-card px-4 py-3 text-sm text-clay">{error}</p> : null}
-      <button type="submit" className={buttonClass("leaf")} disabled={busy || ((kind === "revision" || kind === "exam") && questionTypes.length === 0) || (kind === "exam" && assessmentMode !== "practice" && examTopics.length === 0)} aria-busy={busy}>{busy ? "Writing and saving…" : kind === "exam" ? "Generate exam paper" : "Write standalone resource"}</button>
+      <button type="submit" className={buttonClass("leaf")} disabled={busy || ((kind === "revision" || kind === "exam") && questionTypes.length === 0) || (kind === "exam" && assessmentMode !== "practice" && examTopics.length === 0)} aria-busy={busy}>{busy ? "Working on your resource…" : kind === "exam" ? "Generate exam paper" : "Write standalone resource"}</button>
     </form>
   );
 }
