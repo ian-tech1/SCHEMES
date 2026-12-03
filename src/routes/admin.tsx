@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
+import { LockKeyhole, ShieldCheck, UserCog } from "lucide-react";
 import { toast } from "sonner";
 import { AppShell, useDesk } from "@/components/shell";
 import { buttonClass, Field, fieldClass } from "@/components/bits";
@@ -33,8 +34,12 @@ function AdminBody() {
   if (!me) return null;
   if ((me.profile.role !== "admin" && me.profile.role !== "deputy") || !data) {
     return (
-      <div className="max-w-lg space-y-3">
-        <h1 className="font-display text-4xl">Admin desk</h1>
+      <div className="admin-gate-shell">
+        <div className="admin-gate-hero">
+          <div className="flex items-start justify-between gap-4"><div><p className="eyebrow text-gold">IAN TECH · SCHOOL OFFICE</p><h1 className="mt-2 font-display text-4xl text-white sm:text-5xl">Admin desk</h1><p className="mt-3 max-w-xl text-sm text-white/75">A secure control room for school identity, teacher access, payments, generation defaults and print-ready documents.</p></div><div className="admin-gate-icon"><UserCog className="size-7" aria-hidden="true" /></div></div>
+          <div className="mt-7 grid gap-2 text-sm sm:grid-cols-3"><div className="admin-gate-stat"><ShieldCheck className="size-4 text-gold" aria-hidden="true" /><span>Role-protected controls</span></div><div className="admin-gate-stat"><LockKeyhole className="size-4 text-gold" aria-hidden="true" /><span>Separate desk security</span></div><div className="admin-gate-stat"><span className="text-gold">✓</span><span>Teacher-ready exports</span></div></div>
+        </div>
+        <div className="admin-gate-body">
         {me.profile.role === "admin" ? (
           <>
             <p className="text-sm text-clay">{denied || "Admin data could not be loaded."}</p>
@@ -80,6 +85,7 @@ function AdminBody() {
             <p className="text-xs text-ink/65">This secret is used once. After claim, verify the desk key on the admin desk to unlock tools. Email and password sign-in stays on your teacher account.</p>
           </>
         )}
+        </div>
       </div>
     );
   }
