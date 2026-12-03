@@ -1,0 +1,20 @@
+User-agent: *
+Allow: /
+Allow: /curriculum
+Allow: /past-papers
+Allow: /updates
+Disallow: /desk
+Disallow: /generate
+Disallow: /create
+Disallow: /library
+Disallow: /marks
+Disallow: /profile
+Disallow: /admin
+Disallow: /studio
+Disallow: /variables
+Disallow: /calendar
+Disallow: /status
+Disallow: /api
+Disallow: /auth
+
+Sitemap: https://iantech-9ifvkwbb.manus.space/sitemap.xml

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { AlertTriangle, CheckCircle2, RefreshCw, XCircle } from "lucide-react";
-import { buttonClass } from "@/components/bits";
+import { buttonClass, ErrorState, LoadingState, PageHeader } from "@/components/bits";
 import { IAN_NAME, IAN_PHONE_DISPLAY, waLink } from "@/lib/contact";
 
 type HealthCheck = {
@@ -24,6 +24,7 @@ type HealthReport = {
 };
 
 export const Route = createFileRoute("/status")({
+  head: () => ({ meta: [{ name: "robots", content: "noindex, nofollow" }] }),
   component: StatusPage,
 });
 
@@ -68,11 +69,7 @@ function StatusPage() {
       <Link to="/" className="font-display text-2xl text-ink">
         IAN TECH <span className="text-leaf">Schemes</span>
       </Link>
-      <h1 className="mt-4 font-display text-4xl leading-tight">Deployment status</h1>
-      <p className="mt-2 max-w-2xl text-ink/80">
-        What this build can see about itself: the database it is talking to, whether the schema is up to date,
-        the sign-in settings, and the writer. Useful when a Vercel deployment misbehaves.
-      </p>
+      <PageHeader title="Deployment status" description="What this build can see about itself: the database it is talking to, whether the schema is up to date, the sign-in settings, and the writer. Useful when a Vercel deployment misbehaves." />
 
       <div className="mt-5 flex flex-wrap items-center gap-2">
         <button type="button" className={buttonClass("leaf")} onClick={() => void load()} disabled={busy}>
@@ -87,13 +84,9 @@ function StatusPage() {
         </a>
       </div>
 
-      {error ? (
-        <p className="mt-4 rounded-xl border border-clay bg-card px-4 py-3 text-sm text-clay">
-          {error}. The server did not answer — open the Vercel deployment logs.
-        </p>
-      ) : null}
+      {error ? <ErrorState className="mt-4" action={<button type="button" className={buttonClass("clay")} onClick={() => void load()} disabled={busy}>Try again</button>}>{error}. The server did not answer — open the Vercel deployment logs.</ErrorState> : null}
 
-      {!report && !error ? <div className="mt-6 h-40 animate-pulse rounded-xl bg-ink/10" /> : null}
+      {!report && !error ? <LoadingState className="mt-6" label="Checking deployment health…" /> : null}
 
       {report ? (
         <>

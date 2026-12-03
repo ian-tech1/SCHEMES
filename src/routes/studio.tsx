@@ -7,7 +7,10 @@ import { buttonClass, fieldClass, Field, Panel } from "@/components/bits";
 import { STUDIO_TOOLS, type StudioDraft } from "@/lib/studio-tools";
 import { polishStudioDraft } from "@/lib/studio.functions";
 
-export const Route = createFileRoute("/studio")({ component: StudioPage });
+export const Route = createFileRoute("/studio")({
+  head: () => ({ meta: [{ name: "robots", content: "noindex, nofollow" }] }),
+  component: StudioPage,
+});
 
 function StudioPage() {
   return (

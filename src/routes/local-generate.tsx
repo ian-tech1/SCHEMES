@@ -3,6 +3,7 @@ import { AppShell } from "@/components/shell";
 import { LocalSchemeGenerator } from "@/components/local-scheme-generator";
 
 export const Route = createFileRoute("/local-generate")({
+  head: () => ({ meta: [{ name: "robots", content: "noindex, nofollow" }] }),
   component: LocalGeneratePage,
 });
 

@@ -2,13 +2,16 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent, type KeyboardEvent } from "react";
 import { toast } from "sonner";
 import { AppShell, useDesk } from "@/components/shell";
-import { buttonClass, Field, fieldClass, Panel } from "@/components/bits";
+import { buttonClass, Field, fieldClass, PageHeader, Panel } from "@/components/bits";
 import { deleteAssessmentRecord, getAssessmentSummary, listAssessments, saveAssessmentRecord } from "@/lib/cbe.functions";
 import { CBA_LEVELS, cbaLevel, percentageOf } from "@/lib/question-plan";
 import { LEVELS, TERMS, bandBadge, subjectsFor } from "@/lib/curriculum";
 import type { AssessmentKind, AssessmentRecord, AssessmentScore, CbaLevel } from "@/lib/cbe-types";
 
-export const Route = createFileRoute("/marks")({ component: MarksPage });
+export const Route = createFileRoute("/marks")({
+  head: () => ({ meta: [{ name: "robots", content: "noindex, nofollow" }] }),
+  component: MarksPage,
+});
 
 type SummaryRow = {
   subject: string;
@@ -86,6 +89,8 @@ function MarksBody() {
   const [year, setYear] = useState(0);
   const [summary, setSummary] = useState<SummaryRow[]>([]);
   const [classList, setClassList] = useState("");
+  const [classListFeedback, setClassListFeedback] = useState("");
+  const [lastAction, setLastAction] = useState("No marks action yet.");
 
   async function refresh() {
     setRecords(await listAssessments());
@@ -174,14 +179,21 @@ function MarksBody() {
   }
 
   function fillNames() {
-    const names = classList.split(/\r?\n/).map((name) => name.trim()).filter(Boolean);
-    if (!names.length) return;
+    const rawNames = classList.split(/\r?\n/).map((name) => name.trim());
+    const names = rawNames.filter(Boolean);
+    const blankLines = rawNames.length - names.length;
+    const seen = new Set<string>();
+    const duplicates = names.filter((name) => { const key = name.toLocaleLowerCase(); if (seen.has(key)) return true; seen.add(key); return false; });
+    if (!names.length) { const message = "No learner names found. Paste one name per line; blank lines are ignored."; setClassListFeedback(message); toast.error(message); return; }
+    if (duplicates.length) { const uniqueDuplicates = [...new Set(duplicates.map((name) => name.toLocaleLowerCase()))]; const message = `Remove duplicate learner name${uniqueDuplicates.length === 1 ? "" : "s"} (duplicates ignore case): ${uniqueDuplicates.join(", ")}.`; setClassListFeedback(message); toast.error(message); return; }
     setDraft((current) => ({
       ...current,
       learners: names.map((name, index) => ({ ...(current.learners[index] ?? blankLearner()), rollNo: String(index + 1), learnerName: name })),
     }));
     setClassList("");
-    toast.success(`${names.length} learner names added.`);
+    const feedback = `${names.length} learner name${names.length === 1 ? "" : "s"} ready${blankLines ? `; ignored ${blankLines} blank line${blankLines === 1 ? "" : "s"}` : ""}.`;
+    setClassListFeedback(feedback);
+    toast.success(feedback);
   }
 
   async function submit(event: FormEvent) {
@@ -190,8 +202,8 @@ function MarksBody() {
     setBusy(true);
     try {
       const result = await saveAssessmentRecord({ data: draft });
-      if (!result.ok) toast.error(result.error);
-      else { toast.success(draft.id ? "Assessment record updated." : "Assessment record saved."); setDraft({ ...result.record, learners: result.record.learners.map((learner) => ({ ...learner })) }); await refresh(); }
+      if (!result.ok) { toast.error(result.error); setLastAction(`Save failed: ${result.error}`); }
+      else { const message = draft.id ? "Assessment record updated." : "Assessment record saved."; toast.success(message); setLastAction(message); setDraft({ ...result.record, learners: result.record.learners.map((learner) => ({ ...learner })) }); await refresh(); }
     } catch (error) { toast.error(error instanceof Error ? error.message : "Could not save the assessment record."); }
     setBusy(false);
   }
@@ -213,7 +225,8 @@ function MarksBody() {
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
     const anchor = document.createElement("a"); anchor.href = url; anchor.download = `${openRecord.title.replace(/[^a-z0-9]+/gi, "-").toLowerCase() || "assessment"}.csv`; anchor.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    toast.success("CSV downloaded.");
+    toast.success(`${anchor.download} downloaded.`);
+    setLastAction(`${anchor.download} downloaded.`);
   }
 
   async function copySlip(learner: AssessmentScore) {
@@ -224,10 +237,7 @@ function MarksBody() {
   }
 
   return <div className="space-y-5">
-    <div className="flex flex-wrap items-start justify-between gap-3">
-      <div><p className="text-sm font-semibold text-leaf">Evidence for the report slip</p><h1 className="font-display text-4xl leading-tight">Assessment records</h1><p className="mt-2 max-w-2xl text-ink/80">Record each learner's score per assessment. The app converts marks to the four CBC levels for the report slip.</p></div>
-      <button type="button" className={`${buttonClass("leaf")} no-print`} onClick={newRecord}>New record</button>
-    </div>
+    <PageHeader eyebrow="Evidence for the report slip" title="Assessment records" description="Record each learner's score per assessment. The app converts marks to the four CBC levels for the report slip." actions={<button type="button" className={`${buttonClass("leaf")} no-print`} onClick={newRecord}>New record</button>} />
 
     <Panel className="no-print"><h2 className="font-display text-2xl">Find your records</h2><div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
       <Field label="Grade"><select className={fieldClass} value={grade} onChange={(e) => { setGrade(e.target.value); setSubject(""); }}><option value="">All grades</option>{grades.map((item) => <option key={item}>{item}</option>)}</select></Field>
@@ -242,15 +252,15 @@ function MarksBody() {
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4"><Field label="Record title"><input className={fieldClass} value={draft.title} onChange={(e) => updateDraft("title", e.target.value)} placeholder="Term 2 Mathematics test" required /></Field><Field label="Assessment kind"><select className={fieldClass} value={draft.assessmentKind} onChange={(e) => updateDraft("assessmentKind", e.target.value as AssessmentKind)}>{KINDS.map((kind) => <option key={kind.value} value={kind.value}>{kind.label}</option>)}</select></Field><Field label="Total marks"><input className={fieldClass} type="number" min={1} max={200} value={draft.totalMarks} onChange={(e) => changeTotalMarks(Number(e.target.value))} required /></Field><Field label="Date taught"><input className={fieldClass} type="date" value={draft.taughtOn} onChange={(e) => updateDraft("taughtOn", e.target.value)} required /></Field></div>
         <div className="grid gap-3 sm:grid-cols-3"><Field label="Grade"><select className={fieldClass} value={draft.grade} onChange={(e) => { const next = e.target.value; updateDraft("grade", next); updateDraft("subject", subjectsFor("primary", next)[0] ?? ""); }}>{grades.map((item) => <option key={item}>{item}</option>)}</select></Field><Field label="Stream"><input className={fieldClass} value={draft.stream} onChange={(e) => updateDraft("stream", e.target.value)} placeholder="A" /></Field><Field label="Learning area"><select className={fieldClass} value={draft.subject} onChange={(e) => updateDraft("subject", e.target.value)}>{subjectsFor("primary", draft.grade).map((item) => <option key={item}>{item}</option>)}</select></Field></div>
         <Field label="Note" hint="Optional note about the assessment"><textarea className={`${fieldClass} min-h-20`} value={draft.note} onChange={(e) => updateDraft("note", e.target.value)} placeholder="Topics covered or follow-up…" /></Field>
-        <div className="rounded-xl border border-line bg-paper p-3"><div className="flex flex-wrap items-end justify-between gap-3"><Field label="Paste class list" hint="One learner name per line. Roll numbers fill automatically."><textarea className={`${fieldClass} min-h-24`} value={classList} onChange={(e) => setClassList(e.target.value)} placeholder="Amina Wanjiku\nBrian Otieno\n…" /></Field><button type="button" className={buttonClass("ghost")} onClick={fillNames} disabled={!classList.trim()}>Fill names</button></div></div>
+        <div className="rounded-xl border border-line bg-paper p-3"><div className="flex flex-wrap items-end justify-between gap-3"><Field label="Paste class list" hint="One learner name per line. Roll numbers fill automatically."><textarea className={`${fieldClass} min-h-24`} value={classList} onChange={(e) => { setClassList(e.target.value); setClassListFeedback(""); }} placeholder="Amina Wanjiku\nBrian Otieno\n…" /></Field><button type="button" className={buttonClass("ghost")} onClick={fillNames} disabled={!classList.trim()}>Fill names</button></div>{classListFeedback ? <p className="mt-2 text-sm text-ink/75" role="status" aria-live="polite">{classListFeedback}</p> : null}</div>
         <LearnerTable draft={draft} onMarksChange={handleMarksChange} onMarksKey={handleMarksKey} onChange={changeLearner} onRemove={(index) => setDraft((current) => ({ ...current, learners: current.learners.filter((_, rowIndex) => rowIndex !== index) }))} />
-        <div className="flex flex-wrap gap-2"><button type="button" className={buttonClass("ghost")} onClick={addLearner}>Add learner</button><button type="button" className={buttonClass("ghost")} onClick={addThirty}>Add 30 blank names</button><button type="submit" className={buttonClass("leaf")} disabled={busy}>{busy ? "Saving…" : draft.id ? "Update record" : "Save record"}</button>{draft.id ? <button type="button" className={buttonClass("clay")} onClick={() => void removeRecord(draft.id!)}>Delete</button> : null}</div>
+        <div className="flex flex-wrap gap-2"><button type="button" className={buttonClass("ghost")} onClick={addLearner}>Add learner</button><button type="button" className={buttonClass("ghost")} onClick={addThirty}>Add 30 blank names</button><button type="submit" className={buttonClass("leaf")} disabled={busy}>{busy ? "Saving…" : draft.id ? "Update record" : "Save record"}</button>{draft.id ? <button type="button" className={buttonClass("clay")} onClick={() => void removeRecord(draft.id!)} disabled={busy}>Delete</button> : null}</div><p className="sr-only" role="status" aria-live="polite">{lastAction}</p>
       </form>
     </Panel> : null}
 
     <section className="no-print space-y-3"><div className="flex items-end justify-between gap-3"><div><h2 className="font-display text-2xl">Saved records</h2><p className="text-sm text-ink/70">{visible.length} record{visible.length === 1 ? "" : "s"} match these filters.</p></div></div>{visible.length ? <div className="grid gap-3">{visible.map((record) => <RecordCard key={record.id} record={record} onOpen={() => { editRecord(record); }} onDelete={() => void removeRecord(record.id)} />)}</div> : <Panel><p className="font-semibold">Your marks book is ready.</p><p className="mt-1 text-sm text-ink/75">Save one assessment, then use the levels and summary to explain who needs support. You can also <Link to="/library" className="font-semibold text-leaf">open a paper you wrote and record the marks</Link>.</p></Panel>}</section>
 
-    <Panel className="no-print"><div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="font-display text-2xl">Class analysis</h2><p className="mt-1 text-sm text-ink/70">Open a saved record to export its learner-level evidence.</p></div><div className="flex flex-wrap gap-2"><button type="button" className={buttonClass("ghost")} onClick={downloadCsv} disabled={!openRecord}>Download CSV</button><button type="button" className={buttonClass("ghost")} onClick={() => window.print()} disabled={!openRecord}>Print view</button></div></div>{openRecord ? <div className="mt-4 space-y-3"><p className="text-sm font-semibold text-leaf">{openRecord.title} · {openRecord.grade} · {openRecord.subject}</p><p className="text-sm text-ink/70">Copy a report slip line from one assessed learner:</p><div className="grid gap-2 sm:grid-cols-2">{openRecord.learners.filter((learner) => learner.marks != null).slice(0, 8).map((learner) => <button type="button" key={`${learner.rollNo}-${learner.learnerName}`} className="flex min-h-11 items-center justify-between gap-2 rounded-xl border border-line bg-paper px-3 py-2 text-left text-sm" onClick={() => void copySlip(learner)}><span className="truncate">{learner.learnerName || `Learner ${learner.rollNo}`}</span><span className="shrink-0 font-semibold text-leaf">Copy line</span></button>)}</div></div> : null}</Panel>
+    <Panel className="no-print"><div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="font-display text-2xl">Class analysis</h2><p className="mt-1 text-sm text-ink/70">Open a saved record to export its learner-level evidence.</p></div><div className="flex flex-wrap gap-2"><button type="button" className={buttonClass("ghost")} onClick={downloadCsv} disabled={!openRecord}>Download CSV</button><button type="button" className={buttonClass("ghost")} onClick={() => window.print()} disabled={!openRecord}>Print view</button></div><p className="mt-2 text-sm text-ink/70" role="status" aria-live="polite">{lastAction}</p></div>{openRecord ? <div className="mt-4 space-y-3"><p className="text-sm font-semibold text-leaf">{openRecord.title} · {openRecord.grade} · {openRecord.subject}</p><p className="text-sm text-ink/70">Copy a report slip line from one assessed learner:</p><div className="grid gap-2 sm:grid-cols-2">{openRecord.learners.filter((learner) => learner.marks != null).slice(0, 8).map((learner) => <button type="button" key={`${learner.rollNo}-${learner.learnerName}`} className="flex min-h-11 items-center justify-between gap-2 rounded-xl border border-line bg-paper px-3 py-2 text-left text-sm" onClick={() => void copySlip(learner)}><span className="truncate">{learner.learnerName || `Learner ${learner.rollNo}`}</span><span className="shrink-0 font-semibold text-leaf">Copy line</span></button>)}</div></div> : null}</Panel>
 
     <Panel className="no-print"><h2 className="font-display text-2xl">Class summary</h2><p className="mt-1 text-sm text-ink/70">This is the evidence an HOD asks for: what was assessed, how many learners were reached, and where support is needed.</p>{summary.length ? <div className="mt-4 space-y-3">{summary.map((row) => <SummaryCard key={row.subject} row={row} />)}</div> : <p className="mt-4 rounded-xl bg-paper p-3 text-sm text-ink/70">Save a record to see learning-area analysis for these filters.</p>}</Panel>
 
@@ -279,5 +289,5 @@ function SummaryCard({ row }: { row: SummaryRow }) {
 }
 
 function PrintRecord({ record }: { record: AssessmentRecord }) {
-  return <section className="print:block hidden" aria-label="Printable assessment record"><h1 className="font-display text-3xl">{record.title}</h1><p>{record.grade} · {record.subject} · {record.term} · {record.year} · Total marks: {record.totalMarks}</p><table className="mt-4 w-full border-collapse text-sm"><thead><tr><th className="border border-line p-2 text-left">Roll no</th><th className="border border-line p-2 text-left">Learner</th><th className="border border-line p-2 text-left">Marks</th><th className="border border-line p-2 text-left">%</th><th className="border border-line p-2 text-left">CBC level</th></tr></thead><tbody>{record.learners.map((learner) => { const percent = percentageOf(learner.marks, record.totalMarks); return <tr key={`${learner.rollNo}-${learner.learnerName}`}><td className="border border-line p-2">{learner.rollNo}</td><td className="border border-line p-2">{learner.learnerName}</td><td className="border border-line p-2">{learner.marks ?? ""}</td><td className="border border-line p-2">{percent == null ? "" : `${percent}%`}</td><td className="border border-line p-2">{percent == null ? "" : cbaLevel(percent).label}</td></tr>; })}</tbody></table></section>;
+  return <section className="print:block hidden" aria-label="Printable assessment record"><h1 className="font-display text-3xl">{record.title}</h1><p>{record.grade} · {record.subject} · {record.term} · {record.year} · Total marks: {record.totalMarks}</p><div className="mt-4 overflow-x-auto" role="region" aria-label="Printable assessment table" tabIndex={0}><table className="min-w-[36rem] border-collapse text-sm"><caption className="sr-only">Learner marks for {record.title}</caption><thead><tr><th scope="col" className="border border-line p-2 text-left">Roll no</th><th scope="col" className="border border-line p-2 text-left">Learner</th><th scope="col" className="border border-line p-2 text-left">Marks</th><th scope="col" className="border border-line p-2 text-left">%</th><th scope="col" className="border border-line p-2 text-left">CBC level</th></tr></thead><tbody>{record.learners.map((learner) => { const percent = percentageOf(learner.marks, record.totalMarks); return <tr key={`${learner.rollNo}-${learner.learnerName}`}><td className="border border-line p-2">{learner.rollNo}</td><td className="border border-line p-2">{learner.learnerName}</td><td className="border border-line p-2">{learner.marks ?? ""}</td><td className="border border-line p-2">{percent == null ? "" : `${percent}%`}</td><td className="border border-line p-2">{percent == null ? "" : cbaLevel(percent).label}</td></tr>; })}</tbody></table></div></section>;
 }

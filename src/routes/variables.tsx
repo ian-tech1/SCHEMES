@@ -5,7 +5,10 @@ import { buttonClass, fieldClass, Field, Panel } from "@/components/bits";
 import { getIntegrationSettings, saveIntegrationSettings } from "@/lib/integration.functions";
 import type { IntegrationPublic } from "@/lib/integration-vars.server";
 
-export const Route = createFileRoute("/variables")({ component: VariablesPage });
+export const Route = createFileRoute("/variables")({
+  head: () => ({ meta: [{ name: "robots", content: "noindex, nofollow" }] }),
+  component: VariablesPage,
+});
 
 function VariablesPage() {
   return (

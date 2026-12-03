@@ -25,13 +25,21 @@ function reflectKey(documentId: number, week: number, lesson: number): string {
   return `ian-reflect:${documentId}:${week}:${lesson}`;
 }
 
+function readCache(key: string): string | null {
+  try { return localStorage.getItem(key); } catch { return null; }
+}
+
+function writeCache(key: string, value: string) {
+  try { localStorage.setItem(key, value); } catch { /* storage blocked; server persistence still runs */ }
+}
+
 function readLocal(documentId: number, cells: { week: number; lesson: number }[]): ProgressMap {
   const map: ProgressMap = {};
   for (const cell of cells) {
     const key = progressKey(cell.week, cell.lesson);
     map[key] = {
-      taught: localStorage.getItem(taughtKey(documentId, cell.week, cell.lesson)) === "1",
-      reflection: localStorage.getItem(reflectKey(documentId, cell.week, cell.lesson)) ?? "",
+      taught: readCache(taughtKey(documentId, cell.week, cell.lesson)) === "1",
+      reflection: readCache(reflectKey(documentId, cell.week, cell.lesson)) ?? "",
     };
   }
   return map;
@@ -85,10 +93,8 @@ export function useLessonProgress(
               taught: row.taught || localEntry.taught,
               reflection: row.reflection || localEntry.reflection,
             };
-            localStorage.setItem(taughtKey(documentId, row.week, row.lesson), merged[key].taught ? "1" : "0");
-            if (merged[key].reflection) {
-              localStorage.setItem(reflectKey(documentId, row.week, row.lesson), merged[key].reflection);
-            }
+            writeCache(taughtKey(documentId, row.week, row.lesson), merged[key].taught ? "1" : "0");
+            if (merged[key].reflection) writeCache(reflectKey(documentId, row.week, row.lesson), merged[key].reflection);
           }
           return merged;
         });
@@ -129,7 +135,7 @@ export function useLessonProgress(
         const key = progressKey(week, lesson);
         const entry = current[key] ?? { taught: false, reflection: "" };
         const next: ProgressEntry = { ...entry, taught: !entry.taught };
-        localStorage.setItem(taughtKey(documentId, week, lesson), next.taught ? "1" : "0");
+        writeCache(taughtKey(documentId, week, lesson), next.taught ? "1" : "0");
         persist(week, lesson, next);
         return { ...current, [key]: next };
       });
@@ -145,7 +151,7 @@ export function useLessonProgress(
         const key = progressKey(week, lesson);
         const entry = current[key] ?? { taught: false, reflection: "" };
         const next: ProgressEntry = { ...entry, reflection: value };
-        localStorage.setItem(reflectKey(documentId, week, lesson), value);
+        writeCache(reflectKey(documentId, week, lesson), value);
         // Typing should not fire a request per keystroke.
         const timerKey = `${week}:${lesson}`;
         window.clearTimeout(timers.current[timerKey]);

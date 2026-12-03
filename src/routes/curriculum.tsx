@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { AppShell } from "@/components/shell";
-import { buttonClass, fieldClass, Panel } from "@/components/bits";
+import { buttonClass, fieldClass, PageHeader, Panel } from "@/components/bits";
 import {
   BAND_LABEL,
   BAND_RANGE,
@@ -28,7 +28,16 @@ import {
 import { SECONDARY_QUALITY_UPGRADES, secondarySummary, subjectsForPathway, pathwaySubjects } from "@/lib/secondary-quality";
 import { downloadGradeCurriculum, downloadSubjectCurriculum } from "@/lib/curriculum-download";
 
-export const Route = createFileRoute("/curriculum")({ component: CurriculumPage });
+export const Route = createFileRoute("/curriculum")({
+  head: () => ({
+    meta: [
+      { title: "Curriculum Designs · IANTECH SCHEMES" },
+      { name: "description", content: "Browse editable Kenya CBE curriculum designs, grades, learning areas, strands and sub-strands for primary, junior and senior school." },
+    ],
+    links: [{ rel: "canonical", href: "https://iantech-9ifvkwbb.manus.space/curriculum" }],
+  }),
+  component: CurriculumPage,
+});
 
 const KICD_INDEX = "https://kicd.ac.ke/cbc-materials/curriculum-designs/";
 const GRADE_DESIGN_PAGES: Partial<Record<string, string>> = {
@@ -127,11 +136,7 @@ function CurriculumBody() {
   }
 
   return <div className="space-y-5">
-    <header>
-      <p className="text-sm font-semibold text-leaf">Plan from the source</p>
-      <h1 className="font-display text-4xl leading-tight">Curriculum designs</h1>
-      <p className="mt-2 max-w-3xl text-ink/80">A browser for the KICD published designs, first published in 2017 and revised in 2024. Use these lines as an editable starting point, then check the printed design before teaching.</p>
-    </header>
+    <PageHeader eyebrow="Plan from the source" title="Curriculum designs" description="A browser for the KICD published designs, first published in 2017 and revised in 2024. Use these lines as an editable starting point, then check the printed design before teaching." />
 
     <nav className="sticky top-0 z-10 -mx-4 border-y border-line bg-paper/95 px-4 py-2 backdrop-blur" aria-label="Curriculum path">
       <div className="flex flex-wrap items-center gap-1 text-sm font-semibold">
@@ -193,7 +198,7 @@ function CurriculumBody() {
       {design ? <div className="space-y-3">{design.strands.map((strand, index) => <details key={`${strand.id}-${strand.strand}`} open={index === 0} className="rounded-xl border border-line bg-card"><summary className="cursor-pointer list-none px-4 py-3 font-semibold text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-leaf"><span className="text-leaf">{strand.id ?? `${index + 1}.0`}</span> {strand.strand}<span className="float-right text-xs font-normal text-ink/60">{strand.subStrands.length} sub-strands</span></summary><div className="border-t border-line px-4">{strand.subStrands.map((sub) => <div key={`${sub.id}-${sub.title}`} className="grid gap-1 border-b border-line py-3 last:border-0 sm:grid-cols-[4.5rem_1fr]"><span className="font-mono text-sm text-leaf">{sub.id ?? "—"}</span><div><p className="font-semibold">{subStrandTitle(sub, grade)}</p>{sub.gradeNotes ? <p className="mt-1 text-xs text-ink/65">{sub.gradeNotes}</p> : null}</div></div>)}</div></details>)}</div> : <div className="rounded-xl border border-gold bg-gold/10 p-4"><p className="font-semibold">No design transcribed yet for {selectedLevel.label}.</p><p className="mt-1 text-sm text-ink/75">Keep planning with these editable starter strands. Check your school’s current design before finalising the scheme.</p>{starter.length ? <div className="mt-3 space-y-2">{starter.map((strand) => <div key={strand.strand} className="rounded-lg bg-card px-3 py-2"><p className="font-semibold">{strand.strand}</p><p className="text-sm text-ink/70">{strand.substrands.join(" · ")}</p></div>)}</div> : null}</div>}
     </section>
 
-    {design ? <Panel><div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="font-display text-2xl">Topics by term</h2><p className="text-sm text-ink/70">Term allocation is a helpful planning view; it is not printed in the designs.</p></div><div className="flex flex-wrap gap-2" role="group" aria-label="Filter topics by term"><button type="button" className={`rounded-full px-3 py-1.5 text-sm font-semibold ${term === "All terms" ? "bg-leaf text-paper" : "border border-line bg-card"}`} onClick={() => setTerm("All terms")}>All terms</button>{TERMS.map((item) => <button key={item} type="button" className={`rounded-full px-3 py-1.5 text-sm font-semibold ${term === item ? "bg-leaf text-paper" : "border border-line bg-card"}`} onClick={() => setTerm(item)}>{item}</button>)}</div></div>{topics.length ? <div className="mt-4 overflow-x-auto"><table className="w-full min-w-[34rem] text-left text-sm"><thead className="border-b border-line text-xs uppercase tracking-wide text-ink/60"><tr><th className="px-2 py-2">Term</th><th className="px-2 py-2">Topic</th><th className="px-2 py-2">Strand</th></tr></thead><tbody>{topics.map((topic, index) => <tr key={`${topic.term}-${topic.topic}-${index}`} className="border-b border-line last:border-0"><td className="px-2 py-3 font-semibold">{topic.term}</td><td className="px-2 py-3">{topic.topic}{topic.subtopic ? <span className="block text-xs text-ink/60">{topic.subtopic}</span> : null}</td><td className="px-2 py-3 text-ink/70">{topic.strand ?? "—"}</td></tr>)}</tbody></table></div> : <p className="mt-4 rounded-lg bg-paper p-3 text-sm text-ink/70">No topics are listed for this term.</p>}</Panel> : null}
+    {design ? <Panel><div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="font-display text-2xl">Topics by term</h2><p className="text-sm text-ink/70">Term allocation is a helpful planning view; it is not printed in the designs.</p></div><div className="flex flex-wrap gap-2" role="group" aria-label="Filter topics by term"><button type="button" aria-pressed={term === "All terms"} className={`rounded-full px-3 py-1.5 text-sm font-semibold ${term === "All terms" ? "bg-leaf text-paper" : "border border-line bg-card"}`} onClick={() => setTerm("All terms")}>All terms</button>{TERMS.map((item) => <button key={item} type="button" aria-pressed={term === item} className={`rounded-full px-3 py-1.5 text-sm font-semibold ${term === item ? "bg-leaf text-paper" : "border border-line bg-card"}`} onClick={() => setTerm(item)}>{item}</button>)}</div></div>{topics.length ? <div className="mt-4 overflow-x-auto"><table className="w-full min-w-[34rem] text-left text-sm"><caption className="sr-only">Topics by term for {subject} {grade}</caption><thead className="border-b border-line text-xs uppercase tracking-wide text-ink/60"><tr><th scope="col" className="px-2 py-2">Term</th><th scope="col" className="px-2 py-2">Topic</th><th scope="col" className="px-2 py-2">Strand</th></tr></thead><tbody>{topics.map((topic, index) => <tr key={`${topic.term}-${topic.topic}-${index}`} className="border-b border-line last:border-0"><td className="px-2 py-3 font-semibold">{topic.term}</td><td className="px-2 py-3">{topic.topic}{topic.subtopic ? <span className="block text-xs text-ink/60">{topic.subtopic}</span> : null}</td><td className="px-2 py-3 text-ink/70">{topic.strand ?? "—"}</td></tr>)}</tbody></table></div> : <p className="mt-4 rounded-lg bg-paper p-3 text-sm text-ink/70">No topics are listed for this term.</p>}</Panel> : null}
 
     <div className="grid gap-4 md:grid-cols-2">
       <Panel className="space-y-3"><div><p className="text-sm font-semibold text-leaf">On this phone</p><h2 className="font-display text-2xl">Save the curriculum</h2><p className="mt-1 text-sm text-ink/75">One tap writes a PDF into your phone’s downloads. It is the strand and sub-strand plan already on this page, not a rehosted official KICD file. Check the printed design before you teach.</p></div><div className="flex flex-wrap gap-2"><button type="button" className={buttonClass("leaf")} onClick={() => void saveSubjectFile()}>Save {subject}</button><button type="button" className={buttonClass("ink")} onClick={() => void saveGradeFile()}>Save every learning area in {grade}</button></div>{officialSources.length ? <p className="text-xs text-ink/60">Official KICD files stay on KICD. Open them there if you need the published PDF.</p> : null}<div className="flex flex-wrap gap-3 text-sm font-semibold"><a href={gradeDesignPage} target="_blank" rel="noreferrer" className="text-leaf underline">Open {grade} at KICD</a><a href={KICD_INDEX} target="_blank" rel="noreferrer" className="text-leaf underline">All KICD curriculum designs</a></div></Panel>

@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { AppShell, useDesk } from "@/components/shell";
-import { Panel, buttonClass, fieldClass } from "@/components/bits";
+import { PageHeader, Panel, buttonClass, fieldClass } from "@/components/bits";
 import { generateDocumentQueued } from "@/lib/generation-queue";
 import { getDocument } from "@/lib/cbe.functions";
 import { downloadDocument, type ExportDoc } from "@/lib/export-docs";
@@ -12,7 +12,16 @@ import { designFor, subStrandTitle } from "@/lib/kicd";
 import { subjectsForPathway } from "@/lib/secondary-quality";
 import { DEFAULT_SCHEME_COLUMNS } from "@/lib/scheme-format";
 
-export const Route = createFileRoute("/past-papers")({ component: PastPapersPage });
+export const Route = createFileRoute("/past-papers")({
+  head: () => ({
+    meta: [
+      { title: "Practice Papers · IANTECH SCHEMES" },
+      { name: "description", content: "Create Kenya CBE practice papers for KPSEA, KJSEA and KCSE preparation with learner questions and teacher marking guidance." },
+    ],
+    links: [{ rel: "canonical", href: "https://iantech-9ifvkwbb.manus.space/past-papers" }],
+  }),
+  component: PastPapersPage,
+});
 
 const PAPER_YEARS = [2026, 2025, 2024, 2023, 2022, 2021, 2020, 2019];
 
@@ -187,16 +196,13 @@ function PastPapersBody() {
     };
     await downloadDocument({ ...base, copy: "learner" }, "pdf");
     await downloadDocument({ ...base, copy: "teacher" }, "pdf");
-    toast.success("Learner paper and teacher marking file saved to your phone.");
+    toast.success(`${loaded.doc.title} learner PDF and teacher marking PDF downloaded.`);
     setBusy("");
   }
 
   return (
     <div className="space-y-4">
-      <header>
-        <h1 className="font-display text-4xl">Practice papers</h1>
-        <p className="mt-2 max-w-3xl text-ink/75">Grok writes a school practice paper in the shape teachers use for KPSEA, KJSEA and KCSE preparation, then saves the learner PDF and the teacher marking PDF on this phone. These are not official KNEC papers and they are not copies of a live paper.</p>
-      </header>
+      <PageHeader title="Practice papers" description="Grok writes a school practice paper in the shape teachers use for KPSEA, KJSEA and KCSE preparation, then saves the learner PDF and the teacher marking PDF on this phone. These are not official KNEC papers and they are not copies of a live paper." />
       <div className="grid gap-3 sm:grid-cols-2">
         {PRACTICE_SERIES.map((item) => (
           <button key={item.id} type="button" className={`rounded-2xl border p-4 text-left ${seriesId === item.id ? "border-leaf bg-leaf/10" : "border-line bg-card"}`} onClick={() => chooseSeries(item.id)}>
@@ -233,7 +239,7 @@ function PastPapersBody() {
         </div>
         <p className="text-sm text-ink/70">{kjseaNote(series.id, grade, subject, paperYear)}</p>
         {!ready ? <p className="rounded-lg bg-gold/15 p-3 text-sm">Add your name, school and phone on your profile before the first paper. <Link to="/profile" className="font-semibold text-leaf underline">Open profile</Link></p> : null}
-        <button type="button" className={buttonClass("leaf")} disabled={!!busy || !ready} onClick={() => void writeAndSave().catch((error: unknown) => { toast.error(error instanceof Error ? error.message : "The paper could not be saved."); setBusy(""); })}>{busy || "Write and save both PDFs"}</button>
+        <button type="button" className={buttonClass("leaf")} disabled={!!busy || !ready} aria-busy={Boolean(busy)} onClick={() => void writeAndSave().catch((error: unknown) => { toast.error(error instanceof Error ? error.message : "The paper could not be saved."); setBusy(""); })}>{busy || "Write and save both PDFs"}</button>
         <p className="text-xs text-ink/65">The files land in your phone’s downloads. The same paper stays in your library if you need it again. A teacher still checks every mark against the current KICD design.</p>
       </Panel>
       <Panel className="space-y-2">

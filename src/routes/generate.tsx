@@ -5,7 +5,7 @@ import { AppShell, useDesk } from "@/components/shell";
 import { AiUsageNotice } from "@/components/ai-usage-notice";
 import { ColumnPicker } from "@/components/column-picker";
 import { TopicSelector } from "@/components/topic-selector";
-import { buttonClass, Field, fieldClass, Panel } from "@/components/bits";
+import { buttonClass, Field, fieldClass, PageHeader, Panel } from "@/components/bits";
 import { LEVELS, PATHWAYS, PRIMARY_BANDS, TERMS, bandBadge, bandOf, strandsFor, subjectsFor } from "@/lib/curriculum";
 import { getDocument } from "@/lib/cbe.functions";
 import { generateDocumentQueued } from "@/lib/generation-queue";
@@ -15,6 +15,7 @@ import type { SchemeBody, SchemeTextbook, TocPhoto, TopicSelection } from "@/lib
 import { secondarySummary, subjectsForPathway, pathwaySubjects } from "@/lib/secondary-quality";
 
 export const Route = createFileRoute("/generate")({
+  head: () => ({ meta: [{ name: "robots", content: "noindex, nofollow" }] }),
   validateSearch: (search: Record<string, unknown>) => ({
     from: typeof search.from === "string" ? search.from : "",
   }),
@@ -195,6 +196,14 @@ function GenerateBody() {
   // Primary areas, so the list must follow the grade that was chosen.
   const subjects = form.level === "senior" ? subjectsForPathway(form.level, form.grade, form.pathway) : subjectsFor(form.level, form.grade);
   const strandOpts = strandsFor(form.subject, form.grade);
+  const checklist = [
+    { label: "Grade", ready: Boolean(form.grade.trim()) },
+    { label: "Subject", ready: Boolean(form.subject.trim()) },
+    { label: "Topics", ready: topicSelections.length > 0 },
+    { label: "Weeks", ready: Number(form.weekTo) >= Number(form.weekFrom) && Number(form.weekFrom) > 0 },
+    { label: "Lessons", ready: Number(form.lessonsPerWeek) > 0 },
+  ];
+  const checklistReady = checklist.every((item) => item.ready);
   const incomplete = me.profile.role !== "admin" && (me.profile.schoolName.length < 2 || me.profile.phone.replace(/\D/g, "").length < 9);
 
   function set<K extends keyof FormState>(key: K, value: FormState[K]) {
@@ -258,17 +267,12 @@ function GenerateBody() {
 
   return (
     <form onSubmit={onSubmit} className="space-y-5">
-      <div>
-        <h1 className="font-display text-4xl leading-tight">Write a scheme</h1>
-        <p className="mt-2 max-w-2xl text-ink/80">
-          {me.downloadsFree
-            ? "Your downloads are free. The scheme still saves on your library."
-            : `You can read it here first. The saved set uses the site baseline of KES ${me.settings.priceKes} unless its grade and learning area have a price override; the final amount is shown on the saved item${me.settings.tillNumber ? ` and paid to till ${me.settings.tillNumber}` : ""}.`}
-          {" "}Each week gets one row per lesson. Five lessons on the timetable means five rows, with the strand and sub-strand on every row.
-        </p>
-      </div>
+      <PageHeader title="Write a scheme" description={`${me.downloadsFree
+        ? "Your downloads are free. The scheme still saves on your library."
+        : `You can read it here first. The saved set uses the site baseline of KES ${me.settings.priceKes} unless its grade and learning area has a price override; the final amount is shown on the saved item${me.settings.tillNumber ? ` and paid to till ${me.settings.tillNumber}` : ""}.`}
+        Each week gets one row per lesson. Five lessons on the timetable means five rows, with the strand and sub-strand on every row.`} />
       <AiUsageNotice />
-      {busy ? <p role="status" className="rounded-xl bg-paper px-4 py-3 text-sm font-semibold text-leaf">{note}</p> : null}
+      {busy ? <p role="status" aria-live="polite" aria-busy="true" className="rounded-xl bg-paper px-4 py-3 text-sm font-semibold text-leaf">{note}</p> : null}
 
       {incomplete ? (
         <Panel>
@@ -699,7 +703,7 @@ function GenerateBody() {
         </label>
       </Panel>
 
-      {error ? <p className="rounded-xl border border-clay bg-card px-4 py-3 text-sm text-clay">{error}</p> : null}
+      {error ? <Panel className="border-clay"><p role="alert" className="text-sm text-clay">{error}</p><div className="mt-3 flex flex-wrap gap-2"><button type="button" className={buttonClass("clay")} onClick={() => { setError(""); window.scrollTo({ top: 0, behavior: "smooth" }); }}>Retry</button><button type="button" className={buttonClass("ghost")} onClick={() => { setError(""); window.scrollTo({ top: 0, behavior: "smooth" }); }}>Edit details</button><button type="button" className={buttonClass("ghost")} onClick={() => void navigate({ to: "/library" })}>Open library</button></div></Panel> : null}
       <Panel className="space-y-1 text-sm">
         <h2 className="font-display text-2xl">Before you write</h2>
         <p>{books.length ? `${books.length} book(s) will be named on the scheme.` : "No book is ticked. The scheme will not cite Smart Minds or another book."}</p>
@@ -712,7 +716,9 @@ function GenerateBody() {
               : "Class size is optional. Add it if the cover should show enrolment."}
         </p>
       </Panel>
-      <button type="submit" className={buttonClass("leaf")} disabled={busy || incomplete}>
+      <div className="rounded-xl border border-line bg-paper p-3 text-sm" aria-live="polite"><p className="font-semibold">Ready to write</p><ul className="mt-1 grid gap-1 sm:grid-cols-2">{checklist.map((item) => <li key={item.label} className={item.ready ? "text-leaf" : "text-clay"}>{item.ready ? "✓" : "○"} {item.label}: {item.ready ? "ready" : "needs attention"}</li>)}</ul><p className="sr-only" role="status">{checklistReady ? "All generation checklist items are ready." : "Some generation checklist items need attention."}</p></div>
+      <div className="rounded-xl border border-line bg-paper p-3 text-sm"><p className="font-semibold">Before you write</p><ul className="mt-1 list-disc space-y-1 pl-5 text-ink/75"><li>{form.grade} · {form.subject} · {form.term} {form.year}</li><li>Weeks {form.weekFrom}–{form.weekTo}, {form.lessonsPerWeek} lesson{form.lessonsPerWeek === 1 ? "" : "s"} per week</li><li>{columns.length} table columns, {books.length} textbook{books.length === 1 ? "" : "s"} and {topicSelections.length} selected topic{topicSelections.length === 1 ? "" : "s"}</li></ul></div>
+      <button type="submit" className={buttonClass("leaf")} disabled={busy || incomplete || !checklistReady} aria-busy={busy}>
         {busy ? note : "Write the scheme"}
       </button>
     </form>

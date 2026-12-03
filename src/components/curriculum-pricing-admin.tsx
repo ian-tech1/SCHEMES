@@ -64,7 +64,8 @@ export function CurriculumPricingAdmin({ verified, baselinePriceKes }: { verifie
       {error ? <p className="text-sm text-clay">{error}</p> : null}
       <div className="overflow-x-auto rounded-xl border border-line">
         <table className="w-full min-w-[34rem] text-left text-sm">
-          <thead className="bg-ink text-paper"><tr><th className="px-3 py-2">Grade</th><th className="px-3 py-2">Learning area</th><th className="px-3 py-2">Price / set</th><th className="px-3 py-2">Actions</th></tr></thead>
+          <caption className="sr-only">Curriculum-specific document set prices</caption>
+          <thead className="bg-ink text-paper"><tr><th scope="col" className="px-3 py-2">Grade</th><th scope="col" className="px-3 py-2">Learning area</th><th scope="col" className="px-3 py-2">Price / set</th><th scope="col" className="px-3 py-2">Actions</th></tr></thead>
           <tbody>{rules.length ? rules.map((rule) => <tr key={`${rule.grade}-${rule.subject}`} className="border-t border-line bg-card"><td className="px-3 py-2">{rule.grade}</td><td className="px-3 py-2">{rule.subject}</td><td className="px-3 py-2 font-semibold">{rule.priceKes === 0 ? "Free" : `KES ${rule.priceKes}`}</td><td className="px-3 py-2"><div className="flex gap-3"><button type="button" className="font-semibold text-leaf underline" disabled={busy} onClick={() => { setGrade(rule.grade); setSubject(rule.subject); setPriceKes(rule.priceKes); }}>Edit</button><button type="button" className="font-semibold text-clay underline" disabled={busy || !verified} onClick={() => void remove(rule)}>Remove</button></div></td></tr>) : <tr><td className="px-3 py-3 text-ink/65" colSpan={4}>No per-learning-area rules yet; the baseline price is used.</td></tr>}</tbody>
         </table>
       </div>

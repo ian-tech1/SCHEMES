@@ -13,7 +13,10 @@ import { DEFAULT_SCHEME_COLUMNS, TEXTBOOKS } from "@/lib/scheme-format";
 import type { DocKind, QuestionType, SchemeTextbook, TopicSelection } from "@/lib/cbe-types";
 import { assessmentGuidance, secondarySummary, SECONDARY_QUALITY_UPGRADES, subjectsForPathway, pathwaySubjects } from "@/lib/secondary-quality";
 
-export const Route = createFileRoute("/create")({ component: IndependentCreatePage });
+export const Route = createFileRoute("/create")({
+  head: () => ({ meta: [{ name: "robots", content: "noindex, nofollow" }] }),
+  component: IndependentCreatePage,
+});
 
 type BookDraft = SchemeTextbook;
 const QUESTION_TYPES: { id: QuestionType; label: string }[] = [
@@ -342,7 +345,7 @@ function IndependentCreateBody() {
       </Panel> : null}
 
       {error ? <p role="alert" className="rounded-xl border border-clay bg-card px-4 py-3 text-sm text-clay">{error}</p> : null}
-      <button type="submit" className={buttonClass("leaf")} disabled={busy || ((kind === "revision" || kind === "exam") && questionTypes.length === 0) || (kind === "exam" && assessmentMode !== "practice" && examTopics.length === 0)}>{busy ? "Writing and saving…" : kind === "exam" ? "Generate exam paper" : "Write standalone resource"}</button>
+      <button type="submit" className={buttonClass("leaf")} disabled={busy || ((kind === "revision" || kind === "exam") && questionTypes.length === 0) || (kind === "exam" && assessmentMode !== "practice" && examTopics.length === 0)} aria-busy={busy}>{busy ? "Writing and saving…" : kind === "exam" ? "Generate exam paper" : "Write standalone resource"}</button>
     </form>
   );
 }

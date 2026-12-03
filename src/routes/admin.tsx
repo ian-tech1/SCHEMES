@@ -8,7 +8,10 @@ import {
   adminDeskStatus, claimAdmin, getAdmin,
 } from "@/lib/cbe.functions";
 
-export const Route = createFileRoute("/admin")({ component: AdminPage });
+export const Route = createFileRoute("/admin")({
+  head: () => ({ meta: [{ name: "robots", content: "noindex, nofollow" }] }),
+  component: AdminPage,
+});
 type Overview = Extract<Awaited<ReturnType<typeof getAdmin>>, { ok: true }>;
 type DeskStatus = Awaited<ReturnType<typeof adminDeskStatus>>;
 

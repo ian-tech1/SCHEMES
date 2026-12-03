@@ -10,7 +10,10 @@ import type { BrandingMode, PaymentRow, ReceiptInfo } from "@/lib/cbe-types";
 import { BRANDING_TEXT_LIMIT, BRANDING_TOKENS, expandBrandingTokens } from "@/lib/branding";
 import { copyReceipt, downloadAllReceiptsPdf, downloadReceiptPdf, printReceipt, receiptFromPayment, receiptImage } from "@/lib/receipt";
 
-export const Route = createFileRoute("/profile")({ component: ProfilePage });
+export const Route = createFileRoute("/profile")({
+  head: () => ({ meta: [{ name: "robots", content: "noindex, nofollow" }] }),
+  component: ProfilePage,
+});
 
 const money = (amount: number) => `KES ${amount.toLocaleString("en-KE", { maximumFractionDigits: 2 })}`;
 const dateLabel = (value: string) => value || "—";
@@ -178,8 +181,8 @@ function ProfileBody() {
         <BrandingChoice label="Footer" mode={footerMode} setMode={setFooterMode} canEdit={branding?.canEdit ?? false} canRemove={branding?.canRemove ?? false} />
         {footerMode === "custom" && branding?.canEdit ? <Field label="Your footer wording" hint={`${footerText.length}/${BRANDING_TEXT_LIMIT} characters`}><input className={fieldClass} maxLength={BRANDING_TEXT_LIMIT} value={footerText} onChange={(e) => setFooterText(e.target.value)} /></Field> : null}
         <p className="text-sm text-ink/70">Live tokens: {BRANDING_TOKENS.map(({ token }) => token).join(", ")}. They are filled in when the document is printed.</p>
-        <div className="grid gap-3 sm:grid-cols-2"><Field label="School logo" hint="PNG, JPEG or WebP under about 150 KB"><input type="file" accept="image/png,image/jpeg,image/webp" onChange={uploadLogo} className={fieldClass} /></Field>{schoolLogo ? <div className="flex items-end gap-2"><img src={schoolLogo} alt="School logo preview" className="h-16 w-24 rounded-lg border border-line bg-paper object-contain p-1" /><button type="button" className={buttonClass("ghost")} onClick={() => setSchoolLogo("")}>Remove logo</button></div> : null}</div>
-        <div className="rounded-xl border border-line bg-paper p-3"><p className="mb-2 text-xs font-semibold uppercase tracking-wide text-ink/60">Page preview</p><div className="space-y-5 rounded-lg border border-line bg-card p-4 text-center text-sm text-ink">{resolvedHeader ? <p className="border-b border-line pb-3">{resolvedHeader}</p> : <p className="text-ink/50">No header line</p>}{schoolLogo ? <img src={schoolLogo} alt="" className="mx-auto h-10 max-w-28 object-contain" /> : null}{resolvedFooter ? <p className="border-t border-line pt-3 text-ink/75">{resolvedFooter}</p> : <p className="text-ink/50">No footer line</p>}</div></div>
+        <div className="grid gap-3 sm:grid-cols-2"><Field label="School logo" hint="PNG, JPEG or WebP under about 150 KB"><input type="file" accept="image/png,image/jpeg,image/webp" onChange={uploadLogo} className={fieldClass} /></Field>{schoolLogo ? <div className="flex items-end gap-2"><img src={schoolLogo} alt="School logo preview" loading="lazy" decoding="async" className="aspect-[3/2] h-16 w-24 rounded-lg border border-line bg-paper object-contain p-1" /><button type="button" className={buttonClass("ghost")} onClick={() => setSchoolLogo("")}>Remove logo</button></div> : null}</div>
+        <div className="rounded-xl border border-line bg-paper p-3"><p className="mb-2 text-xs font-semibold uppercase tracking-wide text-ink/60">Page preview</p><div className="space-y-5 rounded-lg border border-line bg-card p-4 text-center text-sm text-ink">{resolvedHeader ? <p className="border-b border-line pb-3">{resolvedHeader}</p> : <p className="text-ink/50">No header line</p>}{schoolLogo ? <img src={schoolLogo} alt="" loading="lazy" decoding="async" className="mx-auto aspect-[3/2] h-10 max-w-28 object-contain" /> : null}{resolvedFooter ? <p className="border-t border-line pt-3 text-ink/75">{resolvedFooter}</p> : <p className="text-ink/50">No footer line</p>}</div></div>
         <button type="button" className={buttonClass("leaf")} onClick={() => void saveBranding()} disabled={brandingBusy}>{brandingBusy ? "Saving…" : "Save document settings"}</button>
       </Panel>
 

@@ -5,7 +5,7 @@ import { CopyPlus, Star } from "lucide-react";
 import { useDesk } from "@/components/shell";
 import { AiUsageNotice } from "@/components/ai-usage-notice";
 import { DocView } from "@/components/doc-view";
-import { buttonClass, fieldClass, Panel } from "@/components/bits";
+import { buttonClass, ErrorState, fieldClass, LoadingState, Panel } from "@/components/bits";
 import { deleteDocument, duplicateDocument, generateLessonPlanPack, getDocument, refreshPackPayment, setFavorite, startPackStk } from "@/lib/cbe.functions";
 import { generateDocumentQueued } from "@/lib/generation-queue";
 import { TERMS } from "@/lib/curriculum";
@@ -87,9 +87,9 @@ function DocBody() {
     return () => window.clearInterval(timer);
   }, [stkSent, id, data]);
 
-  if (error) return <p className="text-clay">{error}</p>;
-  if (!data || !me) return <div className="h-40 animate-pulse rounded-xl bg-ink/10" />;
-  if (!data.ok) return <p className="text-clay">{data.error}</p>;
+  if (error) return <ErrorState action={<Link to="/library" className="font-semibold underline">Back to library</Link>}>{error}</ErrorState>;
+  if (!data || !me) return <LoadingState label="Opening this document…" />;
+  if (!data.ok) return <ErrorState action={<Link to="/library" className="font-semibold underline">Back to library</Link>}>{data.error}</ErrorState>;
 
   const doc = data.doc;
   const priceKes = doc.priceKes;
@@ -177,7 +177,7 @@ function DocBody() {
         setBusy("");
         return;
       }
-      toast.success("Saved with this set.");
+      toast.success("Saved with this set. Open it from the library.");
       await router.navigate({ to: "/library/$id", params: { id: String(result.id) } });
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "The writer failed.");
@@ -235,6 +235,7 @@ function DocBody() {
         copy,
       };
       await downloadDocument(file, format);
+      toast.success(`${doc.title} ${format === "both" ? "PDF and Word files" : format.toUpperCase()} downloaded.`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Could not build the file.");
     }
@@ -285,6 +286,7 @@ function DocBody() {
 
   return (
     <div className="space-y-5">
+      <nav className="no-print" aria-label="Document navigation"><Link to="/library" className="font-semibold text-leaf underline">← Back to library</Link></nav>
       <div className="no-print flex flex-wrap gap-2">
         <button
           type="button"

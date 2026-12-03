@@ -1,3 +1,4 @@
+import { useRouter } from "@tanstack/react-router";
 import type { ErrorComponentProps } from "@tanstack/react-router";
 import { TriangleAlert } from "lucide-react";
 
@@ -9,7 +10,8 @@ function errorMessage(error: unknown): string {
   return FALLBACK_MESSAGE;
 }
 
-export function AppErrorComponent({ error }: ErrorComponentProps) {
+export function AppErrorComponent({ error, reset }: ErrorComponentProps) {
+  const router = useRouter();
   return (
     <main
       className={
@@ -24,6 +26,10 @@ export function AppErrorComponent({ error }: ErrorComponentProps) {
       <p className="max-w-md text-sm break-words text-zinc-500 dark:text-zinc-400">
         {errorMessage(error)}
       </p>
+      <div className="flex flex-wrap justify-center gap-2">
+        <button type="button" className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white" onClick={() => reset()}>Try again</button>
+        <button type="button" className="rounded-lg border border-zinc-300 px-4 py-2 text-sm font-semibold" onClick={() => void router.navigate({ to: "/" })}>Go home</button>
+      </div>
     </main>
   );
 }

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import type { GenerationProvenance, LessonBody, LessonPlanPackBody, NotesBody, RevisionBody, SchemeBody, SchemeLesson } from "@/lib/cbe-types";
 import { bookCoverLine, columnLabel, columnsOrDefault, lessonCell, SCHEME_COLUMN_WEIGHTS, strandTrail, termWeekLabel } from "@/lib/scheme-format";
@@ -83,6 +83,16 @@ function provenance(body: unknown): GenerationProvenance | undefined {
   if (!body || typeof body !== "object") return undefined;
   const value = (body as { generationProvenance?: GenerationProvenance }).generationProvenance;
   return value && typeof value === "object" ? value : undefined;
+}
+
+function sectionAnchor(prefix: string, index: number, heading: string) {
+  const slug = heading.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  return `${prefix}-${index + 1}-${slug || "section"}`;
+}
+
+function AnchoredHeading({ id, children, level = 2 }: { id: string; children: ReactNode; level?: 2 | 3 }) {
+  const Heading = level === 3 ? "h3" : "h2";
+  return <Heading id={id} className="group scroll-mt-24 font-display text-2xl"><a href={`#${id}`} className="no-underline after:ml-2 after:text-sm after:text-leaf/60 after:content-['#'] focus-visible:underline" aria-label={`Link to ${typeof children === "string" ? children : "this section"}`}>{children}</a></Heading>;
 }
 
 export function DocView({ doc }: { doc: ViewDoc }) {
@@ -194,7 +204,11 @@ function SchemeView({ doc, body, beyond }: { doc: ViewDoc; body: SchemeBody; bey
   );
   const [ready, setReady] = useState(false);
   useEffect(() => {
-    setReady(localStorage.getItem(readyKey(doc.id)) === "1");
+    try {
+      setReady(localStorage.getItem(readyKey(doc.id)) === "1");
+    } catch {
+      setReady(false);
+    }
   }, [doc.id]);
   const done = progress.taughtCount;
   const weekNums = [...new Set(rows.map((row) => row.week))];
@@ -255,7 +269,7 @@ function SchemeView({ doc, body, beyond }: { doc: ViewDoc; body: SchemeBody; bey
               className="rounded-full bg-ink px-2 py-1 text-xs font-semibold text-paper"
               onClick={() => {
                 const next = !ready;
-                localStorage.setItem(readyKey(doc.id), next ? "1" : "0");
+                try { localStorage.setItem(readyKey(doc.id), next ? "1" : "0"); } catch { /* storage blocked; keep the current visit state */ }
                 setReady(next);
               }}
             >
@@ -279,11 +293,12 @@ function SchemeView({ doc, body, beyond }: { doc: ViewDoc; body: SchemeBody; bey
         </div>
         <div className="overflow-x-auto">
           <table className="border-collapse text-left text-xs" style={{ tableLayout: "fixed", width: `${tablePixels}px`, minWidth: `${tablePixels}px` }}>
+            <caption className="sr-only">{doc.title} lesson plan table</caption>
             <colgroup>{columnPixels.map((width, index) => <col key={columns[index]} style={{ width: `${width}px` }} />)}</colgroup>
             <thead>
               <tr className="bg-[#163254] text-[#f4efe4]">
                 {columns.map((column) => (
-                  <th key={column} className="border border-[#0f2340] px-2 py-2 font-semibold">{columnLabel(column)}</th>
+                  <th key={column} scope="col" className="border border-[#0f2340] px-2 py-2 font-semibold">{columnLabel(column)}</th>
                 ))}
               </tr>
             </thead>
@@ -346,7 +361,7 @@ function SchemeView({ doc, body, beyond }: { doc: ViewDoc; body: SchemeBody; bey
         <div className="grid gap-3 sm:grid-cols-2">
           {body.tocPhotos.map((photo) => (
             <figure key={photo.caption + photo.dataUrl.slice(0, 32)} className="overflow-hidden rounded-xl border border-line bg-card">
-              <img src={photo.dataUrl} alt={photo.caption} className="max-h-80 w-full object-contain bg-paper" />
+              <img src={photo.dataUrl} alt={photo.caption} loading="lazy" decoding="async" className="aspect-[4/3] max-h-80 w-full object-contain bg-paper" />
               <figcaption className="px-3 py-2 text-sm">{photo.caption}</figcaption>
             </figure>
           ))}
@@ -450,7 +465,7 @@ function NotesView({ body }: { body: NotesBody }) {
       <p className="text-lg leading-relaxed">{body.summary}</p>
       {body.contents?.length ? (
         <section className="rounded-xl border border-line bg-paper p-4">
-          <h2 className="font-display text-2xl">Contents</h2>
+            <AnchoredHeading id="notes-contents">Contents</AnchoredHeading>
           <ol className="mt-2 space-y-1 text-sm">
             {body.contents.map((item) => (
               <li key={`${item.substrand}-${item.page}`} className="flex justify-between gap-3">
@@ -463,7 +478,7 @@ function NotesView({ body }: { body: NotesBody }) {
       ) : null}
       {body.objectives?.length ? (
         <section className="rounded-xl border border-line bg-paper p-4">
-          <h2 className="font-display text-2xl">By the end of this chapter</h2>
+            <AnchoredHeading id="notes-objectives">By the end of this chapter</AnchoredHeading>
           <ol className="mt-2 list-decimal space-y-1 pl-5">{body.objectives.map((item) => <li key={item}>{item}</li>)}</ol>
         </section>
       ) : null}
@@ -472,7 +487,7 @@ function NotesView({ body }: { body: NotesBody }) {
       ) : null}
       {body.vocabulary?.length ? (
         <section>
-          <h2 className="font-display text-2xl">Words to know</h2>
+          <AnchoredHeading id="notes-vocabulary">Words to know</AnchoredHeading>
           <dl className="mt-2 grid gap-2 sm:grid-cols-2">
             {body.vocabulary.map((item) => (
               <div key={item.term} className="rounded-xl border border-line bg-card px-3 py-2">
@@ -483,9 +498,9 @@ function NotesView({ body }: { body: NotesBody }) {
           </dl>
         </section>
       ) : null}
-      {(body.sections ?? []).map((section) => (
-        <section key={section.heading}>
-          <h2 className="font-display text-2xl">{section.heading}</h2>
+      {(body.sections ?? []).map((section, index) => (
+        <section key={section.heading} id={sectionAnchor("notes-section", index, section.heading)} className="scroll-mt-24">
+          <AnchoredHeading id={sectionAnchor("notes-section", index, section.heading)}>{section.heading}</AnchoredHeading>
           {section.paragraphs?.map((para) => (
             <p key={para} className="mt-2 leading-relaxed">{para}</p>
           ))}

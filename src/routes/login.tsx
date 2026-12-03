@@ -9,7 +9,10 @@ import { IAN_NAME, IAN_PHONE_DISPLAY, waLink } from "@/lib/contact";
 /** Google and X are the host sign-in methods on this desk. */
 const grokOAuthEnabled = true;
 
-export const Route = createFileRoute("/login")({ component: Login });
+export const Route = createFileRoute("/login")({
+  head: () => ({ meta: [{ name: "robots", content: "noindex, nofollow" }] }),
+  component: Login,
+});
 
 function Login() {
   const { user, isPending } = useCurrentUserState();

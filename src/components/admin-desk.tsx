@@ -248,14 +248,15 @@ export function AdminDesk({
           </div>
           <div className="mt-3 overflow-x-auto">
             <table className="min-w-full text-left text-sm">
+              <caption className="sr-only">Recent payments and verification actions</caption>
               <thead>
                 <tr className="text-ink/70">
-                  <th className="px-3 py-2">When</th>
-                  <th className="px-3 py-2">Teacher</th>
-                  <th className="px-3 py-2">Code</th>
-                  <th className="px-3 py-2 text-right">Amount</th>
-                  <th className="px-3 py-2">Status</th>
-                  <th className="px-3 py-2">Actions</th>
+                  <th scope="col" className="px-3 py-2">When</th>
+                  <th scope="col" className="px-3 py-2">Teacher</th>
+                  <th scope="col" className="px-3 py-2">Code</th>
+                  <th scope="col" className="px-3 py-2 text-right">Amount</th>
+                  <th scope="col" className="px-3 py-2">Status</th>
+                  <th scope="col" className="px-3 py-2">Actions</th>
                 </tr>
               </thead>
               <tbody>

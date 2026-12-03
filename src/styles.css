@@ -11,10 +11,10 @@
   --color-paper: #f4efe4;
   --color-ink: #1c3144;
   --color-card: #fffdf8;
-  --color-line: #e3d7c4;
+  --color-line: #d6c8b2;
   --color-leaf: #1f6b45;
   --color-gold: #b8892d;
-  --color-clay: #b5523a;
+  --color-clay: #a94731;
   --radius-lg: 1rem;
   --radius-xl: 1.4rem;
 }
@@ -25,10 +25,10 @@
   --color-paper: #10171d;
   --color-ink: #e8e1d3;
   --color-card: #18222b;
-  --color-line: #2c3a45;
+  --color-line: #40515d;
   --color-leaf: #57b98a;
   --color-gold: #dcae55;
-  --color-clay: #e2856b;
+  --color-clay: #ed947b;
   color-scheme: dark;
 }
 
@@ -51,6 +51,10 @@
     line-height: 1.5;
   }
 
+  :disabled {
+    cursor: not-allowed;
+  }
+
   :focus-visible {
     outline: 2px solid var(--color-leaf);
     outline-offset: 2px;
@@ -63,8 +67,12 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  html {
-    scroll-behavior: auto;
+  html { scroll-behavior: auto; }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }
 

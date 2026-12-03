@@ -7,7 +7,10 @@ import { deleteCalendarEvent, listCalendarEvents, saveCalendarEvent } from "@/li
 import type { CalendarEvent, CalendarEventKind } from "@/lib/cbe-types";
 import { buildCalendarIcs } from "@/lib/calendar-ics";
 
-export const Route = createFileRoute("/calendar")({ component: CalendarPage });
+export const Route = createFileRoute("/calendar")({
+  head: () => ({ meta: [{ name: "robots", content: "noindex, nofollow" }] }),
+  component: CalendarPage,
+});
 
 const KINDS: { value: CalendarEventKind; label: string }[] = [
   { value: "term", label: "Term" },

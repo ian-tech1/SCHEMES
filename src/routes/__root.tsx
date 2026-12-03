@@ -7,6 +7,26 @@ import { THEME_BOOT_SCRIPT } from "@/lib/theme";
 import appCss from "../styles.css?url";
 
 const APP_NAME = "IANTECH SCHEMES";
+const PUBLIC_ORIGIN = "https://iantech-9ifvkwbb.manus.space";
+const PUBLIC_DESCRIPTION = "Kenya CBE schemes, lesson plans, notes and revision for primary, junior school and senior school. By IAN TECH.";
+const STRUCTURED_DATA = JSON.stringify({
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      name: APP_NAME,
+      url: PUBLIC_ORIGIN,
+      telephone: "+254723278526",
+      description: PUBLIC_DESCRIPTION,
+    },
+    {
+      "@type": "WebSite",
+      name: APP_NAME,
+      url: PUBLIC_ORIGIN,
+      description: PUBLIC_DESCRIPTION,
+    },
+  ],
+});
 
 /**
  * Register the offline worker. Only in a production build: in dev it would cache
@@ -35,22 +55,33 @@ export const Route = createRootRoute({
       { title: APP_NAME },
       {
         name: "description",
-        content:
-          "Kenya CBE schemes of work, lesson plans, notes and revision for primary, junior school and senior school. By IAN TECH.",
+        content: PUBLIC_DESCRIPTION,
       },
+      { name: "author", content: "IAN TECH" },
+      { property: "og:type", content: "website" },
+      { property: "og:site_name", content: APP_NAME },
+      { property: "og:title", content: APP_NAME },
+      { property: "og:description", content: "Kenya CBE schemes, lesson plans, notes and revision for Kenyan schools." },
+      { property: "og:url", content: PUBLIC_ORIGIN },
+      { property: "og:image", content: `${PUBLIC_ORIGIN}/og.jpg` },
+      { name: "twitter:card", content: "summary_large_image" },
+      { name: "twitter:title", content: APP_NAME },
+      { name: "twitter:description", content: "Kenya CBE schemes, lesson plans, notes and revision for Kenyan schools." },
+      { name: "twitter:image", content: `${PUBLIC_ORIGIN}/og.jpg` },
       { name: "theme-color", content: "#1F6B45" },
     ],
     links: [
+      { rel: "canonical", href: PUBLIC_ORIGIN },
       { rel: "icon", type: "image/svg+xml", href: "/favicon.svg" },
       { rel: "stylesheet", href: appCss },
       { rel: "manifest", href: "/__grok/manifest.webmanifest" },
       { rel: "apple-touch-icon", href: "/__grok/icon-180.png" },
     ],
     // Runs before first paint so a dark-mode teacher never sees a white flash.
-    scripts: [{ children: THEME_BOOT_SCRIPT }],
+    scripts: [{ children: THEME_BOOT_SCRIPT }, { type: "application/ld+json", children: STRUCTURED_DATA }],
   }),
   component: () => (
-    <html lang="en" suppressHydrationWarning>
+    <html lang="en-KE" suppressHydrationWarning>
       <head>
         <HeadContent />
       </head>
@@ -60,7 +91,7 @@ export const Route = createRootRoute({
         <AuthProvider>
           <Outlet />
         </AuthProvider>
-        <Toaster theme="light" position="top-center" />
+        <Toaster theme="light" position="top-center" closeButton duration={7000} />
         <Scripts />
       </body>
     </html>

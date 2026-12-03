@@ -9,7 +9,10 @@ import { waLink } from "@/lib/contact";
 import { listCalendarEvents } from "@/lib/cbe.functions";
 import type { CalendarEvent } from "@/lib/cbe-types";
 
-export const Route = createFileRoute("/desk")({ component: DeskPage });
+export const Route = createFileRoute("/desk")({
+  head: () => ({ meta: [{ name: "robots", content: "noindex, nofollow" }] }),
+  component: DeskPage,
+});
 
 function DeskPage() {
   return (

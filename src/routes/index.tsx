@@ -260,6 +260,10 @@ function Home() {
               Prepare schemes of work, lesson plans, learner notes and revision papers around the
               grade, topics and teaching schedule you choose.
             </p>
+            <p className="mt-3 max-w-2xl text-sm text-ink/70">
+              Teacher-reviewed before teaching or printing. These are original planning materials,
+              not official KICD or KNEC publications or papers.
+            </p>
             <div className="mt-5 flex flex-wrap gap-2">
               <DeskLink large />
               <a className={buttonClass("ghost")} href={chat} target="_blank" rel="noreferrer">
@@ -284,6 +288,9 @@ function Home() {
               alt="IAN TECH Schemes: Kenyan CBE schemes, lessons and revision for primary, junior and senior school"
               className="block aspect-[1.42/1] w-full object-cover"
               fetchPriority="high"
+              width={960}
+              height={676}
+              decoding="async"
             />
             <div className="flex items-center gap-3 border-t border-[#d8d1c2] bg-card px-4 py-3">
               <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-leaf text-paper">
@@ -348,6 +355,7 @@ function Home() {
           </div>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[720px] border-collapse text-left text-xs">
+              <caption className="sr-only">Sample Creative Arts Grade 7 scheme of work</caption>
               <thead>
                 <tr className="bg-[#163254] text-[#f4efe4]">
                   {[
@@ -359,7 +367,7 @@ function Home() {
                     "KEY INQUIRY QUESTIONS",
                     "LEARNING RESOURCES",
                   ].map((head) => (
-                    <th key={head} className="border border-[#0f2340] px-2 py-2">
+                    <th key={head} scope="col" className="border border-[#0f2340] px-2 py-2">
                       {head}
                     </th>
                   ))}

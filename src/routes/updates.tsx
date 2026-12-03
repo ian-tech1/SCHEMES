@@ -3,7 +3,16 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { AppShell } from "@/components/shell";
 import { Panel, fieldClass } from "@/components/bits";
 
-export const Route = createFileRoute("/updates")({ component: UpdatesPage });
+export const Route = createFileRoute("/updates")({
+  head: () => ({
+    meta: [
+      { title: "Updates · IANTECH SCHEMES" },
+      { name: "description", content: "Read the latest IAN TECH SCHEMES updates, Kenya CBE planning notes, term dates and teacher workflow improvements." },
+    ],
+    links: [{ rel: "canonical", href: "https://iantech-9ifvkwbb.manus.space/updates" }],
+  }),
+  component: UpdatesPage,
+});
 
 const UPDATES = [
   "Local AI loads in the browser only, so Vercel builds stay light.",
@@ -52,6 +61,8 @@ function UpdatesBody() {
       <header>
         <h1 className="font-display text-4xl">Updates</h1>
         <p className="mt-2 max-w-3xl text-ink/75">Working changes on this site. Each item is already in the desk, not a name on a list.</p>
+        <p className="mt-2 text-sm font-semibold text-leaf">Current working build · changes listed below are the update marker.</p>
+        <p className="mt-1 max-w-3xl text-sm text-ink/70">Teacher-reviewed before teaching or printing; this site is not official KICD or KNEC material.</p>
       </header>
       <Panel>
         <h2 className="font-display text-2xl">What is new</h2>
