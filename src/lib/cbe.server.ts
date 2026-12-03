@@ -2101,6 +2101,12 @@ export async function saveSettings(
     defaultNoteDepth: "full" | "summary";
     defaultQuestionCount: number;
     defaultQuestionTypes: QuestionType[];
+    headerText?: string;
+    footerText?: string;
+    headerDefaultOn?: boolean;
+    footerDefaultOn?: boolean;
+    teacherMayEditBranding?: boolean;
+    teacherMayHideBranding?: boolean;
   },
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   if (!(await isAdmin(sql, userId))) return { ok: false, error: "Only the admin desk can change settings." };
@@ -2135,7 +2141,13 @@ export async function saveSettings(
       default_minutes = ${minutesDefault},
       default_note_depth = ${noteDepth},
       default_question_count = ${questionCount},
-      default_question_types = ${questionTypes.join(",") || "short"}
+      default_question_types = ${questionTypes.join(",") || "short"},
+      header_text = ${text(input.headerText, 180)},
+      footer_text = ${text(input.footerText, 180)},
+      header_default_on = ${input.headerDefaultOn !== false},
+      footer_default_on = ${input.footerDefaultOn !== false},
+      teacher_may_edit_branding = ${input.teacherMayEditBranding === true},
+      teacher_may_hide_branding = ${input.teacherMayHideBranding === true}
     where id = 1
   `;
   await auditAdminAction(sql, userId, "settings.update", "settings", `Updated desk and generation defaults; question depth ${noteDepth}, count ${questionCount}`);

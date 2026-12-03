@@ -37,6 +37,15 @@ type DeskData = {
     schemeColumns: string[];
     defaultLessons: number;
     defaultMinutes: 40 | 80;
+    defaultNoteDepth: "full" | "summary";
+    defaultQuestionCount: number;
+    defaultQuestionTypes: string[];
+    headerText: string;
+    footerText: string;
+    headerDefaultOn: boolean;
+    footerDefaultOn: boolean;
+    teacherMayEditBranding: boolean;
+    teacherMayHideBranding: boolean;
   };
   teachers: {
     userId: string;
@@ -393,6 +402,7 @@ export function AdminDesk({
         <div id="desk-settings">
           <Panel className="space-y-3">
             <h2 className="font-display text-2xl">Desk settings</h2>
+            <p className="text-sm text-ink/70">This is the control room for payment rules, generation defaults, printed identity and teacher-facing quality. Secrets stay in deployment configuration, not in these public fields.</p>
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label="Till number"><input className={fieldClass} value={form.tillNumber} onChange={(e) => setForm({ ...form, tillNumber: e.target.value })} /></Field>
               <Field label="Till name"><input className={fieldClass} value={form.tillName} onChange={(e) => setForm({ ...form, tillName: e.target.value })} /></Field>
@@ -400,9 +410,14 @@ export function AdminDesk({
               <Field label="WhatsApp"><input className={fieldClass} value={form.whatsapp} onChange={(e) => setForm({ ...form, whatsapp: e.target.value })} /></Field>
               <Field label="Contact name"><input className={fieldClass} value={form.contactName} onChange={(e) => setForm({ ...form, contactName: e.target.value })} /></Field>
               <Field label="Daily generation limit"><input className={fieldClass} type="number" value={form.dailyGenLimit} onChange={(e) => setForm({ ...form, dailyGenLimit: Number(e.target.value) || 0 })} /></Field>
+              <Field label="Default lessons per week"><input className={fieldClass} type="number" min={1} max={6} value={form.defaultLessons} onChange={(e) => setForm({ ...form, defaultLessons: Number(e.target.value) || 1 })} /></Field>
+              <Field label="Default lesson length"><select className={fieldClass} value={form.defaultMinutes} onChange={(e) => setForm({ ...form, defaultMinutes: Number(e.target.value) === 80 ? 80 : 40 })}><option value={40}>40 minutes</option><option value={80}>80 minutes</option></select></Field>
+              <Field label="Default notes depth"><select className={fieldClass} value={form.defaultNoteDepth} onChange={(e) => setForm({ ...form, defaultNoteDepth: e.target.value === "summary" ? "summary" : "full" })}><option value="full">Full teaching notes</option><option value="summary">Short summary</option></select></Field>
+              <Field label="Default revision questions"><input className={fieldClass} type="number" min={10} max={80} value={form.defaultQuestionCount} onChange={(e) => setForm({ ...form, defaultQuestionCount: Number(e.target.value) || 10 })} /></Field>
             </div>
             <Field label="Welcome note"><textarea className={fieldClass} rows={3} value={form.welcome} onChange={(e) => setForm({ ...form, welcome: e.target.value })} /></Field>
-            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.freeForAll} onChange={(e) => setForm({ ...form, freeForAll: e.target.checked })} /> Free for all teachers</label>
+            <div className="grid gap-3 sm:grid-cols-2"><Field label="Printed header"><input className={fieldClass} value={form.headerText} onChange={(e) => setForm({ ...form, headerText: e.target.value })} placeholder="School · subject · term" /></Field><Field label="Printed footer"><input className={fieldClass} value={form.footerText} onChange={(e) => setForm({ ...form, footerText: e.target.value })} placeholder="Teacher-reviewed · contact" /></Field></div>
+            <div className="grid gap-2 text-sm sm:grid-cols-2"><label className="flex items-center gap-2"><input type="checkbox" checked={form.freeForAll} onChange={(e) => setForm({ ...form, freeForAll: e.target.checked })} /> Free for all teachers</label><label className="flex items-center gap-2"><input type="checkbox" checked={form.headerDefaultOn} onChange={(e) => setForm({ ...form, headerDefaultOn: e.target.checked })} /> Print header by default</label><label className="flex items-center gap-2"><input type="checkbox" checked={form.footerDefaultOn} onChange={(e) => setForm({ ...form, footerDefaultOn: e.target.checked })} /> Print footer by default</label><label className="flex items-center gap-2"><input type="checkbox" checked={form.teacherMayEditBranding} onChange={(e) => setForm({ ...form, teacherMayEditBranding: e.target.checked })} /> Allow teacher branding edits</label><label className="flex items-center gap-2"><input type="checkbox" checked={form.teacherMayHideBranding} onChange={(e) => setForm({ ...form, teacherMayHideBranding: e.target.checked })} /> Allow teacher branding removal</label></div>
             <button type="button" className={buttonClass("leaf")} disabled={busy || !verified} onClick={() => void mutation(() => updateSettings({ data: { ...data.settings, ...form } as any }), "Settings saved.")}>Save desk settings</button>
           </Panel>
         </div>

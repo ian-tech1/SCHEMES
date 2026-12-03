@@ -347,6 +347,12 @@ export const updateSettings = createServerFn({ method: "POST" })
     defaultNoteDepth: "full" | "summary";
     defaultQuestionCount: number;
     defaultQuestionTypes: QuestionType[];
+    headerText?: string;
+    footerText?: string;
+    headerDefaultOn?: boolean;
+    footerDefaultOn?: boolean;
+    teacherMayEditBranding?: boolean;
+    teacherMayHideBranding?: boolean;
   }) => ({
     tillNumber: clip(input?.tillNumber, 20),
     tillName: clip(input?.tillName, 60),
@@ -362,6 +368,12 @@ export const updateSettings = createServerFn({ method: "POST" })
     defaultMinutes: Number(input?.defaultMinutes) === 80 ? 80 as const : 40 as const,
     defaultNoteDepth: input?.defaultNoteDepth === "summary" ? "summary" as const : "full" as const,
     defaultQuestionCount: Number(input?.defaultQuestionCount),
+    headerText: clip(input?.headerText, 180),
+    footerText: clip(input?.footerText, 180),
+    headerDefaultOn: input?.headerDefaultOn !== false,
+    footerDefaultOn: input?.footerDefaultOn !== false,
+    teacherMayEditBranding: Boolean(input?.teacherMayEditBranding),
+    teacherMayHideBranding: Boolean(input?.teacherMayHideBranding),
     defaultQuestionTypes: (Array.isArray(input?.defaultQuestionTypes)
       ? [...new Set(input.defaultQuestionTypes.filter((type): type is QuestionType => ["mcq", "short", "structured", "true-false", "fill-blank", "practical"].includes(type)))]
       : ["mcq", "short", "structured"]) as QuestionType[],

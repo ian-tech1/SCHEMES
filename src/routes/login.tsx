@@ -1,194 +1,26 @@
 import { useState, type FormEvent } from "react";
 import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
+import { BookOpen, CheckCircle2, LockKeyhole, ShieldCheck, Sparkles } from "lucide-react";
 import { GROK_PROVIDERS, authClient, authEnabled, signIn, signInWithGoogle } from "@/lib/auth/client";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { buttonClass, fieldClass, Field } from "@/components/bits";
 import { updateProfile } from "@/lib/cbe.functions";
 import { IAN_NAME, IAN_PHONE_DISPLAY, waLink } from "@/lib/contact";
 
-/** Google and X are the host sign-in methods on this desk. */
 const grokOAuthEnabled = true;
-
-export const Route = createFileRoute("/login")({
-  head: () => ({ meta: [{ name: "robots", content: "noindex, nofollow" }] }),
-  component: Login,
-});
+export const Route = createFileRoute("/login")({ head: () => ({ meta: [{ name: "robots", content: "noindex, nofollow" }] }), component: Login });
 
 function Login() {
-  const { user, isPending } = useCurrentUserState();
-  const router = useRouter();
-  const [mode, setMode] = useState<"in" | "up">("up");
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [phone, setPhone] = useState("");
-  const [school, setSchool] = useState("");
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-
-  if (!isPending && user) {
-    return (
-      <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center gap-4 px-4">
-        <h1 className="font-display text-4xl">You are already in.</h1>
-        <Link to="/desk" className={buttonClass("leaf")}>
-          Go to your desk
-        </Link>
-      </main>
-    );
-  }
-
+  const { user, isPending } = useCurrentUserState(); const router = useRouter();
+  const [mode, setMode] = useState<"in" | "up">("up"); const [name, setName] = useState(""); const [email, setEmail] = useState(""); const [password, setPassword] = useState(""); const [phone, setPhone] = useState(""); const [school, setSchool] = useState(""); const [error, setError] = useState(""); const [busy, setBusy] = useState(false);
+  if (!isPending && user) return <main className="portal-center"><section className="portal-card max-w-md"><p className="eyebrow">IAN TECH SCHEMES</p><h1 className="font-display text-4xl">You are already in.</h1><p className="mt-2 text-ink/75">Continue to your teacher desk and pick up where you left off.</p><Link to="/desk" className={`${buttonClass("leaf")} mt-5 w-full`}>Go to your desk</Link></section></main>;
   async function submit(event: FormEvent) {
-    event.preventDefault();
-    setError("");
-    if (!authEnabled) {
-      setError("Sign-in is not switched on yet.");
-      return;
-    }
-    if (password.length < 8) {
-      setError("Use at least 8 characters in the password.");
-      return;
-    }
-    setBusy(true);
-    try {
-      if (mode === "up") {
-        if (name.trim().length < 2) {
-          setError("Add the name that should appear on the cover.");
-          setBusy(false);
-          return;
-        }
-        const result = await authClient.signUp.email({
-          email: email.trim(),
-          password,
-          name: name.trim(),
-          callbackURL: "/desk",
-        });
-        if (result.error) {
-          setError(result.error.message || "Could not create the account.");
-          setBusy(false);
-          return;
-        }
-        if (phone.trim() || school.trim()) {
-          await updateProfile({
-            data: { displayName: name.trim(), phone: phone.trim(), schoolName: school.trim() },
-          }).catch(() => undefined);
-        }
-      } else {
-        const result = await authClient.signIn.email({
-          email: email.trim(),
-          password,
-          callbackURL: "/desk",
-        });
-        if (result.error) {
-          setError(result.error.message || "Those details did not match an account.");
-          setBusy(false);
-          return;
-        }
-      }
-      await router.invalidate();
-      await router.navigate({ to: "/desk" });
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Sign-in failed.");
-      setBusy(false);
-    }
+    event.preventDefault(); setError(""); if (!authEnabled) { setError("Sign-in is not switched on yet."); return; } if (password.length < 8) { setError("Use at least 8 characters in the password."); return; } setBusy(true);
+    try { if (mode === "up") { if (name.trim().length < 2) { setError("Add the name that should appear on the cover."); setBusy(false); return; } const result = await authClient.signUp.email({ email: email.trim(), password, name: name.trim(), callbackURL: "/desk" }); if (result.error) { setError(result.error.message || "Could not create the account."); setBusy(false); return; } if (phone.trim() || school.trim()) await updateProfile({ data: { displayName: name.trim(), phone: phone.trim(), schoolName: school.trim() } }).catch(() => undefined); } else { const result = await authClient.signIn.email({ email: email.trim(), password, callbackURL: "/desk" }); if (result.error) { setError(result.error.message || "Those details did not match an account."); setBusy(false); return; } } await router.invalidate(); await router.navigate({ to: "/desk" }); } catch (err) { setError(err instanceof Error ? err.message : "Sign-in failed."); setBusy(false); }
   }
-
-  return (
-    <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-4 py-10">
-      <Link to="/" className="font-display text-2xl text-ink">
-        IAN TECH <span className="text-leaf">Schemes</span>
-      </Link>
-      <h1 className="mt-4 font-display text-4xl leading-tight">
-        {mode === "up" ? "Create your teacher account" : "Welcome back"}
-      </h1>
-      <p className="mt-2 text-sm text-ink/75">
-        The welcome page is open to everyone. Sign in here to write schemes, notes and revision.
-        School admin: sign in with your desk key, then open the Admin desk. The key is never printed on this page - if your school has not set one yet, ask the desk owner for it. Deputies are appointed from the desk. Help: {IAN_NAME}, {IAN_PHONE_DISPLAY}.
-      </p>
-      <div className="mt-4 grid grid-cols-2 gap-2">
-        <button type="button" className={buttonClass(mode === "up" ? "leaf" : "ghost")} onClick={() => setMode("up")}>
-          New teacher
-        </button>
-        <button type="button" className={buttonClass(mode === "in" ? "leaf" : "ghost")} onClick={() => setMode("in")}>
-          I have an account
-        </button>
-      </div>
-      <form onSubmit={submit} className="mt-4 space-y-3">
-        {mode === "up" ? (
-          <>
-            <Field label="Your name">
-              <input className={fieldClass} value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" required />
-            </Field>
-            <Field label="School">
-              <input className={fieldClass} value={school} onChange={(e) => setSchool(e.target.value)} autoComplete="organization" />
-            </Field>
-            <Field label="Phone">
-              <input className={fieldClass} value={phone} onChange={(e) => setPhone(e.target.value)} autoComplete="tel" inputMode="tel" />
-            </Field>
-          </>
-        ) : null}
-        <Field label="Email">
-          <input className={fieldClass} type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required />
-        </Field>
-        <Field label="Password">
-          <input className={fieldClass} type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={mode === "up" ? "new-password" : "current-password"} required minLength={8} />
-        </Field>
-        {error ? <p className="rounded-xl border border-clay bg-card px-3 py-2 text-sm text-clay">{error}</p> : null}
-        <button type="submit" className={`${buttonClass("leaf")} w-full`} disabled={busy || isPending}>
-          {busy ? "One moment…" : mode === "up" ? "Create account" : "Sign in"}
-        </button>
-      </form>
-      <div className="mt-4 space-y-2">
-        {authEnabled ? (
-          <button
-            type="button"
-            className={`${buttonClass("ghost")} w-full`}
-            onClick={() => {
-              setError("");
-              setBusy(true);
-              void signInWithGoogle({ callbackURL: "/desk" })
-                .catch((err: unknown) => {
-                  return signIn("grok-google", { callbackURL: "/desk" }).catch(() => {
-                    throw err;
-                  });
-                })
-                .catch((err: unknown) => {
-                  setError(
-                    err instanceof Error
-                      ? err.message
-                      : "Google sign-in did not finish. Use email and password, or ask the admin to set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in Vercel.",
-                  );
-                })
-                .finally(() => setBusy(false));
-            }}
-          >
-            Continue with Google
-          </button>
-        ) : null}
-        {authEnabled && grokOAuthEnabled
-          ? GROK_PROVIDERS.filter((p) => p.providerId !== "grok-google").map((provider) => (
-              <button
-                key={provider.providerId}
-                type="button"
-                className={`${buttonClass("ghost")} w-full`}
-                onClick={() => {
-                  setError("");
-                  void signIn(provider.providerId, { callbackURL: "/desk" }).catch((err: unknown) => {
-                    setError(err instanceof Error ? err.message : `Continue with ${provider.label} did not open. Use email and password if this continues.`);
-                  });
-                }}
-              >
-                Continue with {provider.label}
-              </button>
-            ))
-          : null}
-      </div>
-      <p className="mt-2 text-xs text-ink/60">
-        Google sign-in uses your Google account on this site when Google OAuth is configured in Vercel.
-        Email and password always work on this site if the Google window does not finish.
-      </p>
-      <a className="mt-4 text-sm font-semibold text-leaf" href={waLink("254723278526")} target="_blank" rel="noreferrer">
-        WhatsApp {IAN_NAME}
-      </a>
-    </main>
-  );
+  const startGoogle = () => { setError(""); setBusy(true); void signInWithGoogle({ callbackURL: "/desk" }).catch((err: unknown) => signIn("grok-google", { callbackURL: "/desk" }).catch(() => { throw err; })).catch((err: unknown) => setError(err instanceof Error ? err.message : "Google sign-in did not finish. Use email and password, or ask the admin to configure Google OAuth.")).finally(() => setBusy(false)); };
+  return <main className="portal-page"><div className="portal-shell">
+    <section className="portal-brand-panel"><Link to="/" className="portal-mark"><span className="portal-mark-icon">IT</span><span>IAN TECH <b>SCHEMES</b></span></Link><div className="mt-auto"><p className="eyebrow text-gold">TEACHER WORKSPACE · KENYA</p><h1 className="portal-display">A clear plan for the classroom — and the term ahead.</h1><p className="mt-4 max-w-xl text-base text-white/75">Prepare structured schemes of work, lesson plans, textbook-style learner notes and teacher-created revision papers in one calm, organized desk.</p><div className="mt-7 grid gap-3 sm:grid-cols-3">{["Strand-organized planning", "Original, source-aware notes", "Print-ready teacher documents"].map((item) => <div key={item} className="portal-benefit"><CheckCircle2 className="size-4 text-gold" aria-hidden="true" /><span>{item}</span></div>)}</div></div><div className="mt-10 flex flex-wrap gap-4 text-xs text-white/60"><span>HARD WORK PAYS</span><span>·</span><span>Teacher-reviewed before teaching or printing</span></div></section>
+    <section className="portal-form-panel"><div className="mb-7 flex items-center gap-3 text-sm text-ink/70"><BookOpen className="size-5 text-leaf" aria-hidden="true" /><span>Secure teacher and school portal</span></div><div className="mb-5"><p className="eyebrow">{mode === "up" ? "WELCOME TO YOUR NEW DESK" : "WELCOME BACK"}</p><h2 className="font-display text-4xl leading-tight">{mode === "up" ? "Create your teacher account" : "Sign in to your desk"}</h2><p className="mt-2 text-sm text-ink/70">Your account keeps your schemes, notes, marks and exports together.</p></div><div className="grid grid-cols-2 gap-2 rounded-2xl bg-paper p-1"><button type="button" className={buttonClass(mode === "up" ? "leaf" : "ghost")} onClick={() => setMode("up")}>New teacher</button><button type="button" className={buttonClass(mode === "in" ? "leaf" : "ghost")} onClick={() => setMode("in")}>I have an account</button></div>{authEnabled ? <button type="button" className={`${buttonClass("ink")} mt-4 w-full justify-center`} onClick={startGoogle} disabled={busy}><span className="grid size-6 place-items-center rounded-full bg-white text-xs font-bold text-blue-700">G</span>{busy ? "Opening secure sign-in…" : "Continue with Google"}</button> : null}<div className="my-4 flex items-center gap-3 text-xs text-ink/50"><span className="h-px flex-1 bg-line" />or use email<span className="h-px flex-1 bg-line" /></div><form onSubmit={submit} className="space-y-3">{mode === "up" ? <><Field label="Your name"><input className={fieldClass} value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" required /></Field><div className="grid gap-3 sm:grid-cols-2"><Field label="School"><input className={fieldClass} value={school} onChange={(e) => setSchool(e.target.value)} autoComplete="organization" /></Field><Field label="Phone"><input className={fieldClass} type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} autoComplete="tel" inputMode="tel" /></Field></div></> : null}<Field label="Email"><input className={fieldClass} type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required /></Field><Field label="Password"><input className={fieldClass} type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={mode === "up" ? "new-password" : "current-password"} required minLength={8} /></Field>{error ? <p role="alert" className="rounded-xl border border-clay/40 bg-clay/10 px-3 py-2 text-sm text-clay">{error}</p> : null}<button type="submit" className={`${buttonClass("leaf")} w-full justify-center`} disabled={busy || isPending}>{busy ? "One moment…" : mode === "up" ? "Create account" : "Sign in"}</button></form>{authEnabled && grokOAuthEnabled ? <div className="mt-4 space-y-2">{GROK_PROVIDERS.filter((p) => p.providerId !== "grok-google").map((provider) => <button key={provider.providerId} type="button" className={`${buttonClass("ghost")} w-full justify-center`} onClick={() => void signIn(provider.providerId, { callbackURL: "/desk" }).catch((err: unknown) => setError(err instanceof Error ? err.message : `Continue with ${provider.label} did not open.`))}>Continue with {provider.label}</button>)}</div> : null}<div className="mt-6 grid gap-3 border-t border-line pt-4 text-xs text-ink/65 sm:grid-cols-2"><p className="flex gap-2"><LockKeyhole className="size-4 shrink-0 text-leaf" aria-hidden="true" />Email and OAuth sessions stay on this site.</p><p className="flex gap-2"><ShieldCheck className="size-4 shrink-0 text-leaf" aria-hidden="true" />Teacher review remains required before printing.</p></div><p className="mt-5 text-xs text-ink/60">Google sign-in works when the site owner has registered its OAuth client and redirect URI. If it is not configured yet, email sign-in remains available. Need help? <a className="font-semibold text-leaf" href={waLink("254723278526")} target="_blank" rel="noreferrer">WhatsApp {IAN_NAME}</a> · {IAN_PHONE_DISPLAY}</p></section>
+  </div><p className="mt-4 flex items-center justify-center gap-2 text-center text-xs text-ink/55"><Sparkles className="size-3" aria-hidden="true" />School documents prepared with IAN TECH Schemes. Not issued by KICD or KNEC.</p></main>;
 }

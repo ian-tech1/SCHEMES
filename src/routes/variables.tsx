@@ -110,6 +110,14 @@ function VariablesBody() {
       </Panel>
       {error ? <p className="rounded-xl border border-clay bg-card px-4 py-3 text-sm text-clay">{error}</p> : null}
       {saved ? <p className="rounded-xl border border-leaf bg-card px-4 py-3 text-sm text-leaf">{saved}</p> : null}
+      <Panel className="border-leaf/30 bg-leaf/5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div><p className="eyebrow text-leaf">SECURE SIGN-IN</p><h2 className="font-display text-2xl">Google account sign-in</h2><p className="mt-2 max-w-2xl text-sm text-ink/75">Google OAuth is deliberately configured as a deployment secret, not as a normal school variable. This prevents an admin screen or browser bundle from exposing the client secret.</p></div>
+          <span className={`rounded-full px-3 py-1 text-sm font-semibold ${status?.googleOAuthConfigured ? "bg-leaf text-paper" : "bg-gold/20 text-ink"}`}>{status?.googleOAuthConfigured ? "Configured" : "Needs deployment setup"}</span>
+        </div>
+        <div className="mt-4 grid gap-3 sm:grid-cols-2 text-sm"><div className="rounded-xl bg-card p-3"><span className="font-semibold">Redirect URI</span><code className="mt-1 block break-all text-xs text-ink/70">{status?.googleOAuthCallback || "https://your-domain/api/auth/callback/google"}</code></div><div className="rounded-xl bg-card p-3"><span className="font-semibold">What the owner adds</span><p className="mt-1 text-xs text-ink/70">GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in Vercel, then the redirect URI above in Google Cloud Console.</p></div></div>
+        <p className="mt-3 text-xs text-ink/65">Status is read-only here. Saving an OAuth secret as an ordinary database variable would be unsafe and would not reconfigure the already-running auth server.</p>
+      </Panel>
       <Panel>
         <h2 className="font-display text-2xl">Daraja / M-Pesa</h2>
         <div className="mt-4 grid gap-3 sm:grid-cols-2">

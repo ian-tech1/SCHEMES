@@ -92,3 +92,18 @@ select,
 textarea {
   color-scheme: inherit;
 }
+
+/* School-portal presentation: a navy/gold/leaf identity inspired by polished Kenyan school portals. */
+.eyebrow { font-size: .7rem; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; }
+.portal-page { min-height: 100vh; padding: 1.25rem; background: radial-gradient(circle at 10% 0%, rgba(31,107,69,.12), transparent 32rem), var(--color-paper); }
+.portal-shell { display: grid; min-height: calc(100vh - 4rem); margin: 0 auto; max-width: 1180px; overflow: hidden; border: 1px solid color-mix(in srgb, var(--color-line) 75%, transparent); border-radius: 1.75rem; background: var(--color-card); box-shadow: 0 24px 80px rgba(28,49,68,.14); grid-template-columns: minmax(0, 1.08fr) minmax(360px, .92fr); }
+.portal-brand-panel { display: flex; min-height: 650px; flex-direction: column; padding: clamp(1.5rem, 4vw, 4rem); color: white; background: linear-gradient(145deg, #102d43 0%, #173f4d 54%, #1f6b45 150%); }
+.portal-mark { display: inline-flex; align-items: center; gap: .75rem; color: white; font-size: .9rem; font-weight: 700; letter-spacing: .08em; }
+.portal-mark b { color: #e2b957; }
+.portal-mark-icon { display: grid; height: 2.55rem; width: 2.55rem; place-items: center; border-radius: .85rem; background: #dcae55; color: #102d43; font-weight: 800; }
+.portal-display { max-width: 680px; margin-top: .85rem; font-family: var(--font-display); font-size: clamp(2.8rem, 6vw, 5.4rem); line-height: .98; letter-spacing: -.04em; }
+.portal-benefit { display: flex; align-items: flex-start; gap: .5rem; border-top: 1px solid rgba(255,255,255,.2); padding-top: .75rem; font-size: .82rem; color: rgba(255,255,255,.82); }
+.portal-form-panel { align-self: center; padding: clamp(1.5rem, 5vw, 4rem); }
+.portal-center { display: grid; min-height: 100vh; place-items: center; padding: 1.25rem; background: var(--color-paper); }
+.portal-card { width: 100%; border: 1px solid var(--color-line); border-radius: 1.5rem; background: var(--color-card); padding: 2rem; box-shadow: 0 20px 60px rgba(28,49,68,.1); }
+@media (max-width: 800px) { .portal-page { padding: 0; } .portal-shell { min-height: 100vh; border-radius: 0; grid-template-columns: 1fr; } .portal-brand-panel { min-height: auto; padding: 1.5rem; } .portal-brand-panel > div:nth-child(2) { margin-top: 4rem; } .portal-display { font-size: clamp(2.6rem, 12vw, 4.2rem); } .portal-form-panel { padding: 1.5rem; } }

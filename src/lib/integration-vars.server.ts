@@ -31,6 +31,9 @@ export type IntegrationPublic = {
   county: string;
   subCounty: string;
   motto: string;
+  googleOAuthConfigured: boolean;
+  googleOAuthCallback: string;
+  authBaseUrl: string;
 };
 
 export type IntegrationInput = {
@@ -164,6 +167,9 @@ export async function integrationStatus(sql: Sql, userId: string, backend: "neon
     county: row.county ?? "",
     subCounty: row.sub_county ?? "",
     motto: row.motto ?? "",
+    googleOAuthConfigured: Boolean(process.env.GOOGLE_CLIENT_ID?.trim() && process.env.GOOGLE_CLIENT_SECRET?.trim()),
+    googleOAuthCallback: `${(process.env.BETTER_AUTH_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : "")).replace(/\/+$/, "")}/api/auth/callback/google`,
+    authBaseUrl: (process.env.BETTER_AUTH_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : "")).replace(/\/+$/, ""),
   };
 }
 
