@@ -79,7 +79,13 @@ async function ensureRow(sql: Sql): Promise<void> {
 async function canEdit(sql: Sql, userId: string): Promise<boolean> {
   const rows = await sql<{ role: string }>`select role from profiles where user_id = ${userId}`;
   if (rows[0]?.role === "admin") return true;
-  return !process.env.VERCEL && process.env.NODE_ENV !== "production";
+  return false;
+}
+
+export async function requireAdmin(sql: Sql, userId: string): Promise<void> {
+  if (!(await canEdit(sql, userId))) {
+    throw new Error("Only an administrator can view or edit school variables.");
+  }
 }
 
 type Row = {

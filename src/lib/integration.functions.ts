@@ -10,8 +10,10 @@ export const getIntegrationSettings = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .handler(async ({ context }) => {
     const { dbSource, getSql } = await import("@/lib/db");
-    const { integrationStatus } = await import("@/lib/integration-vars.server");
-    return integrationStatus(await getSql(), context.userId, dbSource);
+    const sql = await getSql();
+    const { integrationStatus, requireAdmin } = await import("@/lib/integration-vars.server");
+    await requireAdmin(sql, context.userId);
+    return integrationStatus(sql, context.userId, dbSource);
   });
 
 export const saveIntegrationSettings = createServerFn({ method: "POST" })
@@ -39,6 +41,8 @@ export const saveIntegrationSettings = createServerFn({ method: "POST" })
   })
   .handler(async ({ context, data }) => {
     const { getSql } = await import("@/lib/db");
-    const { saveIntegration } = await import("@/lib/integration-vars.server");
-    return saveIntegration(await getSql(), context.userId, data);
+    const sql = await getSql();
+    const { requireAdmin, saveIntegration } = await import("@/lib/integration-vars.server");
+    await requireAdmin(sql, context.userId);
+    return saveIntegration(sql, context.userId, data);
   });

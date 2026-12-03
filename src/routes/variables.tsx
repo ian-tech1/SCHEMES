@@ -21,6 +21,7 @@ function VariablesPage() {
 function VariablesBody() {
   const [status, setStatus] = useState<IntegrationPublic | null>(null);
   const [error, setError] = useState("");
+  const [accessDenied, setAccessDenied] = useState(false);
   const [saved, setSaved] = useState("");
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useState({
@@ -61,11 +62,25 @@ function VariablesBody() {
           motto: next.motto,
         }));
       })
-      .catch((err: unknown) => setError(err instanceof Error ? err.message : "School variables could not be opened."));
+      .catch((err: unknown) => {
+        const message = err instanceof Error ? err.message : "School variables could not be opened.";
+        setAccessDenied(message.toLowerCase().includes("administrator"));
+        setError(message);
+      });
   }, []);
 
   function set<K extends keyof typeof form>(key: K, value: (typeof form)[K]) {
     setForm((current) => ({ ...current, [key]: value }));
+  }
+
+  if (accessDenied) {
+    return (
+      <Panel>
+        <p className="eyebrow text-clay">ADMIN ONLY</p>
+        <h1 className="mt-2 font-display text-3xl">School variables are restricted</h1>
+        <p className="mt-2 text-sm text-ink/75">Only an administrator can view or edit deployment and school configuration.</p>
+      </Panel>
+    );
   }
 
   async function onSubmit(event: FormEvent) {
