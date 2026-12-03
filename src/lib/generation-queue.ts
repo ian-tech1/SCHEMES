@@ -31,6 +31,7 @@ export async function generateDocumentQueued(
   let pollIndex = 0;
   while (Date.now() - startedAt < timeoutMs) {
     if (workerResult?.ok && workerResult.job.status === "completed" && workerResult.job.documentId) {
+      onProgress?.("saving");
       return { ok: true, id: workerResult.job.documentId };
     }
     if (workerResult?.ok && workerResult.job.status === "failed") {

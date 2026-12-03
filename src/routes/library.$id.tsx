@@ -128,7 +128,7 @@ function DocBody() {
 
   async function more(kind: "lesson" | "notes" | "revision") {
     setBusy(kind);
-    setQueueProgress("Waiting for the project worker…");
+    setQueueProgress("Preparing your resource request…");
     try {
       const result = await generateDocumentQueued({
           kind,
@@ -171,7 +171,7 @@ function DocBody() {
           doubleLesson: 0,
           homeworkDay: "",
           room: "",
-        }, (state) => setQueueProgress(state === "queued" ? "Queued — waiting for Manus AI…" : state === "processing" ? "Manus AI is writing this resource…" : "Saving your finished resource…"));
+        }, (state) => setQueueProgress(state === "queued" ? "Queued — waiting for an available writer…" : state === "processing" ? "Your resource is being written by the configured AI writers…" : "Saving your completed resource to your library…"));
       if (!result.ok) {
         toast.error(result.error);
         setBusy("");

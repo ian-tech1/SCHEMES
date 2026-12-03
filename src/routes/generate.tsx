@@ -225,7 +225,7 @@ function GenerateBody() {
     });
     if (invalidBook) { setError(`Check the page range for ${invalidBook.title}: use positive whole pages and make the end page no earlier than the start page.`); return; }
     if (halfStart && halfEnd && halfEnd < halfStart) { setError("Half-term end must be on or after its start date."); return; }
-    setNote("Waiting for the project worker…");
+    setNote("Preparing your scheme request…");
     setBusy(true);
     try {
       const result = await generateDocumentQueued({
@@ -261,7 +261,7 @@ function GenerateBody() {
           homeworkDay,
           room,
           includeTermClosingWeeks,
-        }, (state) => setNote(state === "queued" ? "Queued — waiting for Manus AI…" : state === "processing" ? "Manus AI is writing this scheme…" : "Saving your finished scheme…"));
+        }, (state) => setNote(state === "queued" ? "Queued — waiting for an available writer…" : state === "processing" ? "Your scheme is being written by the configured AI writers…" : "Saving your completed scheme to your library…"));
       if (!result.ok) {
         setError(result.error);
         toast.error(result.error);

@@ -109,7 +109,7 @@ function PastPapersBody() {
     }
     const scope = paperScope(subject, grade);
     const kjsea = series.id === "junior" && grade === "Grade 9" && subject.toLowerCase().includes("math") && paperYear >= 2025;
-    setBusy("Manus AI is preparing the paper…");
+    setBusy("Preparing your paper request…");
     const result = await generateDocumentQueued({
       kind: "exam",
       level: series.level,
@@ -153,7 +153,7 @@ function PastPapersBody() {
       doubleLesson: 0,
       homeworkDay: "",
       room: "",
-    }, (state) => setBusy(state === "queued" ? "Queued — waiting for Manus AI…" : "Manus AI is preparing the paper…"));
+    }, (state) => setBusy(state === "queued" ? "Queued — waiting for an available writer…" : state === "processing" ? "Your paper is being written by the configured AI writers…" : "Saving your completed paper to your library…"));
     if (!result.ok) {
       toast.error(result.error);
       setBusy("");
