@@ -598,11 +598,12 @@ export const probeAiProviderKey = createServerFn({ method: "POST" })
     if (!AI_PROVIDERS.includes(raw.provider as AiProvider)) throw new Error("Choose a supported provider.");
     const apiKey = clip(raw.apiKey, 4096);
     const savedIndex = raw.savedIndex == null ? undefined : Number(raw.savedIndex);
+    const source: "host" | "saved" = raw.source === "host" ? "host" : "saved";
     if (savedIndex !== undefined && (!Number.isInteger(savedIndex) || savedIndex < 0 || savedIndex >= MAX_API_KEYS_PER_PROVIDER)) {
       throw new Error("Choose a valid saved-key position.");
     }
     if (Boolean(apiKey) === (savedIndex !== undefined)) throw new Error("Choose one staged key or one saved key to test.");
-    return { provider: raw.provider as AiProvider, apiKey: apiKey || undefined, savedIndex };
+    return { provider: raw.provider as AiProvider, apiKey: apiKey || undefined, savedIndex, source };
   })
   .handler(async ({ context, data }) => {
     const { probeAiProviderKeyForOwner } = await import("@/lib/cbe.server");

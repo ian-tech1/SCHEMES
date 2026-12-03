@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
-import { documentTimeout, notesSchema, probeAiProviderKey, writeCbe, type Brief } from "./ai.server.ts";
+import { documentTimeout, hostAiProviderKey, hostAiProviderKeyStatus, notesSchema, probeAiProviderKey, writeCbe, type Brief } from "./ai.server.ts";
 
 const originalFetch = globalThis.fetch;
 process.env.DISABLE_PUBLIC_RESEARCH = "true";
@@ -35,6 +35,18 @@ test("provider attempts use bounded document timeouts while preserving full-note
   assert.equal(documentTimeout({ ...brief, depth: "summary" }), 25_000);
   assert.match(notesSchema({ ...brief, depth: "full" }), /exactly 2 distinct worked examples/);
   assert.match(notesSchema({ ...brief, depth: "full" }), /8 varied practice questions under EXERCISE/);
+});
+
+test("host key health summary exposes variable configuration and counts, never key values", () => {
+  process.env.MANUS_API_KEY = "host-manus-private-key";
+  process.env.AI_PROVIDER_KEYS_JSON = JSON.stringify({ groq: ["host-groq-private-key"] });
+  const status = hostAiProviderKeyStatus();
+  assert.equal(status.manusApiKeyConfigured, true);
+  assert.equal(status.providerKeysVariableConfigured, true);
+  assert.equal(status.keyCounts.groq, 1);
+  assert.equal(JSON.stringify(status).includes("private-key"), false);
+  assert.equal(hostAiProviderKey("manus", 0), "host-manus-private-key");
+  assert.equal(hostAiProviderKey("groq", 0), "host-groq-private-key");
 });
 
 test("full-notes prompt follows the uploaded school-note sequence and includes a separate assignment", () => {

@@ -1,7 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import type { Sql } from "@/lib/db";
 import { TERMS, levelLabel } from "@/lib/curriculum";
-import { probeAiProviderKey, writeCbe, type Brief } from "@/lib/ai.server";
+import { hostAiProviderKey, hostAiProviderKeyStatus, probeAiProviderKey, writeCbe, type Brief } from "@/lib/ai.server";
 import { aiProviderStatus, canReplaceUnreadableAiCredentials, decryptAiCredentials, encryptAiCredentials, normalizeAiCredentials, updateAiProviderKeyRings, type AiProvider, type AiProviderCredentials } from "@/lib/ai-secrets.server";
 import { AI_PROVIDERS, AI_PROVIDER_LABELS } from "@/lib/ai-provider-types";
 import { effectiveCurriculumPrice, normalizeCurriculumPriceRule, type CurriculumPriceRule } from "@/lib/curriculum-pricing";
@@ -431,7 +431,7 @@ async function storedAiCredentials(sql: Sql): Promise<AiProviderCredentials> {
 export async function aiProviderStatusForOwner(sql: Sql, userId: string) {
   if (!(await isAdmin(sql, userId))) return { ok: false as const, error: "Only the owner can manage AI provider access." };
   try {
-    return { ok: true as const, ...aiProviderStatus(await storedAiCredentials(sql)) };
+    return { ok: true as const, ...aiProviderStatus(await storedAiCredentials(sql)), host: hostAiProviderKeyStatus() };
   } catch (error) {
     return { ok: false as const, error: error instanceof Error ? error.message : "AI provider settings could not be read." };
   }
@@ -491,14 +491,16 @@ export async function saveAiProviderSettings(
 export async function probeAiProviderKeyForOwner(
   sql: Sql,
   userId: string,
-  input: { provider: AiProvider; apiKey?: string; savedIndex?: number },
+  input: { provider: AiProvider; apiKey?: string; savedIndex?: number; source?: "saved" | "host" },
 ): Promise<{ ok: true; provider: AiProvider; latencyMs: number } | { ok: false; error: string }> {
   if (!(await isAdmin(sql, userId))) return { ok: false, error: "Only the owner can test AI provider keys." };
   const gate = await requireDeskSession(sql, userId);
   if (!gate.ok) return gate;
   if (!AI_PROVIDERS.includes(input.provider)) return { ok: false, error: "Choose a supported AI provider." };
   let key = input.apiKey?.trim() ?? "";
-  if (input.savedIndex !== undefined) {
+  if (input.source === "host" && input.savedIndex !== undefined) {
+    key = hostAiProviderKey(input.provider, input.savedIndex);
+  } else if (input.savedIndex !== undefined) {
     const credentials = await storedAiCredentials(sql);
     key = credentials.keys[input.provider]?.[input.savedIndex] ?? "";
   }

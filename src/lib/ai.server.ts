@@ -743,6 +743,23 @@ function hostProviderKeyRing(): Partial<Record<AiProvider, string[]>> {
   }
 }
 
+/** Safe admin summary: variable names and key counts only; never returns key material. */
+export function hostAiProviderKeyStatus() {
+  const ring = hostProviderKeyRing();
+  const keyCounts = Object.fromEntries(AI_PROVIDERS.map((provider) => [provider, ring[provider]?.length ?? 0])) as Record<AiProvider, number>;
+  return {
+    manusApiKeyConfigured: Boolean(process.env.MANUS_API_KEY?.trim()),
+    providerKeysVariableConfigured: Boolean(process.env.AI_PROVIDER_KEYS_JSON?.trim()),
+    keyCounts,
+  };
+}
+
+export function hostAiProviderKey(provider: AiProvider, index: number): string {
+  if (provider === "manus" && index === 0) return process.env.MANUS_API_KEY?.trim() ?? "";
+  const ringIndex = provider === "manus" ? index - 1 : index;
+  return hostProviderKeyRing()[provider]?.[ringIndex] ?? "";
+}
+
 function writerAttempts(credentials: AiProviderCredentials, personalKey: string | undefined, hostKey: string | undefined): WriterAttempt[] {
   const attempts: WriterAttempt[] = [];
   const seen = new Set<string>();

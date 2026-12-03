@@ -7,7 +7,14 @@ import { AI_PROVIDERS, AI_PROVIDER_FREE_NOTES, AI_PROVIDER_LABELS, AI_PROVIDER_S
 type Status = {
   preferred: AiProvider;
   keyCounts: Record<AiProvider, number>;
+  host: {
+    manusApiKeyConfigured: boolean;
+    providerKeysVariableConfigured: boolean;
+    keyCounts: Record<AiProvider, number>;
+  };
 };
+
+type HealthResult = { state: "working" | "failed"; checkedAt: string; message: string };
 
 export function AiKeysAdmin({ verified }: { verified: boolean }) {
   const [status, setStatus] = useState<Status | null>(null);
@@ -17,6 +24,9 @@ export function AiKeysAdmin({ verified }: { verified: boolean }) {
   const [busy, setBusy] = useState("");
   const [filter, setFilter] = useState("");
   const [note, setNote] = useState("");
+  const [tab, setTab] = useState<"manage" | "health">("manage");
+  const [health, setHealth] = useState<Record<string, HealthResult>>({});
+  const [testing, setTesting] = useState("");
   const shown = AI_PROVIDERS.filter((item) => item !== "grok" && (!filter.trim() || AI_PROVIDER_LABELS[item].toLowerCase().includes(filter.trim().toLowerCase())));
 
   async function load() {
@@ -25,7 +35,7 @@ export function AiKeysAdmin({ verified }: { verified: boolean }) {
       setNote(result.error);
       return;
     }
-    setStatus({ preferred: result.preferred, keyCounts: result.keyCounts });
+    setStatus({ preferred: result.preferred, keyCounts: result.keyCounts, host: result.host });
     setPreferred(result.preferred);
     setNote("");
   }
@@ -106,6 +116,21 @@ export function AiKeysAdmin({ verified }: { verified: boolean }) {
     setBusy("");
   }
 
+  async function testConfiguredKey(target: AiProvider, source: "saved" | "host", index: number, id: string) {
+    setTesting(id);
+    try {
+      const result = await probeAiProviderKey({ data: { provider: target, savedIndex: index, source } });
+      const state: HealthResult = result.ok
+        ? { state: "working", checkedAt: new Date().toLocaleString(), message: `Working · ${result.latencyMs} ms` }
+        : { state: "failed", checkedAt: new Date().toLocaleString(), message: result.error };
+      setHealth((current) => ({ ...current, [id]: state }));
+    } catch (error) {
+      setHealth((current) => ({ ...current, [id]: { state: "failed", checkedAt: new Date().toLocaleString(), message: error instanceof Error ? error.message : "The connection test failed." } }));
+    } finally {
+      setTesting("");
+    }
+  }
+
   const locked = !verified || Boolean(busy);
 
   return (
@@ -115,6 +140,39 @@ export function AiKeysAdmin({ verified }: { verified: boolean }) {
         <p className="mt-1 text-sm text-ink/75">Manus AI is the preferred writing engine. The server tries the host and saved keys in order and continues through every configured key before falling back. If all remote writers fail, the structured generator saves a classroom draft; open <a className="font-semibold text-leaf underline" href="/local-generate">Local AI</a> to write with an on-device browser model. Paste one key, or several keys (one per line). Each key is tested before storage. You can keep {MAX_API_KEYS_PER_PROVIDER} keys for each writer.</p>
       </div>
       {note ? <p className="rounded-lg bg-gold/15 p-3 text-sm">{note}</p> : null}
+      <div className="flex flex-wrap gap-2" role="tablist" aria-label="AI key settings">
+        <button type="button" role="tab" aria-selected={tab === "manage"} className={buttonClass(tab === "manage" ? "leaf" : "ghost")} onClick={() => setTab("manage")}>Manage keys</button>
+        <button type="button" role="tab" aria-selected={tab === "health"} className={buttonClass(tab === "health" ? "leaf" : "ghost")} onClick={() => setTab("health")}>API key health</button>
+      </div>
+      {tab === "health" ? (
+        <section role="tabpanel" aria-label="API key health" className="space-y-3">
+          <div className="rounded-lg bg-paper p-3 text-sm">
+            <h3 className="font-semibold">Deployment variables</h3>
+            <p className="mt-1">MANUS_API_KEY: {status?.host.manusApiKeyConfigured ? "configured" : "not configured"}. AI_PROVIDER_KEYS_JSON: {status?.host.providerKeysVariableConfigured ? "configured" : "not configured"}. Secret values are never displayed here.</p>
+            <p className="mt-1 text-xs text-ink/65">Use “Test connection” beside a key to check whether that exact configured key currently answers. A saved result is shown only for this page session.</p>
+          </div>
+          {!verified ? <p className="rounded-lg border border-gold/50 bg-gold/10 p-3 text-sm">Verify the admin desk key before testing configured credentials.</p> : null}
+          <ul className="space-y-2">
+            {shown.flatMap((item) => {
+              const rows: { source: "saved" | "host"; index: number; label: string; id: string }[] = [];
+              if (item === "manus" && status?.host.manusApiKeyConfigured) rows.push({ source: "host", index: 0, label: "MANUS_API_KEY", id: "host:manus:0" });
+              const hostCount = status?.host.keyCounts[item] ?? 0;
+              for (let index = 0; index < hostCount; index += 1) rows.push({ source: "host", index: index + (item === "manus" ? 1 : 0), label: `AI_PROVIDER_KEYS_JSON · ${AI_PROVIDER_LABELS[item]} key ${index + 1}`, id: `host:${item}:${index + (item === "manus" ? 1 : 0)}` });
+              const savedCount = status?.keyCounts[item] ?? 0;
+              for (let index = 0; index < savedCount; index += 1) rows.push({ source: "saved", index, label: `Encrypted saved key ${index + 1}`, id: `saved:${item}:${index}` });
+              return rows.map((row) => {
+                const result = health[row.id];
+                return <li key={row.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-paper p-3 text-sm">
+                  <div className="min-w-0"><p className="font-semibold">{AI_PROVIDER_LABELS[item]} · {row.label}</p><p className={result?.state === "working" ? "text-leaf" : result?.state === "failed" ? "text-clay" : "text-ink/65"}>{result ? `${result.message} · checked ${result.checkedAt}` : "Not tested"}</p></div>
+                  <button type="button" className={buttonClass("ghost")} disabled={!verified || Boolean(testing)} onClick={() => void testConfiguredKey(item, row.source, row.index, row.id)}>{testing === row.id ? "Testing…" : "Test connection"}</button>
+                </li>;
+              });
+            })}
+          </ul>
+          {!shown.some((item) => status?.keyCounts[item] || status?.host.keyCounts[item] || (item === "manus" && status?.host.manusApiKeyConfigured)) ? <p className="rounded-lg bg-paper p-3 text-sm">No configured AI provider keys were found. Add one in Manage keys or configure the host variables shown above.</p> : null}
+        </section>
+      ) : (
+        <div role="tabpanel" aria-label="Manage AI keys" className="space-y-4">
       <Field label="Search writers">
         <input className={fieldClass} value={filter} onChange={(event) => setFilter(event.target.value)} placeholder="Type Gemini, Groq, DeepSeek…" />
       </Field>
@@ -146,6 +204,8 @@ export function AiKeysAdmin({ verified }: { verified: boolean }) {
         {shown.map((item) => <li key={item} className="rounded-lg bg-paper px-3 py-2"><span className="font-semibold">{AI_PROVIDER_LABELS[item]}</span> · {status?.keyCounts[item] ?? 0} of {MAX_API_KEYS_PER_PROVIDER}</li>)}
       </ul>
       <p className="text-xs text-ink/65">Cloudflare also needs CLOUDFLARE_ACCOUNT_ID in the server environment. A free-tier key can still run out of quota; the next configured key is tried automatically. Keys are tried sequentially, avoiding unnecessary parallel requests and charges. Do not paste a key you do not control.</p>
+        </div>
+      )}
     </Panel>
   );
 }
