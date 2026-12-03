@@ -11,6 +11,7 @@ import {
   subjectsFor,
 } from "./curriculum.ts";
 import { DEFAULT_QUESTION_COUNT, QUESTION_COUNTS, clampQuestionCount } from "./question-plan.ts";
+import { flattenTopicSelections, lessonFocusAt } from "./curriculum-content.ts";
 
 /**
  * KICD publishes Primary as two bands, and the bands are not the same list of
@@ -106,4 +107,28 @@ test("a paper can be set to more than 45 questions", () => {
 test("the three levels are still listed in curriculum order", () => {
   assert.deepEqual(LEVELS.map((level) => level.id), ["primary", "junior", "senior"]);
   assert.deepEqual([...LEVELS[0]!.grades], ["Grade 1", "Grade 2", "Grade 3", "Grade 4", "Grade 5", "Grade 6"]);
+});
+
+test("multiple selected strands stay separate from their child sub-strands", () => {
+  const selected = [
+    {
+      strand: "3.0 Measurement",
+      topic: "3.0 Measurement",
+      pagesFrom: "",
+      pagesTo: "",
+      subtopics: [{ title: "Area", pagesFrom: "", pagesTo: "" }],
+    },
+    {
+      strand: "4.0 Geometry",
+      topic: "4.0 Geometry",
+      pagesFrom: "",
+      pagesTo: "",
+      subtopics: [{ title: "Angles", pagesFrom: "", pagesTo: "" }],
+    },
+  ];
+  const flat = flattenTopicSelections(selected);
+  assert.deepEqual(flat.map((item) => item.strand), ["3.0 Measurement", "4.0 Geometry"]);
+  assert.deepEqual(flat.map((item) => item.subtopic), ["Area", "Angles"]);
+  assert.equal(lessonFocusAt(flat, 0, 2)?.strand, "3.0 Measurement");
+  assert.equal(lessonFocusAt(flat, 1, 2)?.strand, "4.0 Geometry");
 });

@@ -289,7 +289,7 @@ export function buildLessonRows(
       const hint = week.lessonHints[lesson - 1] || week.focus || input.substrand;
       const topicFocus = topicPlan.length ? lessonFocusAt(topicPlan, index, total) : undefined;
       const slice = topicFocus
-        ? `${topicFocus.topic} — ${topicFocus.subtopic}`
+        ? topicFocus.subtopic || topicFocus.topic
         : seed?.substrand || slices[index % Math.max(1, slices.length)] || input.substrand;
       const goal = hint.replace(/^By the end of the lesson, the learner should be able to\s+/i, "").replace(/\.$/, "");
       const asOutcome = (value: string) => value.toLowerCase().startsWith("by the end")
@@ -384,7 +384,7 @@ export function lessonCell(row: SchemeLesson, column: string): string {
 export function strandTrail(rows: SchemeLesson[]): string {
   const seen: string[] = [];
   for (const row of rows) {
-    const bit = row.substrand.trim();
+    const bit = row.strand.trim();
     if (bit && !seen.includes(bit)) seen.push(bit);
   }
   return seen.slice(0, 8).join("  ·  ");
