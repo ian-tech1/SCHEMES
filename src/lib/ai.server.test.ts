@@ -107,13 +107,13 @@ test("only the host Manus key writes, even when other provider keys are saved", 
   assert.equal(seen.length, 3);
 });
 
-test("host Manus is retried once after a temporary failure", async () => {
+test("host Manus is retried once after a network transport failure", async () => {
   process.env.MANUS_API_KEY = "host-manus-key";
   let createCalls = 0;
   globalThis.fetch = async (input) => {
     if (String(input).endsWith("task.create")) {
       createCalls += 1;
-      if (createCalls === 1) return new Response("rate limited", { status: 429 });
+      if (createCalls === 1) throw new TypeError("fetch failed");
       return Response.json({ task_id: "retry-task" });
     }
     if (String(input).includes("task.detail")) return Response.json({ task: { status: "completed" } });
@@ -123,6 +123,35 @@ test("host Manus is retried once after a temporary failure", async () => {
   const result = await writeCbe(brief, { preferred: "claude", keys: { claude: ["unused"] }, collaborativeReview: false }) as { summary: string };
   assert.match(result.summary, /^Manus retry worked/);
   assert.equal(createCalls, 2);
+});
+
+test("a rate-limited key is not retried before the next configured provider", async () => {
+  process.env.MANUS_API_KEY = "host-manus-key";
+  let manusCalls = 0;
+  let geminiCalls = 0;
+  globalThis.fetch = async (input, init) => {
+    const url = String(input);
+    if (url.endsWith("task.create")) {
+      manusCalls += 1;
+      return new Response("rate limited", { status: 429 });
+    }
+    if (url.includes("generativelanguage.googleapis.com")) {
+      geminiCalls += 1;
+      assert.equal(new Headers(init?.headers).get("x-goog-api-key"), "backup-gemini-key");
+      return Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify(completeSummary("Fallback key finished the chapter")) }] } }] });
+    }
+    throw new Error(`Unexpected provider request: ${url}`);
+  };
+
+  const result = await writeCbe(brief, {
+    preferred: "gemini",
+    keys: { gemini: ["backup-gemini-key"] },
+    collaborativeReview: false,
+  }) as { summary: string };
+
+  assert.match(result.summary, /^Fallback key finished the chapter/);
+  assert.equal(manusCalls, 1, "the rate-limited Manus key should not receive a duplicate task request");
+  assert.equal(geminiCalls, 1, "the next configured key should be attempted immediately");
 });
 
 test("a saved provider key writes when the site Manus key is missing", async () => {

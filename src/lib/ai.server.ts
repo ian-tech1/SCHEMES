@@ -639,7 +639,13 @@ async function manusText(apiKey: string, brief: Brief, promptOverride?: string):
 
 function transientProviderFailure(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error);
-  return /(?:returned|HTTP) (?:408|409|425|429|500|502|503|504)\b|network|fetch failed|status could not be read|empty document|request was interrupted/i.test(message);
+  // HTTP failures and timed-out generation requests should move straight to
+  // the next configured key. Retrying them on the same key can repeat a slow
+  // or billable request without improving the chance of a usable response.
+  // Only retry transport failures that likely prevented the request reaching
+  // the provider at all.
+  return /network|fetch failed|ECONNRESET|ECONNREFUSED|EAI_AGAIN|socket hang up/i.test(message)
+    && !/timeout|timed out|aborted/i.test(message);
 }
 
 async function retryProviderOnce<T>(run: () => Promise<T>): Promise<T> {
