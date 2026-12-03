@@ -460,75 +460,146 @@ async function buildPdf(doc: ExportDoc): Promise<Blob> {
     }
   } else if (doc.kind === "notes") {
     const data = notes(doc.body);
+    const bottom = pdf.internal.pageSize.getHeight() - 17;
+    const sectionPages = new Map<string, number>();
     let yy = y;
-    const writeLine = (value: string, bold = false, size = 11) => {
+    const writeText = (value: string, options: { bold?: boolean; size?: number; color?: [number, number, number]; gap?: number } = {}) => {
       for (const part of value.split("\n")) {
         if (!part.trim()) continue;
-        pdf.setFont("helvetica", bold ? "bold" : "normal");
+        const size = options.size ?? 10.5;
+        const lineHeight = size >= 13 ? 6 : 5;
+        pdf.setFont("helvetica", options.bold ? "bold" : "normal");
         pdf.setFontSize(size);
+        pdf.setTextColor(...(options.color ?? INK));
         const split = pdf.splitTextToSize(part, pageWidth - 20);
-        const lineHeight = size > 12 ? 6 : 5;
-        if (yy + split.length * lineHeight > pdf.internal.pageSize.getHeight() - 16) {
+        if (yy + split.length * lineHeight > bottom) {
           pdf.addPage();
           yy = 18;
         }
         pdf.text(split, 10, yy);
-        yy += split.length * lineHeight + (bold ? 2 : 1.5);
+        yy += split.length * lineHeight + (options.gap ?? (options.bold ? 2 : 1.5));
       }
     };
-    writeLine("Chapter notes", true, 13);
-    writeLine(data.summary || "");
-    if (data.contents?.length) {
-      writeLine("Contents", true, 12);
-      data.contents.forEach((item) => writeLine(`${item.strand} · ${item.substrand} …… ${item.page}`));
-    }
+    const chapterHeading = (label: string, size = 14) => {
+      if (yy > bottom - 18) { pdf.addPage(); yy = 18; }
+      pdf.setFillColor(...LEAF);
+      pdf.roundedRect(10, yy - 5, pageWidth - 20, 10, 2, 2, "F");
+      pdf.setTextColor(244, 239, 228);
+      pdf.setFont("helvetica", "bold");
+      pdf.setFontSize(size);
+      pdf.text(label, 14, yy + 1.5, { maxWidth: pageWidth - 28 });
+      yy += 15;
+    };
+
+    pdf.setFillColor(247, 244, 236);
+    pdf.roundedRect(10, y - 5, pageWidth - 20, 42, 3, 3, "F");
+    pdf.setTextColor(...LEAF);
+    pdf.setFont("helvetica", "bold");
+    pdf.setFontSize(10);
+    pdf.text("LEARNER'S NOTES", 16, y + 3);
+    pdf.setTextColor(...INK);
+    pdf.setFontSize(18);
+    pdf.text(doc.title, 16, y + 12, { maxWidth: pageWidth - 32 });
+    pdf.setFont("helvetica", "normal");
+    pdf.setFontSize(10);
+    const coverSummary = pdf.splitTextToSize(data.summary || "A structured chapter for reading, practice and review.", pageWidth - 32);
+    pdf.text(coverSummary, 16, y + 20);
+    pdf.setFontSize(8);
+    pdf.setTextColor(90, 100, 110);
+    pdf.text(`${data.sections?.length ?? 0} sections  ·  ${data.vocabulary?.length ?? 0} key terms  ·  ${doc.grade} ${doc.subject}`, 16, y + 34);
+
+    // Reserve a dedicated contents page. Section page numbers are filled after
+    // the chapter is laid out, so the printed contents remains truthful.
+    pdf.addPage();
+    const contentsPage = pdf.getNumberOfPages();
+    yy = 22;
+    chapterHeading("Contents", 15);
+    const tocRows: { label: string; page: number }[] = [];
+    (data.contents ?? []).forEach((item) => tocRows.push({ label: `${item.strand} · ${item.substrand}`, page: item.page }));
+    if (data.objectives?.length) tocRows.push({ label: "Learning outcomes", page: 0 });
+    if (data.vocabulary?.length) tocRows.push({ label: "Words to know", page: 0 });
+    (data.sections ?? []).forEach((section, index) => tocRows.push({ label: `${index + 1}. ${section.heading}`, page: 0 }));
+    if (data.tryThis?.length) tocRows.push({ label: "Exercise", page: 0 });
+    if (data.remember?.length) tocRows.push({ label: "Remember", page: 0 });
+    const drawContents = () => {
+      let cy = 40;
+      pdf.setPage(contentsPage);
+      pdf.setFillColor(247, 244, 236);
+      pdf.rect(10, 30, pageWidth - 20, Math.min(250, 13 + tocRows.length * 8), "F");
+      pdf.setFont("helvetica", "normal");
+      pdf.setFontSize(10);
+      pdf.setTextColor(...INK);
+      tocRows.forEach((row) => {
+        if (cy > bottom) return;
+        pdf.text(row.label, 16, cy, { maxWidth: pageWidth - 46 });
+        pdf.setDrawColor(170, 164, 151);
+        pdf.setLineDashPattern([1, 1], 0);
+        pdf.line(pageWidth - 43, cy - 1, pageWidth - 25, cy - 1);
+        pdf.setLineDashPattern([], 0);
+        pdf.setFont("helvetica", "bold");
+        pdf.text(String(row.page || contentsPage + 1), pageWidth - 20, cy, { align: "right" });
+        pdf.setFont("helvetica", "normal");
+        cy += 8;
+      });
+    };
+
+    pdf.addPage();
+    yy = 20;
     if (data.objectives?.length) {
-      writeLine("By the end of this chapter", true, 12);
-      data.objectives.forEach((item, index) => writeLine(`${index + 1}. ${item}`));
+      sectionPages.set("Learning outcomes", pdf.getNumberOfPages());
+      chapterHeading("Learning outcomes", 13);
+      data.objectives.forEach((item, index) => writeText(`${index + 1}. ${item}`));
     }
     if (data.prerequisite) {
-      writeLine("Before you start", true, 12);
-      writeLine(data.prerequisite);
+      writeText("Before you start", { bold: true, size: 12, color: LEAF });
+      writeText(data.prerequisite);
     }
     if (data.vocabulary?.length) {
-      writeLine("Words to know", true, 12);
+      sectionPages.set("Words to know", pdf.getNumberOfPages());
+      chapterHeading("Words to know", 13);
       autoTable(pdf, {
         startY: yy,
         head: [["Term", "Meaning"]],
         body: data.vocabulary.map((item) => [item.term, item.meaning]),
-        styles: { fontSize: 10, textColor: INK, valign: "top" },
+        styles: { fontSize: 9, textColor: INK, valign: "top" },
         headStyles: { fillColor: LEAF, textColor: [244, 239, 228] },
         margin: { top: 16, bottom: 16 },
       });
       yy = ((pdf as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? yy) + 8;
     }
-    for (const section of data.sections ?? []) {
-      writeLine(section.heading, true, 13);
-      for (const paragraph of section.paragraphs ?? []) writeLine(paragraph);
+    for (const [index, section] of (data.sections ?? []).entries()) {
+      const key = `${index + 1}. ${section.heading}`;
+      sectionPages.set(key, pdf.getNumberOfPages());
+      chapterHeading(key, 13);
+      for (const paragraph of section.paragraphs ?? []) writeText(paragraph);
       (section.examples ?? []).forEach((example, index) => {
-        writeLine(section.examples.length > 1 ? `Worked example ${index + 1}` : "Worked example", true, 11);
-        writeLine(example);
+        writeText(section.examples.length > 1 ? `Worked example ${index + 1}` : "Worked example", { bold: true, size: 10, color: LEAF });
+        writeText(example);
       });
     }
     if (data.tryThis?.length) {
-      writeLine("Exercise", true, 13);
-      data.tryThis.forEach((item, index) => writeLine(`${index + 1}. ${item.replace(/^\d+\.\s*/, "")}`));
+      sectionPages.set("Exercise", pdf.getNumberOfPages());
+      chapterHeading("Exercise", 13);
+      data.tryThis.forEach((item, index) => writeText(`${index + 1}. ${item.replace(/^\d+\.\s*/, "")}`));
     }
     if (data.remember?.length) {
-      writeLine("Remember", true, 12);
-      data.remember.forEach((item) => writeLine(`• ${item}`));
+      sectionPages.set("Remember", pdf.getNumberOfPages());
+      chapterHeading("Remember", 13);
+      data.remember.forEach((item) => writeText(`• ${item}`));
     }
     if (data.mistakes?.length) {
-      writeLine("Common mistakes", true, 12);
-      data.mistakes.forEach((item) => writeLine(item));
+      chapterHeading("Common mistakes", 13);
+      data.mistakes.forEach((item) => writeText(item));
     }
     if (data.answerKey?.length) {
       pdf.addPage();
       yy = 18;
-      writeLine("Answers to the exercise", true, 14);
-      if (data.answerKeyNote) writeLine(data.answerKeyNote);
-      data.answerKey.forEach((answer, index) => writeLine(`${index + 1}. ${answer}`));
+      chapterHeading("Answers to the exercise", 14);
+      if (data.answerKeyNote) writeText(data.answerKeyNote);
+      data.answerKey.forEach((answer, index) => writeText(`${index + 1}. ${answer}`));
     }
+    tocRows.forEach((row) => { const actual = sectionPages.get(row.label); if (actual) row.page = actual; });
+    drawContents();
   } else {
     const data = paper(doc.body);
     pdf.setFontSize(11);
@@ -650,7 +721,7 @@ async function buildDocx(doc: ExportDoc): Promise<Blob> {
   const docx = await import("docx");
   const {
     Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell, HeadingLevel,
-    WidthType, BorderStyle, PageOrientation, Header, Footer, AlignmentType, ImageRun, PageBreak,
+    WidthType, BorderStyle, PageOrientation, Header, Footer, AlignmentType, ImageRun, PageBreak, PageNumber,
   } = docx;
   const brand = brandLines(doc);
   // Word only accepts raster images it can decode, so a WebP logo is skipped
@@ -786,10 +857,12 @@ async function buildDocx(doc: ExportDoc): Promise<Blob> {
     }
   } else if (doc.kind === "notes") {
     const data = notes(doc.body);
+    children.push(new Paragraph({ children: [new PageBreak()] }));
     const heading = (text: string) => new Paragraph({
       heading: HeadingLevel.HEADING_2,
       spacing: { before: 240, after: 80 },
-      children: [new TextRun({ text, color: "1F6B45" })],
+      keepNext: true,
+      children: [new TextRun({ text, color: "1F6B45", bold: true })],
     });
     const pushBlock = (value: string, bold = false) => {
       for (const part of value.split("\n")) {
@@ -800,7 +873,7 @@ async function buildDocx(doc: ExportDoc): Promise<Blob> {
     pushBlock(data.summary || "");
     if (data.contents?.length) {
       children.push(heading("Contents"));
-      data.contents.forEach((item) => children.push(p(`${item.strand} · ${item.substrand} …… ${item.page}`)));
+      data.contents.forEach((item) => children.push(p(`${item.strand} · ${item.substrand} ................................ ${item.page}`)));
     }
     if (data.objectives?.length) {
       children.push(heading("By the end of this chapter"));
@@ -911,7 +984,13 @@ async function buildDocx(doc: ExportDoc): Promise<Blob> {
           default: new Header({ children: [brandLine(brand.header, "1F6B45", true)] }),
         },
         footers: {
-          default: new Footer({ children: [brandLine(brand.footer, "5C6B78", false)] }),
+          default: new Footer({ children: [
+            brandLine(brand.footer, "5C6B78", false),
+            new Paragraph({
+              alignment: AlignmentType.RIGHT,
+              children: [new TextRun({ text: "Page ", color: "5C6B78", size: 14 }), new TextRun({ children: [PageNumber.CURRENT], color: "5C6B78", size: 14 })],
+            }),
+          ] }),
         },
         children,
       },

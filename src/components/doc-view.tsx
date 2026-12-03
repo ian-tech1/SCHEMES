@@ -457,33 +457,42 @@ function NotesView({ body }: { body: NotesBody }) {
   const words = [body.summary, ...(body.sections ?? []).flatMap((section) => [...(section.paragraphs ?? []), ...(section.examples ?? [])])].join(" ").split(/\s+/).filter(Boolean).length;
   const minutes = Math.max(1, Math.round(words / 130));
   return (
-    <article className="space-y-5">
-      <p className="text-sm font-semibold text-leaf">
-        {full ? "Textbook chapter" : "Short notes"} · {body.sections?.length ?? 0} sections · {body.vocabulary?.length ?? 0} words · about {words} words · {minutes} min to read
-      </p>
-      <p className="text-sm text-ink/70">Read the contents first, then each definition and its worked examples. Do the exercise before you open the answer page.</p>
-      <p className="text-lg leading-relaxed">{body.summary}</p>
+    <article className="space-y-7">
+      <section className="relative overflow-hidden rounded-2xl border border-ink/15 bg-ink px-5 py-7 text-paper shadow-sm sm:px-8 sm:py-10">
+        <div className="absolute right-0 top-0 h-32 w-32 rounded-bl-full bg-leaf/70" aria-hidden="true" />
+        <p className="relative text-xs font-bold uppercase tracking-[0.2em] text-gold">{full ? "Learner's textbook chapter" : "Learner's notes"}</p>
+        <h2 className="relative mt-3 max-w-2xl font-display text-3xl leading-tight sm:text-4xl">{body.sections?.[0]?.heading || "Chapter notes"}</h2>
+        <p className="relative mt-4 max-w-2xl text-sm leading-6 text-paper/80">{body.summary}</p>
+        <div className="relative mt-6 flex flex-wrap gap-2 text-xs font-semibold text-paper/85">
+          <span className="rounded-full border border-paper/25 px-3 py-1">{body.sections?.length ?? 0} sections</span>
+          <span className="rounded-full border border-paper/25 px-3 py-1">{body.vocabulary?.length ?? 0} key terms</span>
+          <span className="rounded-full border border-paper/25 px-3 py-1">About {minutes} min read</span>
+        </div>
+      </section>
+      <p className="text-sm text-ink/70">Start with the contents and learning goals. Study each section, try the worked examples, then complete the exercise before checking the answers.</p>
       {body.contents?.length ? (
-        <section className="rounded-xl border border-line bg-paper p-4">
-            <AnchoredHeading id="notes-contents">Contents</AnchoredHeading>
-          <ol className="mt-2 space-y-1 text-sm">
+        <section className="rounded-2xl border border-line bg-paper p-5 shadow-sm">
+          <AnchoredHeading id="notes-contents">Contents</AnchoredHeading>
+          <ol className="mt-4 space-y-2 text-sm">
             {body.contents.map((item) => (
-              <li key={`${item.substrand}-${item.page}`} className="flex justify-between gap-3">
-                <span>{item.strand} · {item.substrand}</span>
-                <span className="tabular-nums text-ink/60">{item.page}</span>
+              <li key={`${item.substrand}-${item.page}`} className="flex items-baseline gap-2">
+                <span className="min-w-0">{item.strand} <span className="text-ink/55">·</span> {item.substrand}</span>
+                <span className="flex-1 border-b border-dotted border-ink/25" aria-hidden="true" />
+                <span className="tabular-nums font-semibold text-ink/65">{item.page}</span>
               </li>
             ))}
           </ol>
         </section>
       ) : null}
       {body.objectives?.length ? (
-        <section className="rounded-xl border border-line bg-paper p-4">
-            <AnchoredHeading id="notes-objectives">By the end of this chapter</AnchoredHeading>
-          <ol className="mt-2 list-decimal space-y-1 pl-5">{body.objectives.map((item) => <li key={item}>{item}</li>)}</ol>
+        <section className="rounded-2xl border-l-4 border-leaf bg-leaf/10 p-5">
+          <AnchoredHeading id="notes-objectives">Learning outcomes</AnchoredHeading>
+          <p className="mt-1 text-sm text-ink/70">By the end of this chapter, you should be able to:</p>
+          <ol className="mt-3 list-decimal space-y-2 pl-5">{body.objectives.map((item) => <li key={item}>{item}</li>)}</ol>
         </section>
       ) : null}
       {body.prerequisite ? (
-        <p><span className="font-semibold">Before you start. </span>{body.prerequisite}</p>
+        <p className="rounded-xl border border-gold/60 bg-gold/10 p-4 text-sm"><span className="font-semibold">Before you start. </span>{body.prerequisite}</p>
       ) : null}
       {body.vocabulary?.length ? (
         <section>
@@ -499,27 +508,40 @@ function NotesView({ body }: { body: NotesBody }) {
         </section>
       ) : null}
       {(body.sections ?? []).map((section, index) => (
-        <section key={section.heading} id={sectionAnchor("notes-section", index, section.heading)} className="scroll-mt-24">
-          <AnchoredHeading id={sectionAnchor("notes-section", index, section.heading)}>{section.heading}</AnchoredHeading>
+        <section key={section.heading} id={sectionAnchor("notes-section", index, section.heading)} className="scroll-mt-24 border-t-2 border-ink/10 pt-5">
+          <div className="flex items-start gap-3">
+            <span className="mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-ink text-sm font-bold text-paper">{index + 1}</span>
+            <div className="min-w-0 flex-1">
+              <AnchoredHeading id={sectionAnchor("notes-section", index, section.heading)}>{section.heading}</AnchoredHeading>
+            </div>
+          </div>
+          <div className="sm:pl-11">
           {section.paragraphs?.map((para) => (
-            <p key={para} className="mt-2 leading-relaxed">{para}</p>
+            <p key={para} className="mt-3 leading-relaxed">{para}</p>
           ))}
           {section.examples?.map((example, index) => (
-            <div key={example} className="mt-3 rounded-xl border border-leaf/30 bg-paper px-3 py-2 text-sm leading-relaxed whitespace-pre-line">
-              <p className="font-semibold text-leaf">{section.examples.length > 1 ? `Worked example ${index + 1}` : "Worked example"}</p>
+            <div key={example} className="mt-4 rounded-xl border border-leaf/30 bg-leaf/5 px-4 py-3 text-sm leading-relaxed whitespace-pre-line">
+              <p className="font-semibold uppercase tracking-wide text-leaf">{section.examples.length > 1 ? `Worked example ${index + 1}` : "Worked example"}</p>
               <p className="mt-1">{example}</p>
             </div>
           ))}
+          </div>
         </section>
       ))}
-      <Block title="Exercise" items={(body.tryThis ?? []).map((item, index) => `${index + 1}. ${item.replace(/^\d+\.\s*/, "")}`)} />
+      <section className="rounded-2xl border-2 border-ink bg-paper p-5">
+        <AnchoredHeading id="notes-exercise">Exercise</AnchoredHeading>
+        <ol className="mt-3 list-decimal space-y-2 pl-5">{(body.tryThis ?? []).map((item) => <li key={item}>{item.replace(/^\d+\.\s*/, "")}</li>)}</ol>
+      </section>
       {body.answerKey?.length ? <details className="rounded-xl border border-line bg-paper p-4">
         <summary className="cursor-pointer font-semibold">Answers to the exercise</summary>
         <p className="mt-2 text-xs text-ink/70">{body.answerKeyNote || "Model solutions. Check every figure against the approved text before marking."}</p>
         <ol className="mt-2 list-decimal space-y-2 pl-5">{body.answerKey.map((answer, index) => <li key={`${index}-${answer.slice(0, 24)}`} className="whitespace-pre-line">{answer}</li>)}</ol>
       </details> : null}
       {body.mistakes?.length ? <Block title="Common mistakes" items={body.mistakes} /> : null}
-      <Block title="Remember" items={body.remember ?? []} />
+      <section className="rounded-2xl border border-gold/70 bg-gold/10 p-5">
+        <AnchoredHeading id="notes-remember">Remember</AnchoredHeading>
+        <ul className="mt-3 list-disc space-y-2 pl-5">{(body.remember ?? []).map((item) => <li key={item}>{item}</li>)}</ul>
+      </section>
     </article>
   );
 }
