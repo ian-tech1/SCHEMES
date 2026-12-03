@@ -185,6 +185,22 @@ function spreadPages(from: number, to: number, index: number, total: number): st
   return start === end ? `pg ${start}` : `pg ${start}–${end}`;
 }
 
+/**
+ * Best-effort pagination for a selected book when its edition-specific range is
+ * unknown. These are planning estimates, not verified textbook references.
+ */
+function estimatePages(index: number, total: number, startAt?: number, endAt?: number): string {
+  const lessonCount = Math.max(1, total);
+  const safeEndAt = endAt != null && Number.isFinite(endAt) && endAt > 0 ? Math.trunc(endAt) : undefined;
+  const base = startAt != null && Number.isFinite(startAt) && startAt > 0
+    ? Math.trunc(startAt)
+    : safeEndAt != null ? Math.max(1, safeEndAt - (lessonCount - 1) * 2) : 1;
+  const pageStart = Math.max(1, base + Math.max(0, index) * 2);
+  const pageEnd = safeEndAt == null ? pageStart + 1 : Math.max(pageStart, Math.min(safeEndAt, pageStart + 1));
+  const safeEnd = Math.max(pageStart, pageEnd);
+  return `est. pp. ${pageStart}–${safeEnd} (verify edition)`;
+}
+
 export function resourceCitation(
   books: SchemeTextbook[],
   index: number,
@@ -196,15 +212,22 @@ export function resourceCitation(
 ): string[] {
   const gradeBit = grade.replace(/^Grade\s+/i, "G");
   const lines = books.map((book) => {
-    const useTopicPages = Boolean(topicPages?.pagesFrom);
-    const from = Number((useTopicPages ? topicPages?.pagesFrom : book.pagesFrom) || book.pagesFrom);
-    const to = Number((useTopicPages ? topicPages?.pagesTo || topicPages?.pagesFrom : book.pagesTo) || book.pagesFrom);
-    const pages = useTopicPages
-      ? `pg ${topicPages?.pagesFrom}${topicPages?.pagesTo && topicPages.pagesTo !== topicPages.pagesFrom ? `–${topicPages.pagesTo}` : ""}`
-      : spreadPages(from, to, index, total);
+    const topicFrom = Number(topicPages?.pagesFrom);
+    const topicTo = Number(topicPages?.pagesTo || topicPages?.pagesFrom);
+    const hasTopicRange = Number.isFinite(topicFrom) && topicFrom > 0 && Number.isFinite(topicTo) && topicTo >= topicFrom;
+    const bookFrom = Number(book.pagesFrom);
+    const bookTo = Number(book.pagesTo);
+    const hasBookFrom = Number.isFinite(bookFrom) && bookFrom > 0;
+    const hasBookTo = Number.isFinite(bookTo) && bookTo > 0;
+    const spread = hasBookFrom && hasBookTo ? spreadPages(bookFrom, bookTo, index, total) : "";
+    const pages = hasTopicRange
+      ? `pp. ${topicFrom}${topicTo !== topicFrom ? `–${topicTo}` : ""}`
+      : spread
+        ? `est. ${spread.replace(/^pg\s*/, "pp. ")} (verify edition)`
+        : estimatePages(index, total, hasBookFrom ? bookFrom : undefined, hasBookTo ? bookTo : undefined);
     const name = bookShortName(book.title);
     const guide = book.guide === "teacher" ? "T.G." : "L.B.";
-    const pageBit = pages || "pages in the book";
+    const pageBit = pages;
     if (name === "Smart Minds") return `Smart Minds ${pageBit}`.trim();
     return `${name} ${subject} ${gradeBit} ${guide} ${pageBit}`.replace(/\s+/g, " ").trim();
   });

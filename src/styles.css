@@ -51,9 +51,9 @@
     line-height: 1.5;
   }
 
-  html[data-background="mint"] body { background: radial-gradient(circle at 0% 0%, rgba(31,107,69,.16), transparent 32rem), linear-gradient(135deg, var(--color-paper), color-mix(in srgb, var(--color-leaf) 8%, var(--color-paper))); }
-  html[data-background="sunrise"] body { background: radial-gradient(circle at 100% 0%, rgba(220,174,85,.2), transparent 30rem), linear-gradient(135deg, var(--color-paper), color-mix(in srgb, var(--color-gold) 8%, var(--color-paper))); }
-  html[data-background="night"] body { background: radial-gradient(circle at 15% 0%, rgba(87,185,138,.12), transparent 30rem), linear-gradient(135deg, var(--color-paper), var(--color-card)); }
+  html[data-background="mint"] body { background: radial-gradient(circle at 0% 0%, rgba(31,107,69,.20), transparent 34rem), radial-gradient(circle at 100% 80%, rgba(87,185,138,.10), transparent 30rem), linear-gradient(135deg, var(--color-paper), color-mix(in srgb, var(--color-leaf) 10%, var(--color-paper))); background-attachment: fixed; }
+  html[data-background="sunrise"] body { background: radial-gradient(circle at 100% 0%, rgba(220,174,85,.25), transparent 32rem), radial-gradient(circle at 5% 95%, rgba(169,71,49,.08), transparent 28rem), linear-gradient(135deg, var(--color-paper), color-mix(in srgb, var(--color-gold) 10%, var(--color-paper))); background-attachment: fixed; }
+  html[data-background="night"] body { background: radial-gradient(circle at 15% 0%, rgba(87,185,138,.18), transparent 32rem), radial-gradient(circle at 100% 90%, rgba(77,139,173,.15), transparent 30rem), linear-gradient(135deg, var(--color-paper), var(--color-card)); background-attachment: fixed; }
 
   :disabled {
     cursor: not-allowed;
@@ -112,6 +112,18 @@ textarea {
 .portal-card { width: 100%; border: 1px solid var(--color-line); border-radius: 1.5rem; background: var(--color-card); padding: 2rem; box-shadow: 0 20px 60px rgba(28,49,68,.1); }
 .desk-hero { position: relative; overflow: hidden; border-radius: 1.5rem; color: #fff; background: linear-gradient(135deg, #102d43 0%, #173f4d 56%, #1f6b45 125%); box-shadow: 0 20px 55px rgba(28,49,68,.18); }
 .desk-hero::after { content: ""; position: absolute; width: 18rem; height: 18rem; right: -6rem; top: -8rem; border: 1px solid rgba(255,255,255,.18); border-radius: 999px; box-shadow: 0 0 0 2rem rgba(255,255,255,.05), 0 0 0 4rem rgba(255,255,255,.035); pointer-events: none; }
+.dashboard-menu-trigger { display: inline-flex; min-height: 2.75rem; flex: none; align-items: center; gap: .55rem; border: 1px solid color-mix(in srgb, var(--color-leaf) 42%, var(--color-line)); border-radius: .9rem; background: color-mix(in srgb, var(--color-leaf) 9%, var(--color-card)); padding: .55rem .75rem; color: var(--color-ink); font-size: .82rem; font-weight: 700; transition: background .18s ease, box-shadow .18s ease, transform .18s ease; }
+.dashboard-menu-trigger:hover { background: color-mix(in srgb, var(--color-leaf) 16%, var(--color-card)); box-shadow: 0 6px 16px rgba(28,49,68,.12); transform: translateY(-1px); }
+.dashboard-menu-lines { display: grid; width: 1.25rem; gap: .22rem; }
+.dashboard-menu-lines i { display: block; height: 2px; border-radius: 99px; background: var(--color-leaf); }
+.dashboard-menu-lines i:nth-child(2) { width: 78%; background: var(--color-gold); }
+.dashboard-menu-lines i:nth-child(3) { width: 58%; background: var(--color-clay); }
+.dashboard-menu-label { white-space: nowrap; }
+.background-swatch { display: inline-block; width: .7rem; height: .7rem; flex: none; border: 1px solid rgba(255,255,255,.55); border-radius: 50%; }
+.background-swatch-original { background: linear-gradient(135deg, #f4efe4, #1f6b45); }
+.background-swatch-mint { background: linear-gradient(135deg, #e8f5ed, #1f6b45); }
+.background-swatch-sunrise { background: linear-gradient(135deg, #fff0d2, #e2b957); }
+.background-swatch-night { background: linear-gradient(135deg, #10171d, #57b98a); }
 .desk-quick-card { min-height: 8.5rem; border: 1px solid var(--color-line); border-radius: 1.25rem; background: var(--color-card); padding: 1rem; transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease; }
 .desk-quick-card:hover { transform: translateY(-2px); border-color: var(--color-leaf); box-shadow: 0 12px 28px rgba(28,49,68,.1); }
 .desk-stat { border: 1px solid var(--color-line); border-radius: 1.25rem; background: color-mix(in srgb, var(--color-card) 92%, transparent); padding: 1rem; }

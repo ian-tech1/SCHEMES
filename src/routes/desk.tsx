@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
-import { ArrowUpRight, CheckCircle2, CloudDownload, Palette, Sparkles } from "lucide-react";
+import { ArrowUpRight, CheckCircle2, CloudDownload, Download, Palette } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { AppShell, useDesk } from "@/components/shell";
 import { buttonClass, Panel } from "@/components/bits";
@@ -42,14 +42,32 @@ function BackgroundPicker() {
     ["sunrise", "Gold"],
     ["night", "Night"],
   ];
+  function downloadBackground() {
+    const palettes: Record<DeskBackground, [string, string, string]> = {
+      original: ["#f4efe4", "#d8c8a8", "#1f6b45"],
+      mint: ["#e8f5ed", "#a5d6b6", "#1f6b45"],
+      sunrise: ["#fff0d2", "#e2b957", "#a94731"],
+      night: ["#10171d", "#244b59", "#57b98a"],
+    };
+    const [base, glow, accent] = palettes[background];
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="${base}"/><stop offset="1" stop-color="${glow}"/></linearGradient><radialGradient id="r"><stop stop-color="${accent}" stop-opacity=".23"/><stop offset="1" stop-color="${accent}" stop-opacity="0"/></radialGradient></defs><rect width="1920" height="1080" fill="url(#g)"/><circle cx="230" cy="120" r="620" fill="url(#r)"/><circle cx="1650" cy="940" r="560" fill="url(#r)"/><g fill="none" stroke="${accent}" stroke-opacity=".12"><circle cx="1510" cy="220" r="130"/><circle cx="1510" cy="220" r="185"/><path d="M0 850 Q540 620 1020 870 T1920 790" stroke-width="3"/></g></svg>`;
+    const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml;charset=utf-8" }));
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `ian-tech-${background}-background.svg`;
+    anchor.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
   return (
     <div className="relative z-10 rounded-2xl border border-white/20 bg-white/10 p-3 backdrop-blur-sm">
       <div className="flex items-center gap-2 text-sm font-semibold text-white"><Palette className="size-4 text-gold" aria-hidden="true" /> Desk background</div>
+      <p className="mt-1 text-xs text-white/75">Choose a look or save it as a wallpaper.</p>
       <div className="mt-2 flex flex-wrap gap-1.5">
         {choices.map(([value, label]) => (
-          <button key={value} type="button" onClick={() => { applyBackground(value); setBackground(value); }} className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${background === value ? "bg-gold text-ink" : "border border-white/25 text-white hover:bg-white/10"}`} aria-pressed={background === value}>{label}</button>
+          <button key={value} type="button" onClick={() => { applyBackground(value); setBackground(value); }} className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition ${background === value ? "bg-gold text-ink" : "border border-white/25 text-white hover:bg-white/10"}`} aria-pressed={background === value}><span className={`background-swatch background-swatch-${value}`} aria-hidden="true" />{label}</button>
         ))}
       </div>
+      <button type="button" onClick={downloadBackground} className="mt-2 inline-flex min-h-9 items-center gap-2 rounded-lg border border-white/30 px-3 text-xs font-semibold text-white hover:bg-white/10"><Download className="size-3.5" aria-hidden="true" /> Download background</button>
     </div>
   );
 }

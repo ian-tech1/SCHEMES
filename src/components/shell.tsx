@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useRouter } from "@tanstack/react-router";
-import { Menu, Moon, Search, Sun, WifiOff, X } from "lucide-react";
+import { Moon, Search, Sun, WifiOff } from "lucide-react";
 import { RedirectToSignIn, UserButton } from "@/lib/auth/gates";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { getMe } from "@/lib/cbe.functions";
@@ -26,7 +26,7 @@ function ThemeToggle() {
 }
 
 const NAV_ITEMS = [
-  ["/desk", "Desk"], ["/generate", "New scheme"], ["/local-generate", "Local AI"], ["/create", "Create resource"], ["/curriculum", "Curriculum"], ["/past-papers", "Past papers"], ["/marks", "Marks"], ["/library", "Library"], ["/studio", "Studio"], ["/variables", "Variables"], ["/calendar", "Calendar"], ["/profile", "Profile"], ["/updates", "Updates"],
+  ["/desk", "Dashboard"], ["/generate", "New scheme"], ["/local-generate", "Local AI"], ["/create", "Create resource"], ["/curriculum", "Curriculum"], ["/past-papers", "Past papers"], ["/marks", "Marks"], ["/library", "Library"], ["/studio", "Studio"], ["/variables", "Variables"], ["/calendar", "Calendar"], ["/profile", "Profile"], ["/updates", "Updates"],
 ] as const;
 
 export function AppShell({ children }: { children: ReactNode }) {
@@ -73,15 +73,18 @@ export function AppShell({ children }: { children: ReactNode }) {
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-30 focus:rounded-lg focus:bg-card focus:px-3 focus:py-2">Skip to content</a>
       <header className="no-print sticky top-0 z-20 border-b border-line bg-card/95 backdrop-blur">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-3 px-4 py-3">
+          <button ref={mobileMenuButtonRef} type="button" className="dashboard-menu-trigger" onClick={() => setMobileNavOpen((open) => !open)} aria-expanded={mobileNavOpen} aria-controls="mobile-main-nav" aria-label={mobileNavOpen ? "Close dashboard menu" : "Open dashboard menu"} title={mobileNavOpen ? "Close dashboard menu" : "Open dashboard menu"}>
+            <span className="dashboard-menu-lines" aria-hidden="true"><i /><i /><i /></span>
+            <span className="dashboard-menu-label">Dashboard</span>
+          </button>
           <Link to="/" className="font-display text-xl leading-none text-ink">IANTECH <span className="text-leaf">SCHEMES</span></Link>
-          <nav className="hidden flex-1 gap-1 overflow-x-auto text-sm font-semibold md:flex" aria-label="Main">{renderNav()}</nav>
+          <nav className="hidden flex-1 gap-1 overflow-x-auto text-sm font-semibold md:flex" aria-label="Primary navigation">{renderNav(() => setMobileNavOpen(false))}</nav>
           <div className="ml-auto flex items-center gap-2">
-            <button ref={mobileMenuButtonRef} type="button" className="grid size-10 place-items-center rounded-xl border border-line text-ink/80 hover:bg-paper md:hidden" onClick={() => setMobileNavOpen((open) => !open)} aria-expanded={mobileNavOpen} aria-controls="mobile-main-nav" aria-label={mobileNavOpen ? "Close main menu" : "Open main menu"}>{mobileNavOpen ? <X className="size-5" aria-hidden="true" /> : <Menu className="size-5" aria-hidden="true" />}</button>
             <button type="button" className="flex min-h-10 items-center gap-2 rounded-xl border border-line px-3 text-sm font-semibold text-ink/80 hover:bg-paper" onClick={() => setPaletteOpen(true)} aria-label="Search your desk (Ctrl+K)"><Search className="size-4" aria-hidden="true" /><span className="hidden sm:inline">Search</span><kbd className="hidden rounded border border-line px-1.5 text-xs text-ink/70 md:block">⌘K</kbd></button>
             <ThemeToggle /><a className="hidden text-sm font-semibold text-leaf sm:inline" href={whatsapp} target="_blank" rel="noreferrer">WhatsApp</a><UserButton />
           </div>
         </div>
-        {mobileNavOpen ? <nav id="mobile-main-nav" className="border-t border-line px-4 py-3 md:hidden" aria-label="Main"> <div className="mx-auto flex max-w-5xl flex-col gap-1 text-sm font-semibold">{renderNav(() => { setMobileNavOpen(false); requestAnimationFrame(() => mobileMenuButtonRef.current?.focus()); })}</div></nav> : null}
+        {mobileNavOpen ? <nav id="mobile-main-nav" className="border-t border-line bg-card px-4 py-3 shadow-lg" aria-label="Dashboard navigation"> <div className="mx-auto grid max-w-5xl grid-cols-2 gap-2 text-sm font-semibold sm:grid-cols-3 lg:grid-cols-4">{renderNav(() => { setMobileNavOpen(false); requestAnimationFrame(() => mobileMenuButtonRef.current?.focus()); })}</div></nav> : null}
         {!online ? <p role="status" aria-live="polite" className="flex items-center gap-2 bg-gold/15 px-4 py-2 text-sm font-semibold text-ink"><WifiOff className="size-4" aria-hidden="true" />You are offline. Schemes already opened still read, and ticks save when the network returns.</p> : null}
       </header>
       <main id="main" tabIndex={-1} className="mx-auto max-w-5xl px-4 py-6">{failed ? <ErrorState action={<button type="button" className="rounded-lg border border-clay px-3 py-2 font-semibold text-clay hover:bg-clay/10" onClick={() => void refresh()}>Try again</button>}>{failed}</ErrorState> : null}{children}</main>

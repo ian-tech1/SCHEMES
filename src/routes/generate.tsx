@@ -523,7 +523,7 @@ function GenerateBody() {
 
       <Panel className="space-y-3">
         <h2 className="font-display text-2xl">Textbooks</h2>
-        <p className="text-sm text-ink/75">The book name and the page for that lesson print on the scheme and in the file. Add a book that is not on the list.</p>
+        <p className="text-sm text-ink/75">Known topic pages print on each lesson. If the selected book has no page range, the scheme adds a clearly marked page estimate for you to check against your edition. Add the book’s actual range when you know it.</p>
         <div className="flex flex-wrap gap-2">
           {TEXTBOOKS.map((book) => (
             <button
