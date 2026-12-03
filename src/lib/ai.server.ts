@@ -466,11 +466,14 @@ const OPENAI_COMPATIBLE: Partial<Record<AiProvider, { endpoint: string; envModel
   replit: { endpoint: "https://api.replit.com/v1/chat/completions", envModel: "REPLIT_MODEL", defaultModel: "replit-code-v1.5", fallbackModel: "replit-code" },
 };
 
-function documentTimeout(brief: Brief): number {
-  if (brief.compact || brief.depth === "summary") return 40_000;
-  if (brief.kind === "notes") return 65_000;
-  if (brief.kind === "revision") return 85_000;
-  return 70_000;
+export function documentTimeout(brief: Brief): number {
+  // The queue tries configured keys in sequence. A long timeout on every key
+  // multiplies into minutes, so bound each provider attempt; quality gates still
+  // reject truncated output and the next configured key is tried as before.
+  if (brief.compact || brief.depth === "summary") return 25_000;
+  if (brief.kind === "notes") return 45_000;
+  if (brief.kind === "revision") return 45_000;
+  return 40_000;
 }
 
 async function openAiCompatibleText(provider: AiProvider, apiKey: string, brief: Brief, promptOverride?: string, timeoutMs = 55_000): Promise<string> {
@@ -615,7 +618,8 @@ async function manusText(apiKey: string, brief: Brief, promptOverride?: string):
   const taskId = created.task?.id ?? created.task_id;
   if (!taskId) throw new Error("Manus did not return a task ID");
 
-  const deadline = Date.now() + 36_000;
+  // Leave time for task creation and handoff to the next key in the queue.
+  const deadline = Date.now() + 24_000;
   while (Date.now() < deadline) {
     const [detailResponse, messagesResponse] = await Promise.all([
       fetch(`https://api.manus.ai/v2/task.detail?task_id=${encodeURIComponent(taskId)}`, { headers: { "x-manus-api-key": apiKey }, signal: AbortSignal.timeout(8_000) }),

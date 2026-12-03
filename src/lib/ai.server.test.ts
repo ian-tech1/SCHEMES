@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
-import { notesSchema, probeAiProviderKey, writeCbe, type Brief } from "./ai.server.ts";
+import { documentTimeout, notesSchema, probeAiProviderKey, writeCbe, type Brief } from "./ai.server.ts";
 
 const originalFetch = globalThis.fetch;
 process.env.DISABLE_PUBLIC_RESEARCH = "true";
@@ -27,6 +27,15 @@ const brief: Brief = {
   assessmentMethods: [],
   lessonMinutes: 40,
 };
+
+test("provider attempts use bounded document timeouts while preserving full-note generation", () => {
+  assert.equal(documentTimeout({ ...brief, depth: "full" }), 45_000);
+  assert.equal(documentTimeout({ ...brief, kind: "revision", depth: "full" }), 45_000);
+  assert.equal(documentTimeout({ ...brief, kind: "scheme", depth: "full" }), 40_000);
+  assert.equal(documentTimeout({ ...brief, depth: "summary" }), 25_000);
+  assert.match(notesSchema({ ...brief, depth: "full" }), /exactly 2 distinct worked examples/);
+  assert.match(notesSchema({ ...brief, depth: "full" }), /8 varied practice questions under EXERCISE/);
+});
 
 test("full-notes prompt follows the uploaded school-note sequence and includes a separate assignment", () => {
   const prompt = notesSchema({
