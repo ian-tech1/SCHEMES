@@ -58,6 +58,7 @@ afterEach(() => {
   delete process.env.XAI_API_KEY;
   delete process.env.GEMINI_API_KEY;
   delete process.env.CLOUDFLARE_ACCOUNT_ID;
+  delete process.env.AI_PROVIDER_KEYS_JSON;
 });
 
 test("only the host Manus key writes, even when other provider keys are saved", async () => {
@@ -113,6 +114,19 @@ test("a saved provider key writes when the site Manus key is missing", async () 
   assert.match(result.summary, /^Backup writer finished the chapter/);
   assert.match(result.generationProvenance.label, /GroqCloud/);
   assert.deepEqual(seen, ["Bearer backup-groq-key"]);
+});
+
+test("site provider key ring supplies a host-configured key", async () => {
+  process.env.AI_PROVIDER_KEYS_JSON = JSON.stringify({ groq: ["site-groq-key"], unsupported: ["ignored-key"] });
+  const seen: string[] = [];
+  globalThis.fetch = async (_input, init) => {
+    seen.push(new Headers(init?.headers).get("authorization") ?? "");
+    return response("Site-configured provider wrote the chapter");
+  };
+  const result = await writeCbe(brief, { preferred: "groq", keys: {}, collaborativeReview: false }) as { summary: string; generationProvenance: { label: string } };
+  assert.match(result.summary, /^Site-configured provider wrote the chapter/);
+  assert.match(result.generationProvenance.label, /GroqCloud/);
+  assert.deepEqual(seen, ["Bearer site-groq-key"]);
 });
 
 test("a failed site Manus key skips legacy Grok keys and falls through to a saved provider", async () => {

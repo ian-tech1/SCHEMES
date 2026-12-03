@@ -1,4 +1,4 @@
-import { AI_PROVIDERS, AI_PROVIDER_LABELS, type AiProvider } from "./ai-provider-types.ts";
+import { AI_PROVIDERS, AI_PROVIDER_LABELS, MAX_API_KEYS_PER_PROVIDER, type AiProvider } from "./ai-provider-types.ts";
 import { createLocalDraft } from "./local-generator.server.ts";
 import type { AiProviderCredentials } from "./ai-secrets.server.ts";
 import { requireAiDocumentQuality } from "./ai-quality-gates.ts";
@@ -695,9 +695,30 @@ function safeWriterError(error: unknown): string {
 
 type WriterAttempt = { provider: AiProvider; key: string; label: string };
 
+function hostProviderKeyRing(): Partial<Record<AiProvider, string[]>> {
+  const raw = process.env.AI_PROVIDER_KEYS_JSON?.trim();
+  if (!raw || raw.length > 32_000) return {};
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    const values = parsed as Record<string, unknown>;
+    const ring: Partial<Record<AiProvider, string[]>> = {};
+    for (const provider of AI_PROVIDERS) {
+      const candidate = values[provider];
+      const items = typeof candidate === "string" ? [candidate] : Array.isArray(candidate) ? candidate : [];
+      const keys = items.filter((item): item is string => typeof item === "string").map((item) => item.trim()).filter(Boolean).slice(0, MAX_API_KEYS_PER_PROVIDER);
+      if (keys.length) ring[provider] = keys;
+    }
+    return ring;
+  } catch {
+    return {};
+  }
+}
+
 function writerAttempts(credentials: AiProviderCredentials, personalKey: string | undefined, hostKey: string | undefined): WriterAttempt[] {
   const attempts: WriterAttempt[] = [];
   const seen = new Set<string>();
+  const hostKeys = hostProviderKeyRing();
   const push = (provider: AiProvider, key: string | undefined, label: string) => {
     const secret = key?.trim();
     if (!secret || seen.has(`${provider}:${secret}`)) return;
@@ -710,6 +731,7 @@ function writerAttempts(credentials: AiProviderCredentials, personalKey: string 
   const preferred = selected === "grok" ? "manus" : selected;
   const order = [preferred, ...AI_PROVIDERS.filter((provider) => provider !== preferred && provider !== "grok")];
   for (const provider of order) {
+    for (const key of hostKeys[provider] ?? []) push(provider, key, `${AI_PROVIDER_LABELS[provider]} on this site`);
     for (const key of credentials.keys[provider] ?? []) push(provider, key, AI_PROVIDER_LABELS[provider]);
   }
   return attempts.slice(0, 16);
