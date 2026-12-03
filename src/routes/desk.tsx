@@ -1,5 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
+import { ArrowUpRight, CheckCircle2, CloudDownload, Palette, Sparkles } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { AppShell, useDesk } from "@/components/shell";
 import { buttonClass, Panel } from "@/components/bits";
@@ -8,6 +9,7 @@ import type { DocMeta, ProgressSummary } from "@/lib/cbe-types";
 import { waLink } from "@/lib/contact";
 import { listCalendarEvents } from "@/lib/cbe.functions";
 import type { CalendarEvent } from "@/lib/cbe-types";
+import { applyBackground, readBackground, type DeskBackground } from "@/lib/theme";
 
 export const Route = createFileRoute("/desk")({
   head: () => ({ meta: [{ name: "robots", content: "noindex, nofollow" }] }),
@@ -20,6 +22,41 @@ function DeskPage() {
       <DeskBody />
     </AppShell>
   );
+}
+
+const QUICK_TABS = [
+  ["/generate", "New scheme", "Build a week-by-week CBE plan."],
+  ["/create", "Create resource", "Write notes, lessons or papers."],
+  ["/library", "My library", "Open, search and download files."],
+  ["/curriculum", "Curriculum", "Browse grades, strands and topics."],
+  ["/marks", "Marks", "Track class progress and results."],
+  ["/calendar", "Calendar", "Keep terms, dates and tasks visible."],
+] as const;
+
+function BackgroundPicker() {
+  const [background, setBackground] = useState<DeskBackground>("original");
+  useEffect(() => setBackground(readBackground()), []);
+  const choices: [DeskBackground, string][] = [
+    ["original", "Original"],
+    ["mint", "Leaf"],
+    ["sunrise", "Gold"],
+    ["night", "Night"],
+  ];
+  return (
+    <div className="relative z-10 rounded-2xl border border-white/20 bg-white/10 p-3 backdrop-blur-sm">
+      <div className="flex items-center gap-2 text-sm font-semibold text-white"><Palette className="size-4 text-gold" aria-hidden="true" /> Desk background</div>
+      <div className="mt-2 flex flex-wrap gap-1.5">
+        {choices.map(([value, label]) => (
+          <button key={value} type="button" onClick={() => { applyBackground(value); setBackground(value); }} className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${background === value ? "bg-gold text-ink" : "border border-white/25 text-white hover:bg-white/10"}`} aria-pressed={background === value}>{label}</button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function QuickTab({ to, title, description }: { to: string; title: string; description: string }) {
+  const props = to === "/generate" ? { to, search: { from: "" } } : { to };
+  return <Link {...props} className="desk-quick-card group flex flex-col justify-between"><span><span className="font-display text-xl">{title}</span><span className="mt-1 block text-sm text-ink/70">{description}</span></span><span className="mt-3 flex items-center gap-1 text-sm font-semibold text-leaf">Open <ArrowUpRight className="size-4 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" aria-hidden="true" /></span></Link>;
 }
 
 function DeskBody() {
@@ -45,15 +82,27 @@ function DeskBody() {
 
   return (
     <div className="space-y-5">
-      <div>
-        <p className="text-sm font-semibold text-leaf">Karibu</p>
-        <h1 className="font-display text-4xl leading-tight">
-          {me.profile.displayName
-            ? `${me.profile.displayName.split(" ")[0]}, your desk is ready.`
-            : "Your desk is ready."}
-        </h1>
-        <p className="mt-2 max-w-2xl text-ink/80">{me.settings.welcome}</p>
-      </div>
+      <section className="desk-hero grid gap-6 p-5 sm:p-7 lg:grid-cols-[1fr_auto] lg:items-end">
+        <div className="relative z-10">
+          <p className="eyebrow text-gold">IAN TECH · SCHOOL WORKSPACE</p>
+          <h1 className="mt-2 max-w-3xl font-display text-4xl leading-tight sm:text-5xl">
+            {me.profile.displayName
+              ? `${me.profile.displayName.split(" ")[0]}, your desk is ready.`
+              : "Your desk is ready."}
+          </h1>
+          <p className="mt-3 max-w-2xl text-white/80">{me.settings.welcome}</p>
+          <div className="mt-5 flex flex-wrap gap-2 text-xs font-semibold text-white/80">
+            <span className="rounded-full border border-white/20 bg-white/10 px-3 py-1.5"><CheckCircle2 className="mr-1 inline size-3.5 text-gold" aria-hidden="true" />Teacher-ready tools</span>
+            <span className="rounded-full border border-white/20 bg-white/10 px-3 py-1.5">{me.profile.schoolName || "School profile pending"}</span>
+          </div>
+        </div>
+        <BackgroundPicker />
+      </section>
+
+      <section aria-labelledby="quick-tabs-heading">
+        <div className="flex flex-wrap items-end justify-between gap-2"><div><p className="eyebrow text-leaf">QUICK ACCESS</p><h2 id="quick-tabs-heading" className="font-display text-2xl">Everything important, one tap away</h2></div><Link to="/updates" className="text-sm font-semibold text-leaf">See updates →</Link></div>
+        <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{QUICK_TABS.map(([to, title, description]) => <QuickTab key={to} to={to} title={title} description={description} />)}</div>
+      </section>
 
       {incomplete ? (
         <Panel>
@@ -129,6 +178,11 @@ function DeskBody() {
           </p>
         </Panel>
       </div>
+
+      <section className="desk-download-panel grid gap-4 p-4 sm:grid-cols-[1fr_auto] sm:items-center sm:p-5">
+        <div><p className="eyebrow text-gold">DOWNLOAD CENTRE</p><h2 className="mt-1 font-display text-2xl">Your files are ready for the classroom</h2><p className="mt-1 text-sm text-ink/75">Open the library to download PDF and Word copies, continue a saved draft, or find files waiting for payment.</p></div>
+        <Link to="/library" className={buttonClass("ink")}><CloudDownload className="size-4" aria-hidden="true" /> Open downloads</Link>
+      </section>
 
       <div className="flex flex-wrap gap-2">
         <Link to="/generate" search={{ from: "" }} className={buttonClass("leaf")}>

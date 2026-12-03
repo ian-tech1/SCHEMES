@@ -3,7 +3,7 @@ import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-r
 import { Toaster } from "sonner";
 import { AuthProvider } from "@/lib/auth/provider";
 import { PreviewHostBridge } from "@/components/preview-host-bridge";
-import { THEME_BOOT_SCRIPT } from "@/lib/theme";
+import { BACKGROUND_BOOT_SCRIPT, THEME_BOOT_SCRIPT } from "@/lib/theme";
 import appCss from "../styles.css?url";
 
 const APP_NAME = "IANTECH SCHEMES";
@@ -78,7 +78,7 @@ export const Route = createRootRoute({
       { rel: "apple-touch-icon", href: "/__grok/icon-180.png" },
     ],
     // Runs before first paint so a dark-mode teacher never sees a white flash.
-    scripts: [{ children: THEME_BOOT_SCRIPT }, { type: "application/ld+json", children: STRUCTURED_DATA }],
+    scripts: [{ children: THEME_BOOT_SCRIPT }, { children: BACKGROUND_BOOT_SCRIPT }, { type: "application/ld+json", children: STRUCTURED_DATA }],
   }),
   component: () => (
     <html lang="en-KE" suppressHydrationWarning>
