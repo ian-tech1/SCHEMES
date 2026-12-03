@@ -12,16 +12,29 @@ import {
   type LoadProgress,
 } from "@/lib/local-ai";
 
+type DraftKind = "scheme" | "lesson" | "notes" | "revision";
+
+const DRAFT_KINDS: { id: DraftKind; label: string; hint: string }[] = [
+  { id: "scheme", label: "Scheme of work", hint: "Weeks, lessons, outcomes, experiences and assessment" },
+  { id: "lesson", label: "Lesson plan", hint: "A teachable lesson with timing, support and extension" },
+  { id: "notes", label: "Learner notes", hint: "Definitions, examples, practice and an answer key" },
+  { id: "revision", label: "Revision quiz", hint: "Questions, answers and marking guidance" },
+];
+
 export function LocalSchemeGenerator() {
   const [engine, setEngine] = useState<Engine>("transformers");
   const [modelId, setModelId] = useState<LocalModelId>(ENGINES[2].models[0].id);
   const [chromeStatus, setChromeStatus] = useState<"available" | "downloadable" | "unavailable" | "checking">("checking");
   const [grade, setGrade] = useState("Grade 7");
   const [subject, setSubject] = useState("Mathematics");
+  const [draftKind, setDraftKind] = useState<DraftKind>("scheme");
   const [strand, setStrand] = useState("Measurement");
   const [substrand, setSubstrand] = useState("Area");
+  const [coverage, setCoverage] = useState("Measurement: Area\nMeasurement: Volume and capacity");
   const [term, setTerm] = useState("Term 3");
   const [weeks, setWeeks] = useState("1-4");
+  const [includeAnswers, setIncludeAnswers] = useState(true);
+  const [kenyanContext, setKenyanContext] = useState(true);
   const [extra, setExtra] = useState("");
   const [maxTokens, setMaxTokens] = useState(640);
   const [temperature, setTemperature] = useState(0.65);
@@ -55,21 +68,27 @@ export function LocalSchemeGenerator() {
     setOutput("");
     setProgress("Preparing…");
 
+    const selectedKind = DRAFT_KINDS.find((item) => item.id === draftKind)!;
     const prompt = [
-      `You are a Kenyan Junior Secondary School teacher writing a Competency Based Education (CBE / CBC) scheme of work.`,
+      `You are a Kenyan teacher writing a ${selectedKind.label} using Competency Based Education (CBE / CBC).`,
       ``,
+      `Document type: ${selectedKind.label}. ${selectedKind.hint}.`,
       `Grade: ${grade}`,
       `Learning area: ${subject}`,
       `Strand: ${strand}`,
       `Sub-strand: ${substrand}`,
+      `Selected strand and sub-strand coverage (preserve every strand as a strand; never turn one selected strand into another strand's sub-strand):\n${coverage.trim() || `${strand}: ${substrand}`}`,
       `Term: ${term}`,
       `Weeks: ${weeks}`,
+      draftKind === "lesson" ? "Write one complete lesson with timed phases, learner actions, support, extension and assessment." : "",
+      draftKind === "notes" ? "Write textbook-style learner notes with a mini contents list, vocabulary, worked examples, common mistakes, practice and a matching answer key." : "",
+      draftKind === "revision" ? `Write a classroom revision quiz with marks, answers and marking guidance. ${includeAnswers ? "Include the complete answer key." : "Keep answers in a separate marking section."}` : "",
+      draftKind === "scheme" ? "For every lesson include the exact strand, child sub-strand, specific learning outcomes, learning experiences, key inquiry questions, resources and assessment." : "",
+      kenyanContext ? "Use familiar Kenyan school, home or community contexts only where they genuinely fit; do not invent official KICD or KNEC claims." : "Avoid location-specific examples unless they clarify the concept.",
       extra.trim() ? `Extra instructions: ${extra.trim()}` : "",
       ``,
-      `Write a clear, practical scheme of work covering the weeks requested.`,
-      `For each lesson include: specific learning outcomes, learning experiences, key inquiry questions, resources, and assessment.`,
-      `Use simple, classroom-ready language suitable for Kenyan JSS.`,
-      `Output in plain text with clear headings.`,
+      `Stay inside the selected grade, learning area and coverage. Use simple, classroom-ready language.`,
+      `Output in plain text with clear headings and no markdown code fence.`,
     ].filter(Boolean).join("\n");
 
     try {
@@ -81,7 +100,10 @@ export function LocalSchemeGenerator() {
           setOutput((prev) => prev + token);
         },
       });
-      if (!streaming) setOutput(text);
+      // WebLLM streams through onToken; Transformers.js and Chrome return one
+      // completed string. Always commit the returned text so non-streaming
+      // engines never finish with an apparently empty draft.
+      setOutput(text);
       setProgress("");
       toast.success("Local scheme draft ready.");
     } catch (err) {
@@ -100,7 +122,7 @@ export function LocalSchemeGenerator() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `scheme-${grade.replace(/\s+/g, "-")}-${subject.replace(/\s+/g, "-")}.txt`;
+    a.download = `${draftKind}-${grade.replace(/\s+/g, "-")}-${subject.replace(/\s+/g, "-")}.txt`;
     a.click();
     URL.revokeObjectURL(url);
     toast.success("Draft downloaded.");
@@ -109,12 +131,14 @@ export function LocalSchemeGenerator() {
   async function summarize() {
     if (!output) return;
     setBusy(true);
-    const summary = await summarizeWithChrome(output);
-    if (summary) {
-      setOutput((prev) => `${prev}\n\n--- Key points ---\n${summary}`);
-      toast.success("Summary added.");
-    } else {
-      toast.error("Chrome Summarizer not available.");
+    try {
+      const summary = await summarizeWithChrome(output);
+      if (summary) {
+        setOutput((prev) => `${prev}\n\n--- Key points ---\n${summary}`);
+        toast.success("Summary added.");
+      } else toast.error("Chrome Summarizer returned no summary.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Chrome Summarizer not available.");
     }
     setBusy(false);
   }
@@ -172,6 +196,12 @@ export function LocalSchemeGenerator() {
             </select>
           </Field>
 
+          <Field label="What should local AI write?" hint={DRAFT_KINDS.find((item) => item.id === draftKind)?.hint}>
+            <select className={fieldClass} value={draftKind} disabled={busy} onChange={(e) => setDraftKind(e.target.value as DraftKind)}>
+              {DRAFT_KINDS.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+            </select>
+          </Field>
+
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label={`Max tokens: ${maxTokens}`}>
               <input
@@ -212,6 +242,9 @@ export function LocalSchemeGenerator() {
             <Field label="Sub-strand">
               <input className={fieldClass} value={substrand} onChange={(e) => setSubstrand(e.target.value)} disabled={busy} />
             </Field>
+            <Field label="Selected strand coverage" hint="One per line using Strand: sub-strand. Every named strand stays a strand in the output.">
+              <textarea className={fieldClass} rows={4} value={coverage} onChange={(e) => setCoverage(e.target.value)} disabled={busy} />
+            </Field>
             <Field label="Term">
               <input className={fieldClass} value={term} onChange={(e) => setTerm(e.target.value)} disabled={busy} />
             </Field>
@@ -230,6 +263,11 @@ export function LocalSchemeGenerator() {
               disabled={busy}
             />
           </Field>
+
+          <div className="flex flex-wrap gap-4 text-sm">
+            <label className="flex items-center gap-2"><input type="checkbox" checked={kenyanContext} onChange={(e) => setKenyanContext(e.target.checked)} disabled={busy} /> Use relevant Kenyan contexts</label>
+            {draftKind === "revision" ? <label className="flex items-center gap-2"><input type="checkbox" checked={includeAnswers} onChange={(e) => setIncludeAnswers(e.target.checked)} disabled={busy} /> Include answer key</label> : null}
+          </div>
 
           <div className="flex flex-wrap gap-2">
             <button type="submit" className={buttonClass("leaf")} disabled={busy || (engine === "chrome" && chromeStatus === "unavailable")}>

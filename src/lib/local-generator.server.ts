@@ -342,12 +342,18 @@ function notesDraft(brief: Brief) {
     page: 3 + index * 2,
   }));
 
-  const sections = ordered.slice(0, full ? 8 : 2).map((item, idx) => {
-    const topic = item.label;
+  const sectionStages = ["Meaning and vocabulary", "Importance and uses", "Methods and steps", "Worked examples", "Application and safety", "Checks, mistakes and practice"];
+  const sectionCount = full ? Math.max(6, ordered.length) : 2;
+  const sections = Array.from({ length: sectionCount }, (_, idx) => {
+    const item = ordered[idx % Math.max(1, ordered.length)] ?? { strand: brief.strand, label: primary };
+    const topic = item.label || primary;
     const sectionFamily = noteFamily(brief, `${topic} ${item.strand}`);
+    const teaching = teachingParagraphs(sectionFamily, item.strand, topic);
+    const first = teaching[idx % teaching.length] ?? teaching[0] ?? `Explain ${topic} clearly.`;
+    const second = teaching[(idx + 1) % teaching.length] ?? first;
     return {
-      heading: `STRAND: ${item.strand}    ${idx + 1}. ${topic}`,
-      paragraphs: teachingParagraphs(sectionFamily, item.strand, topic),
+      heading: `STRAND: ${item.strand}    ${idx + 1}. ${topic} — ${sectionStages[idx % sectionStages.length]}`,
+      paragraphs: [first, second],
       examples: teachingExamples(sectionFamily, item.strand, topic, full ? 5 : 1),
     };
   });
