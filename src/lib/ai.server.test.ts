@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
-import { probeAiProviderKey, writeCbe, type Brief } from "./ai.server.ts";
+import { notesSchema, probeAiProviderKey, writeCbe, type Brief } from "./ai.server.ts";
 
 const originalFetch = globalThis.fetch;
 process.env.DISABLE_PUBLIC_RESEARCH = "true";
@@ -27,6 +27,25 @@ const brief: Brief = {
   assessmentMethods: [],
   lessonMinutes: 40,
 };
+
+test("full-notes prompt uses selected sub-strands, labelled teaching categories and concise worked practice", () => {
+  const prompt = notesSchema({
+    ...brief,
+    grade: "Grade 9",
+    subject: "Mathematics",
+    strand: "Numbers",
+    substrand: "Integers",
+    substrands: ["Operations on integers"],
+    selectedTopics: [{ strand: "Numbers", topic: "Integers", pagesFrom: "", pagesTo: "", subtopics: [{ title: "Operations on integers", pagesFrom: "", pagesTo: "" }] }],
+    depth: "full",
+  });
+  assert.match(prompt, /one numbered section for EACH selected sub-strand/i);
+  assert.match(prompt, /Concept and vocabulary/);
+  assert.match(prompt, /exactly 2 distinct worked examples/);
+  assert.match(prompt, /8 varied practice questions/);
+  assert.match(prompt, /For Mathematics, examples and practice must test the named mathematical idea/i);
+  assert.doesNotMatch(prompt, /five distinct worked examples|12 to 20 topic-specific questions|20 exercise questions/);
+});
 
 function completeSummary(label: string) {
   return {

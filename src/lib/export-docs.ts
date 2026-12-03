@@ -571,6 +571,11 @@ async function buildPdf(doc: ExportDoc): Promise<Blob> {
       const key = `${index + 1}. ${section.heading}`;
       sectionPages.set(key, pdf.getNumberOfPages());
       chapterHeading(key, 13);
+      writeText(`Strand: ${section.strand || data.contents?.find((item) => item.substrand === section.substrand)?.strand || "Selected strand"} · Sub-strand: ${section.substrand || section.heading.replace(/^\d+[.)]?\s*/, "")}`, { bold: true, size: 10, color: LEAF });
+      for (const category of section.categories ?? []) {
+        writeText(category.label, { bold: true, size: 10, color: LEAF });
+        writeText(category.content);
+      }
       for (const paragraph of section.paragraphs ?? []) writeText(paragraph);
       (section.examples ?? []).forEach((example, index) => {
         writeText(section.examples.length > 1 ? `Worked example ${index + 1}` : "Worked example", { bold: true, size: 10, color: LEAF });
@@ -897,6 +902,11 @@ async function buildDocx(doc: ExportDoc): Promise<Blob> {
     }
     for (const section of data.sections ?? []) {
       children.push(heading(section.heading));
+      children.push(p(`Strand: ${section.strand || data.contents?.find((item) => item.substrand === section.substrand)?.strand || "Selected strand"} · Sub-strand: ${section.substrand || section.heading.replace(/^\d+[.)]?\s*/, "")}`, true));
+      for (const category of section.categories ?? []) {
+        children.push(p(category.label, true));
+        pushBlock(category.content);
+      }
       for (const para of section.paragraphs ?? []) pushBlock(para);
       (section.examples ?? []).forEach((example, index) => {
         children.push(p((section.examples?.length ?? 0) > 1 ? `Worked example ${index + 1}` : "Worked example", true));

@@ -1077,7 +1077,7 @@ function normalizeNotes(raw: unknown, input: GenInput): NotesBody {
   const full = input.depth !== "summary";
   const vocab = Array.isArray(rec.vocabulary) ? rec.vocabulary : [];
   const sections = Array.isArray(rec.sections) ? rec.sections : [];
-  const practice = blockList(rec.tryThis, full ? 24 : 4, full ? 700 : 420);
+  const practice = blockList(rec.tryThis, full ? 10 : 4, full ? 700 : 420);
   const topic = flattenTopicSelections(input.selectedTopics ?? [])[0];
   const focus = topic ? `${topic.topic} — ${topic.subtopic}` : input.substrand || input.strand;
   const notes: NotesBody = {
@@ -1088,16 +1088,22 @@ function normalizeNotes(raw: unknown, input: GenInput): NotesBody {
       const v = asRecord(item);
       return { term: text(v.term, 80), meaning: text(v.meaning, full ? 500 : 220) };
     }).filter((v) => v.term),
-    sections: sections.slice(0, full ? 16 : 3).map((item) => {
+    sections: sections.slice(0, full ? 12 : 3).map((item) => {
       const s = asRecord(item);
       return {
         heading: text(s.heading, 160) || "Notes",
-        paragraphs: blockList(s.paragraphs, full ? 10 : 2, full ? 1800 : 500),
-        examples: blockList(s.examples, full ? 12 : 2, full ? 2000 : 500),
+        strand: text(s.strand, 120) || input.strand,
+        substrand: text(s.substrand, 160) || text(s.heading, 160) || input.substrand,
+        categories: (Array.isArray(s.categories) ? s.categories : []).slice(0, 8).map((category) => {
+          const row = asRecord(category);
+          return { label: text(row.label, 80), content: text(row.content, full ? 1200 : 500) };
+        }).filter((category) => category.label && category.content),
+        paragraphs: blockList(s.paragraphs, full ? 8 : 2, full ? 1200 : 500),
+        examples: blockList(s.examples, full ? 4 : 2, full ? 1200 : 500),
       };
     }),
     tryThis: practice,
-    answerKey: blockList(rec.answerKey, full ? 24 : 4, full ? 1800 : 1000),
+    answerKey: blockList(rec.answerKey, full ? 10 : 4, full ? 1800 : 1000),
     answerKeyNote: text(rec.answerKeyNote, 600) || "Model solutions for the teacher. Check every figure, unit and example against the approved text before marking.",
     remember: list(rec.remember, full ? 12 : 4, 280),
     mistakes: blockList(rec.mistakes, full ? 10 : 2, 360),
@@ -1108,18 +1114,27 @@ function normalizeNotes(raw: unknown, input: GenInput): NotesBody {
     return {
       strand: text(row.strand, 120) || input.strand,
       substrand: text(row.substrand, 160),
-      page: Number.isFinite(page) && page > 0 ? Math.round(page) : 1,
+      page: Number.isFinite(page) && page > 0 ? Math.round(page) : 3,
     };
   }).filter((row) => row.substrand);
-  const minimumSections = full ? 6 : 1;
-  const minimumPractice = full ? 12 : 3;
+  const selectedNames = (input.selectedTopics ?? []).flatMap((row) => row.subtopics.length ? row.subtopics.map((item) => item.title) : [row.topic]);
+  const parentNames = new Set((input.selectedTopics ?? []).map((row) => row.topic.trim().toLowerCase()).filter(Boolean));
+  const requestedNames = [...new Set([...selectedNames, ...input.substrands, input.substrand].filter((item) => item && !parentNames.has(item.trim().toLowerCase())))];
+  const minimumSections = full ? Math.max(1, Math.min(12, requestedNames.length || 1)) : 1;
+  const minimumPractice = full ? 8 : 3;
+  if (!contents.length) {
+    const selected = (input.selectedTopics ?? []).flatMap((row) => row.subtopics.length ? row.subtopics.map((item) => ({ strand: row.strand || input.strand, substrand: item.title })) : [{ strand: row.strand || input.strand, substrand: row.topic }]);
+    const fallback = [...selected, ...input.substrands.filter((item) => !parentNames.has(item.trim().toLowerCase())).map((substrand) => ({ strand: input.strand, substrand })), { strand: input.strand, substrand: input.substrand }]
+      .filter((row, index, all) => row.substrand && !parentNames.has(row.substrand.trim().toLowerCase()) && all.findIndex((item) => item.substrand === row.substrand) === index).slice(0, 12);
+    fallback.forEach((row, index) => contents.push({ ...row, page: 3 + index * 2 }));
+  }
   if (notes.summary.length < 40 || notes.sections.length < minimumSections) {
     throw new Error(`The generated notes for ${focus} are incomplete (${notes.sections.length} sections). Retry generation or contact the site owner.`);
   }
-  if (full && (notes.vocabulary.filter((item) => item.term && item.meaning).length < 6 || practice.length < 12 || practice.length > 24 || (notes.answerKey?.length ?? 0) !== practice.length || (notes.mistakes?.length ?? 0) < 6)) {
-    throw new Error(`Full notes for ${focus} must include vocabulary, twelve to twenty-four practice questions with matching answers, and common mistakes. Retry generation.`);
+  if (full && (notes.vocabulary.filter((item) => item.term && item.meaning).length < 6 || practice.length < 8 || practice.length > 10 || (notes.answerKey?.length ?? 0) !== practice.length || (notes.mistakes?.length ?? 0) < 4 || (notes.remember?.length ?? 0) < 4)) {
+    throw new Error(`Full notes for ${focus} must include vocabulary, eight to ten practice questions with matching answers, a recap and common mistakes. Retry generation.`);
   }
-  if (practice.length < minimumPractice || (notes.answerKey?.length ?? 0) !== practice.length || notes.sections.some((section) => section.paragraphs.length < (full ? 2 : 1) || section.examples.length < (full ? 5 : 1))) {
+  if (practice.length < minimumPractice || (notes.answerKey?.length ?? 0) !== practice.length || notes.sections.some((section) => (full ? (section.categories?.length ?? 0) < 4 && section.paragraphs.length < 2 : (section.categories?.length ?? 0) < 1 && section.paragraphs.length < 1) || section.examples.length < (full ? 2 : 1))) {
     throw new Error(`Notes for ${focus} are missing explanations, examples, practice, or matching answers. Retry generation.`);
   }
   const polished = polishNotes(notes, focus);

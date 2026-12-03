@@ -5,8 +5,8 @@ import { requireAiDocumentQuality } from "./ai-quality-gates.ts";
 import type { ResearchSource } from "./web-research.server.ts";
 import { collectPublicResearch } from "./web-research.server.ts";
 import type { GenerationProvenance } from "./cbe-types.ts";
-import grade8NotesReference from "../../public/grade8-notes-reference.json";
-import grade9NotesReference from "../../public/grade9-notes-reference.json";
+import grade8NotesReference from "../../public/grade8-notes-reference.json" with { type: "json" };
+import grade9NotesReference from "../../public/grade9-notes-reference.json" with { type: "json" };
 
 export type Brief = {
   kind: "scheme" | "lesson" | "notes" | "revision";
@@ -205,7 +205,7 @@ function lessonSchema(b: Brief): string {
 Name the actual sub-strand in every step. Do not write "model the concept". Say the method, the example and what is written in the book. Include only relevant CBE links. Minutes must add to ${b.lessonMinutes}.`;
 }
 
-function notesSchema(b: Brief): string {
+export function notesSchema(b: Brief): string {
   if (b.depth === "summary") {
     return `The teacher asked for a SHORT summary, not the full chapter.
 Write learner notes JSON that still teaches the subject, not study tips:
@@ -223,49 +223,33 @@ Write learner notes JSON that still teaches the subject, not study tips:
 }
 4 vocabulary items. 2 sections. Do not write a full chapter.`;
   }
-  return `The teacher asked for FULL notes that read like Junior School teaching notes for Grades 7, 8 and 9, and go further than a short textbook page. Use this order and do not write a lesson plan.
-Open with a contents list: strand, sub-strand, and a page number for this generated chapter only. Never present these generated page numbers as references in a named textbook. Finish each selected sub-strand completely before moving to the next.
-Use the SCHEMES chapter format: summary; contents; measurable learning outcomes; prerequisite knowledge; key vocabulary; numbered teaching sections; independent exercise; matching worked answer key; common mistakes and corrections; and a short recap. For each selected sub-strand, define the idea in a sentence a learner can copy, then explain it in a logical progression. State relevant types, rules or steps; give an appropriate Kenyan school/home/community example; show worked solutions with visible steps and a clear answer; and address a likely misconception. Avoid padding, repeated headings and generic filler. Teaching sections may divide a sub-strand into focused steps, but must never introduce an unselected sub-strand.
-Go further than a short textbook page, but write original explanations rather than copying or closely paraphrasing a commercial notes booklet or supplied reference text.
-Return JSON:
+  const selectedTopics = b.selectedTopics ?? [];
+  const selected = selectedTopics.flatMap((row) => row.subtopics.length ? row.subtopics.map((item) => `${row.strand}: ${item.title}`) : [`${row.strand}: ${row.topic}`]);
+  const parentTopics = new Set(selectedTopics.map((row) => row.topic.trim().toLowerCase()).filter(Boolean));
+  const legacy = [...b.substrands, b.substrand].filter((item) => !parentTopics.has(item.trim().toLowerCase()));
+  const coverage = [...new Set([...selected, ...legacy.map((item) => `${b.strand}: ${item}`)].filter((item) => !item.endsWith(": ")))].slice(0, 12);
+  const contents = coverage.map((item, index) => {
+    const [strand, ...parts] = item.split(":");
+    return `{"strand":"${strand?.trim() || b.strand}","substrand":"${parts.join(":").trim() || b.substrand}","page":${index + 2}}`;
+  }).join(",\n    ");
+  return `Write concise, classroom-ready full learner notes for ${b.grade} ${b.subject}. Use Kenyan English and stay strictly within the selected scope. Finish each selected sub-strand before the next. This is an original teaching resource, not an official textbook; never invent source-book page references.
+Required order: summary; contents; 3 measurable outcomes; prerequisite; 6–8 useful vocabulary terms; one numbered section for EACH selected sub-strand; 8 varied practice questions; 8 matching worked solutions; 4 common mistakes with corrections; 5 recap points. Keep explanations direct and age-appropriate. Do not pad with generic uses, repeat sections, or add unselected topics.
+In each section, include the exact strand and sub-strand, then 4–5 labelled categories: "Concept and vocabulary", "Rules or key ideas", "Method or steps", "Application", and "Common misconception". Each category is a short, specific teaching paragraph. Give exactly 2 distinct worked examples for each sub-strand, with clear steps and a final answer. For Mathematics, examples and practice must test the named mathematical idea, use correct rules and units, and show a check where suitable. For other subjects, use evidence and examples genuinely relevant to that sub-strand.
+Return valid JSON only in this shape (empty paragraphs are permitted when categories are supplied):
 {
-  "summary": "Two opening paragraphs. Name the strand and grade. Say these are classroom teaching notes, not an official textbook.",
-  "objectives": ["By the end of these notes, the learner should be able to ...", "a second objective", "a third objective"],
-  "prerequisite": "One paragraph naming what the learner should already know.",
-  "contents": [
-    {"strand": "${b.strand}", "substrand": "${b.substrand}", "page": 2}
-  ],
-  "vocabulary": [{"term": "the exact subject word", "meaning": "a definition the learner can use, with a short example"}],
-  "sections": [
-    {
-      "heading": "STRAND: ...   1.1 Sub-strand name",
-      "paragraphs": [
-        "Meaning. One definition, then three examples and one non-example.",
-        "Importance. Four uses, each in its own sentence.",
-        "Types, stages or steps, each named in its own sentence.",
-        "A Kenyan school, market, farm or home case.",
-        "The check a learner uses before moving on.",
-        "A common mistake and the correction."
-      ],
-      "examples": [
-        "Example 1. The question, the working, then Answer: ...",
-        "Example 2.",
-        "Example 3.",
-        "Example 4.",
-        "Example 5.",
-        "Example 6.",
-        "Example 7.",
-        "Example 8."
-      ]
-    }
-  ],
-  "tryThis": ["20 exercise questions, easy then harder, with no answers beside them"],
-  "answerKey": ["full worked solution for every exercise question, same order"],
-  "answerKeyNote": "These are model solutions for the teacher. Check every figure against the approved text before marking.",
-  "remember": ["eight short facts a learner can revise"],
-  "mistakes": ["Mistake and the correction, six times"]
+  "summary": "A concise paragraph naming the grade, strand and central idea.",
+  "objectives": ["By the end, the learner can ...", "...", "..."],
+  "prerequisite": "Prior knowledge needed.",
+  "contents": [${contents}],
+  "vocabulary": [{"term":"...","meaning":"clear learner-friendly definition"}],
+  "sections": [{"heading":"1. Sub-strand name","strand":"${b.strand}","substrand":"selected sub-strand","categories":[{"label":"Concept and vocabulary","content":"..."},{"label":"Rules or key ideas","content":"..."},{"label":"Method or steps","content":"..."},{"label":"Application","content":"..."},{"label":"Common misconception","content":"..."}],"paragraphs":[],"examples":["Question; numbered working; answer.","Different question; numbered working; answer."]}],
+  "tryThis": ["Eight distinct questions, easy to harder, no answers alongside them"],
+  "answerKey": ["One fully worked answer per question, in matching order"],
+  "answerKeyNote": "Model solutions for the teacher.",
+  "remember": ["Five useful recap points"],
+  "mistakes": ["Four topic-specific mistakes and corrections"]
 }
-Use 10 to 14 vocabulary items and 6 to 12 developed teaching sections for full notes (summary notes use the shorter format above). Every full-note section needs at least two teaching paragraphs and five distinct worked examples with steps and answers. The exercise has 12 to 20 topic-specific questions and the same number of matching worked answers. Write original explanations from the teacher-selected topics; do not reproduce or closely paraphrase a commercial notes booklet, including supplied reference material. Do not invent textbook citations, source page numbers, KICD outcomes or source claims. Do not mention AI. Do not claim KICD or KNEC wrote or approved this chapter.`;
+Use at least 6 vocabulary terms, 4 categories and 2 worked examples in every section, with one section per selected sub-strand. Keep practice between 8 and 10 items, each matched to one worked answer. Write original explanations; do not copy the supplied reference notes. Do not invent curriculum quotations, textbook citations, page references, or KICD/KNEC approval claims.`;
 }
 
 function revisionSchema(b: Brief): string {
@@ -422,7 +406,7 @@ export function parseModelJson(text: string): unknown {
 const MAX: Record<Brief["kind"], number> = {
   scheme: 8000,
   lesson: 5000,
-  notes: 20000,
+  notes: 9000,
   revision: 16000,
 };
 
@@ -482,7 +466,8 @@ const OPENAI_COMPATIBLE: Partial<Record<AiProvider, { endpoint: string; envModel
 
 function documentTimeout(brief: Brief): number {
   if (brief.compact || brief.depth === "summary") return 40_000;
-  if (brief.kind === "notes" || brief.kind === "revision") return 85_000;
+  if (brief.kind === "notes") return 65_000;
+  if (brief.kind === "revision") return 85_000;
   return 70_000;
 }
 

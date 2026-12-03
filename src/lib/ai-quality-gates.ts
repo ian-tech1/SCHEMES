@@ -24,10 +24,19 @@ function asRecord(value: unknown): Record<string, unknown> {
   return record(value) ?? {};
 }
 
+function requestedNoteSubstrands(brief: Brief): string[] {
+  const selected = (brief.selectedTopics ?? []).flatMap((row) =>
+    row.subtopics.length ? row.subtopics.map((item) => item.title) : [row.topic],
+  );
+  const parentTopics = new Set((brief.selectedTopics ?? []).map((row) => row.topic.trim().toLowerCase()).filter(Boolean));
+  const legacy = [...brief.substrands, brief.substrand].filter((item) => !parentTopics.has(item.trim().toLowerCase()));
+  return [...new Set([...selected, ...legacy].map((item) => item.trim()).filter(Boolean))].slice(0, 12);
+}
+
 function answerChecks(brief: Brief, output: Record<string, unknown>): string[] {
   if (brief.kind === "notes") {
-    const minimum = brief.depth === "summary" ? 3 : 12;
-    const maximum = brief.depth === "summary" ? 3 : 24;
+    const minimum = brief.depth === "summary" ? 3 : 8;
+    const maximum = brief.depth === "summary" ? 3 : 10;
     const practice = list(output, "tryThis").filter((item) => text(item));
     const answers = list(output, "answerKey").filter((item) => text(item));
     return practice.length >= minimum && practice.length <= maximum && answers.length === practice.length
@@ -50,19 +59,22 @@ function structureChecks(brief: Brief, output: Record<string, unknown>): string[
   if (brief.kind === "notes") {
     const sections = list(output, "sections").map(record).filter((item): item is Record<string, unknown> => Boolean(item));
     const vocabulary = list(output, "vocabulary");
-    const expectedSections = brief.depth === "summary" ? 2 : 6;
+    const expectedSections = brief.depth === "summary" ? 2 : Math.max(1, requestedNoteSubstrands(brief).length);
     const expectedVocabulary = brief.depth === "summary" ? 4 : 8;
     const failures: string[] = [];
     if (text(output.summary).length < 40) failures.push("Notes need a meaningful topic summary of at least 40 characters.");
     if (sections.length < expectedSections) failures.push(`Notes need at least ${expectedSections} developed sections.`);
     if (vocabulary.filter((item) => text(asRecord(item).term) && text(asRecord(item).meaning)).length < expectedVocabulary) failures.push(`Notes need at least ${expectedVocabulary} vocabulary terms with meanings.`);
     if (brief.depth === "full") {
-      const thin = sections.filter((section) => list(section, "paragraphs").filter((paragraph) => text(paragraph)).length < 2);
-      const noWorkedExamples = sections.filter((section) => list(section, "examples").filter((example) => text(example)).length < 5);
-      if (thin.length) failures.push(`${thin.length} full-note section(s) have fewer than two teaching paragraphs.`);
-      if (noWorkedExamples.length) failures.push(`${noWorkedExamples.length} full-note section(s) lack a worked/example item.`);
-      if (list(output, "mistakes").length < 6) failures.push("Full notes need at least six topic-specific misconceptions with corrections.");
-      if (list(output, "remember").filter((item) => text(item)).length < 8) failures.push("Full notes need at least eight recap/recall points.");
+      const thin = sections.filter((section) => {
+        const categories = list(section, "categories").filter((category) => text(asRecord(category).label) && text(asRecord(category).content));
+        return categories.length < 4 && list(section, "paragraphs").filter((paragraph) => text(paragraph)).length < 2;
+      });
+      const noWorkedExamples = sections.filter((section) => list(section, "examples").filter((example) => text(example)).length < 2);
+      if (thin.length) failures.push(`${thin.length} full-note section(s) need at least four labelled teaching categories or two complete paragraphs.`);
+      if (noWorkedExamples.length) failures.push(`${noWorkedExamples.length} full-note section(s) need two worked examples.`);
+      if (list(output, "mistakes").filter((item) => text(item)).length < 4) failures.push("Full notes need at least four topic-specific mistakes with corrections.");
+      if (list(output, "remember").filter((item) => text(item)).length < 4) failures.push("Full notes need at least four recap points.");
     }
     return failures;
   }
@@ -138,7 +150,7 @@ export function auditAiDocument(brief: Brief, value: unknown): { passed: boolean
     { name: "Grade and subject scope", passed: Boolean(brief.grade.trim() && brief.subject.trim() && brief.strand.trim()), detail: "Generation request includes grade, subject, and strand." },
     { name: "No template placeholders", passed: !placeholder, detail: placeholder ? "Remove placeholder or template text." : "No obvious unfinished template placeholders." },
     { name: "Document completeness", passed: structural.length === 0, detail: structural.join(" ") || "Requested sections/rows/questions are present." },
-    { name: "Teaching depth", passed: brief.kind !== "notes" || (list(output, "sections").length >= (brief.depth === "full" ? 6 : 2)), detail: brief.kind === "notes" ? "Notes depth checked for requested mode." : "Not a notes document." },
+    { name: "Teaching depth", passed: brief.kind !== "notes" || (list(output, "sections").length >= (brief.depth === "full" ? Math.max(1, requestedNoteSubstrands(brief).length) : 2)), detail: brief.kind === "notes" ? "Notes depth checked for requested mode and selected sub-strands." : "Not a notes document." },
     { name: "Worked practice and answer key", passed: answers.length === 0, detail: answers.join(" ") || (brief.kind === "notes" || brief.kind === "revision" ? "Practice items have matching answers/marking." : "Not an assessment document.") },
     { name: "CBE activity or marking rubric", passed: rubric.length === 0, detail: rubric.join(" ") || "Activities or marking details meet the structural checks." },
     { name: "Official-source honesty", passed: !falselyOfficial, detail: falselyOfficial ? "Generated content must not claim KICD/KNEC issued or approved it." : "No false official-issue/approval claim detected." },

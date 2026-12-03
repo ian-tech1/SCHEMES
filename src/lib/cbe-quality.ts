@@ -165,7 +165,7 @@ export function polishQuestions<T extends { prompt: string; marks: number; optio
 export function polishNotes(notes: {
   summary: string;
   vocabulary: { term: string; meaning: string }[];
-  sections: { heading: string; paragraphs: string[]; examples: string[] }[];
+  sections: { heading: string; strand?: string; substrand?: string; categories?: { label: string; content: string }[]; paragraphs: string[]; examples: string[] }[];
   tryThis: string[];
   remember: string[];
   mistakes?: string[];
@@ -177,6 +177,9 @@ export function polishNotes(notes: {
     vocabulary: notes.vocabulary.filter((item) => item.term.trim() && item.meaning.trim()),
     sections: notes.sections.filter((section) => section.heading.trim()).map((section) => ({
       heading: section.heading.trim(),
+      ...(section.strand?.trim() ? { strand: section.strand.trim() } : {}),
+      ...(section.substrand?.trim() ? { substrand: section.substrand.trim() } : {}),
+      categories: (section.categories ?? []).map((category) => ({ label: category.label.trim(), content: category.content.trim() })).filter((category) => category.label && category.content),
       paragraphs: section.paragraphs.map((value) => value.trim()).filter(Boolean),
       examples: section.examples.map((value) => value.trim()).filter(Boolean),
     })),

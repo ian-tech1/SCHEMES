@@ -325,6 +325,59 @@ function teachingExamples(family: ReturnType<typeof noteFamily>, strand: string,
   });
 }
 
+function mathTeachingCategories(topic: string): { label: string; content: string }[] {
+  const t = topic.toLowerCase();
+  if (/integer|directed|negative/.test(t)) return [
+    { label: "Concept and vocabulary", content: "Integers are whole numbers, their negatives, and zero. On a number line, numbers farther right are greater; zero is neither positive nor negative." },
+    { label: "Rules", content: "Adding a negative moves left; adding a positive moves right. Subtracting a number means adding its opposite. Like signs give a positive product or quotient; unlike signs give a negative one." },
+    { label: "Method", content: "For addition, compare distances from zero and keep the sign of the larger absolute value. For subtraction, add the opposite. For multiplication or division, decide the sign first, then calculate absolute values." },
+    { label: "Application", content: "Integers can describe values above or below zero, or gains and losses. Keep the sign attached to the value and check the result on a number line or with the inverse operation." },
+    { label: "Common misconception", content: "A negative sign does not always make the answer negative: subtracting a negative changes to addition, and two negative factors have a positive product." },
+  ];
+  if (/fraction/.test(t)) return [
+    { label: "Concept and vocabulary", content: "A fraction names equal parts of a whole: the denominator counts the equal parts and the numerator counts selected parts." },
+    { label: "Rules", content: "Add or subtract fractions using a common denominator. Multiply numerator and denominator by the same non-zero number to make an equivalent fraction." },
+    { label: "Method", content: "Find a common denominator, rewrite each fraction, combine numerators, keep the denominator, and simplify where possible." },
+    { label: "Application", content: "Fractions describe parts of a measured quantity or shared whole. Check that the answer is a sensible size compared with the starting fractions." },
+    { label: "Common misconception", content: "Do not add denominators when combining fractions; the denominator names the size of the equal parts." },
+  ];
+  if (/percent|percentage|discount/.test(t)) return [
+    { label: "Concept and vocabulary", content: "Percent means per hundred. Write p% as p/100 or as a decimal before using it in a calculation." },
+    { label: "Rules", content: "To find p% of an amount, calculate p/100 × the amount. For a discount, subtract the discount from the marked price." },
+    { label: "Method", content: "Convert the percentage to a fraction over 100, multiply by the amount, and include the appropriate unit." },
+    { label: "Application", content: "Percentages compare a part with a whole of 100, for example a discount or class score. Identify whether the question asks for the percentage amount or final amount." },
+    { label: "Common misconception", content: "The discount is not the final price: subtract it from the original amount." },
+  ];
+  if (/algebra|equation|linear|factoris/.test(t)) return [
+    { label: "Concept and vocabulary", content: "An equation states that two expressions have the same value; a variable is a letter representing a number." },
+    { label: "Rules", content: "Keep an equation balanced by applying the same operation to both sides. Use inverse operations to isolate the variable." },
+    { label: "Method", content: "Simplify, undo addition or subtraction, undo multiplication or division, and substitute the result into the original equation to check." },
+    { label: "Application", content: "Define a variable for the unknown, translate the statement into an equality, solve, and explain what the value represents." },
+    { label: "Common misconception", content: "A term does not simply cross the equals sign; show the same operation on both sides." },
+  ];
+  if (/ratio|proportion/.test(t)) return [
+    { label: "Concept and vocabulary", content: "A ratio compares quantities in a fixed order. Each term represents a number of equal parts." },
+    { label: "Rules", content: "Equivalent ratios are formed by multiplying or dividing all terms by the same non-zero number. Add terms to find total parts when sharing." },
+    { label: "Method", content: "Add the ratio terms, divide the total quantity by that sum to find one part, then multiply by each term. Check the shares add to the total." },
+    { label: "Application", content: "Ratios compare quantities such as ingredients or group sizes. Keep units consistent and preserve the stated order." },
+    { label: "Common misconception", content: "Do not treat the ratio terms as the actual shares; first find the value of one part." },
+  ];
+  if (/area|perimeter|mensuration/.test(t)) return [
+    { label: "Concept and vocabulary", content: "Area measures the surface inside a boundary in square units. Perimeter measures the total distance around it in linear units." },
+    { label: "Rules", content: "For a rectangle, area = length × width; perimeter = 2 × (length + width). Choose the formula named in the question." },
+    { label: "Method", content: "Record measurements, select the formula, substitute values with units, calculate, and state the answer in square units for area or linear units for perimeter." },
+    { label: "Application", content: "Use area for covering a surface and perimeter for fencing or edging a boundary. Convert units before combining measurements." },
+    { label: "Common misconception", content: "Area uses square units; perimeter uses ordinary length units." },
+  ];
+  return [
+    { label: "Concept and vocabulary", content: `${topic} is the selected mathematical idea. Define its terms from the class text and identify the values or symbols given.` },
+    { label: "Rules", content: `Use the rule for ${topic} taught in the approved class material. Keep signs, units and operation order consistent.` },
+    { label: "Method", content: "Write what is given and required, select the rule, substitute values, show each calculation and check the result." },
+    { label: "Application", content: `Apply ${topic} to a new question with different values. Explain why the selected rule fits the question.` },
+    { label: "Common misconception", content: `Do not choose an operation merely because the numbers appear; match it to the meaning of ${topic}.` },
+  ];
+}
+
 function notesDraft(brief: Brief) {
   const plan = schemePlan(brief);
   const ordered = plan.map((item) => ({ strand: item.strand || brief.strand, label: item.subtopic }));
@@ -333,7 +386,7 @@ function notesDraft(brief: Brief) {
   const full = brief.depth !== "summary";
 
   const summary = full
-    ? `${brief.grade} ${brief.subject}. STRAND: ${brief.strand}. These notes follow teaching-notes order. Finish one sub-strand before the next. Each sub-strand has the meaning, the importance, the steps, five worked examples, a check, and an exercise. They are classroom notes, not an official KICD textbook. Confirm every fact against the current curriculum design and the approved class text before you teach or print.`
+    ? `${brief.grade} ${brief.subject}. STRAND: ${brief.strand}. These classroom notes teach each selected sub-strand in order using labelled explanations, worked examples and practice. They are not an official textbook; check curriculum details against the approved class text.`
     : `Short notes for ${primary}.`;
 
   const contents = ordered.slice(0, full ? 12 : 3).map((item, index) => ({
@@ -342,26 +395,32 @@ function notesDraft(brief: Brief) {
     page: 3 + index * 2,
   }));
 
-  const sectionStages = ["Meaning and vocabulary", "Importance and uses", "Methods and steps", "Worked examples", "Application and safety", "Checks, mistakes and practice"];
-  const sectionCount = full ? Math.max(6, ordered.length) : 2;
-  const sections = Array.from({ length: sectionCount }, (_, idx) => {
-    const item = ordered[idx % Math.max(1, ordered.length)] ?? { strand: brief.strand, label: primary };
+  const sectionItems = (full ? ordered : ordered.slice(0, 2)).slice(0, 12);
+  const sections = sectionItems.map((item, idx) => {
     const topic = item.label || primary;
     const sectionFamily = noteFamily(brief, `${topic} ${item.strand}`);
     const teaching = teachingParagraphs(sectionFamily, item.strand, topic);
-    const first = teaching[idx % teaching.length] ?? teaching[0] ?? `Explain ${topic} clearly.`;
-    const second = teaching[(idx + 1) % teaching.length] ?? first;
+    const categories = sectionFamily === "math"
+      ? mathTeachingCategories(topic)
+      : teaching.slice(0, 5).map((content, categoryIndex) => ({ label: ["Concept and vocabulary", "Key ideas", "Method or steps", "Application", "Common misconception"][categoryIndex]!, content }));
+    const examples = [0, 1].map((exampleIndex) => {
+      const worked = sectionFamily === "math" ? mathItem(topic, exampleIndex) : null;
+      return worked ? `${worked.prompt}\n${worked.answer}` : teachingExamples(sectionFamily, item.strand, topic, 1)[0]!;
+    });
     return {
-      heading: `STRAND: ${item.strand}    ${idx + 1}. ${topic} — ${sectionStages[idx % sectionStages.length]}`,
-      paragraphs: [first, second],
-      examples: teachingExamples(sectionFamily, item.strand, topic, full ? 5 : 1),
+      heading: `${idx + 1}. ${topic}`,
+      strand: item.strand,
+      substrand: topic,
+      categories,
+      paragraphs: [],
+      examples: full ? examples : examples.slice(0, 1),
     };
   });
 
   const tryThis = full
-    ? Array.from({ length: 12 }, (_, i) => {
+    ? Array.from({ length: 8 }, (_, i) => {
         const label = ordered[i % Math.max(1, ordered.length)]?.label ?? primary;
-        if (family === "math") return `Exercise ${i + 1}. Solve a fresh item on ${label}. Show every line and write the answer with the unit.`;
+        if (family === "math") return mathItem(label, i)?.prompt ?? `Use a question on ${label} from the approved class text. Show the rule, every step, and the answer with its correct unit.`;
         if (family === "language") return `Exercise ${i + 1}. Write one sentence that uses ${label}, then underline the part that does the work.`;
         if (family === "science") return `Exercise ${i + 1}. State the meaning of ${label}, then one observation that would support it.`;
         if (family === "faith") return `Exercise ${i + 1}. Give the meaning of ${label} and one habit it asks for at school.`;
@@ -375,7 +434,11 @@ function notesDraft(brief: Brief) {
       ];
 
   const answerKey = full
-    ? tryThis.map((item, i) => `Answer ${i + 1}. ${item.replace(/^Exercise \d+\. /, "")} The model answer names the idea, shows the step or the evidence, and stops when the question is answered.`)
+    ? tryThis.map((item, i) => {
+        const label = ordered[i % Math.max(1, ordered.length)]?.label ?? primary;
+        if (family === "math") return mathItem(label, i)?.answer ?? "Model solution depends on the exact class-text question; verify the rule, working, answer and unit before marking.";
+        return `Answer ${i + 1}. ${item.replace(/^Exercise \d+\. /, "")} The model answer names the idea, shows the step or the evidence, and stops when the question is answered.`;
+      })
     : [`Answer 1. A clear example of ${primary}.`, `Answer 2. The method in the correct order.`, `Answer 3. The unit or the evidence is stated.`];
 
   return {
@@ -423,10 +486,23 @@ function notesDraft(brief: Brief) {
 type OfflineMath = { prompt: string; answer: string; marking: string; correct?: string; distractors?: string[] };
 
 function mathItem(topic: string, index: number): OfflineMath | null {
-  const n = index % 6;
-  if (/percent|percentage|discount|rate/i.test(topic)) {
+  const n = index % 8;
+  if (/integer|directed|negative/i.test(topic)) {
+    const items = [
+      { q: "−8 + 13", a: "5", w: "Start at −8 and move 13 places right: −8 + 13 = 5." },
+      { q: "7 − (−4)", a: "11", w: "Subtracting a negative means adding its opposite: 7 − (−4) = 7 + 4 = 11." },
+      { q: "−6 × 4", a: "−24", w: "The signs differ, so the product is negative; 6 × 4 = 24. Answer: −24." },
+      { q: "(−35) ÷ (−5)", a: "7", w: "The signs are alike, so the quotient is positive; 35 ÷ 5 = 7." },
+      { q: "−12 + (−9)", a: "−21", w: "Both values are negative: add their magnitudes, 12 + 9 = 21, and keep the negative sign." },
+      { q: "15 + (−22)", a: "−7", w: "The magnitudes differ by 22 − 15 = 7; the larger magnitude is negative, so the answer is −7." },
+      { q: "−18 − 7", a: "−25", w: "Rewrite subtraction as addition of the opposite: −18 + (−7) = −25." },
+      { q: "(−9) × (−6)", a: "54", w: "The signs are alike, so the product is positive; 9 × 6 = 54." },
+    ][n]!;
+    return { prompt: `Evaluate ${items.q}. Show the sign rule used.`, correct: items.a, distractors: ["0", "−" + items.a.replace(/^-/, ""), "1"], answer: `${items.w} Answer: ${items.a}.`, marking: `1 mark for the sign rule and 1 mark for ${items.a}.` };
+  }
+  if (/percent|percentage|discount/i.test(topic)) {
     const amount = 240 + n * 120;
-    const percent = [15, 20, 25, 30, 10, 40][n]!;
+    const percent = [15, 20, 25, 30, 10, 40, 12, 35][n]!;
     const value = amount * percent / 100;
     return { prompt: `Calculate ${percent}% of KSh ${amount}. Show the percentage conversion and calculation.`, correct: `KSh ${value}`, distractors: [`KSh ${amount - value}`, `KSh ${value + 10}`, `KSh ${amount / percent}`], answer: `${percent}% = ${percent}/100. Then ${percent}/100 × ${amount} = KSh ${value}.`, marking: `1 mark for converting ${percent}% to ${percent}/100; 1 mark for multiplying by ${amount}; 1 mark for KSh ${value}.` };
   }
@@ -438,6 +514,8 @@ function mathItem(topic: string, index: number): OfflineMath | null {
       { a: "7/8", b: "1/4", answer: "5/8", work: "7/8 − 2/8 = 5/8" },
       { a: "2/3", b: "1/6", answer: "5/6", work: "4/6 + 1/6 = 5/6" },
       { a: "5/6", b: "1/3", answer: "1/2", work: "5/6 − 2/6 = 3/6 = 1/2" },
+      { a: "3/8", b: "1/4", answer: "5/8", work: "3/8 + 2/8 = 5/8" },
+      { a: "7/10", b: "1/5", answer: "1/2", work: "7/10 − 2/10 = 5/10 = 1/2" },
     ][n]!;
     return { prompt: `Calculate ${items.a} + ${items.b} if the second fraction is positive, or ${items.a} − ${items.b} if the second fraction is subtracted. Use the operation stated by your teacher: ${n % 2 ? "subtract" : "add"}.`, correct: items.answer, distractors: ["1/6", "7/8", "3/4"], answer: `${items.a} ${n % 2 ? "−" : "+"} ${items.b}: ${items.work}.`, marking: "1 mark for a common denominator; 1 mark for the correct numerator operation; 1 mark for simplifying the final fraction." };
   }
@@ -457,6 +535,8 @@ function mathItem(topic: string, index: number): OfflineMath | null {
       { eq: "2x + 9 = 25", x: 8, work: "2x = 16, so x = 8" },
       { eq: "7x − 6 = 29", x: 5, work: "7x = 35, so x = 5" },
       { eq: "3(x + 4) = 27", x: 5, work: "x + 4 = 9, so x = 5" },
+      { eq: "6x + 8 = 44", x: 6, work: "6x = 36, so x = 6" },
+      { eq: "2(x − 3) = 14", x: 10, work: "x − 3 = 7, so x = 10" },
     ][n]!;
     return { prompt: `Solve ${items.eq} and verify the value by substitution.`, correct: `x = ${items.x}`, distractors: [`x = ${items.x + 1}`, `x = ${items.x - 1}`, `x = ${items.x * 2}`], answer: `${items.work}. Check: substitute x = ${items.x} into the original equation and confirm both sides are equal.`, marking: "1 mark for an equivalent equation; 1 mark for the correct value of x; 1 mark for checking by substitution." };
   }
@@ -514,7 +594,7 @@ function assessmentDraft(brief: Brief) {
     let prompt = computed?.prompt ?? `Using the approved class source for ${topic}, answer the question with accurate subject detail and show the evidence or working that supports the response. State any assumption you make.`;
     let options: string[] = [];
     let finalAnswer = answer;
-    let marks = isKjsea ? kjseaMarksAt(globalIndex) : Math.max(1, Math.min(5, computed ? 3 : type === "structured" ? 4 : 2));
+    const marks = isKjsea ? kjseaMarksAt(globalIndex) : Math.max(1, Math.min(5, computed ? 3 : type === "structured" ? 4 : 2));
     if (isKjsea && type === "structured") {
       const partA = marks >= 5 ? 2 : marks === 3 ? 1 : 2;
       const partB = marks - partA;

@@ -57,7 +57,7 @@ export function LocalSchemeGenerator() {
   const [includeAnswers, setIncludeAnswers] = useState(true);
   const [kenyanContext, setKenyanContext] = useState(true);
   const [extra, setExtra] = useState("");
-  const [maxTokens, setMaxTokens] = useState(640);
+  const [maxTokens, setMaxTokens] = useState(1536);
   const [temperature, setTemperature] = useState(0.65);
   const [output, setOutput] = useState("");
   const [busy, setBusy] = useState(false);
@@ -122,7 +122,7 @@ export function LocalSchemeGenerator() {
       `Term: ${term}`,
       `Weeks: ${weeks}`,
       draftKind === "lesson" ? "Write one complete lesson with timed phases, learner actions, support, extension and assessment." : "",
-      draftKind === "notes" ? "Write a classroom-ready chapter in this order: short chapter summary; contents; 3–5 measurable learning outcomes; prerequisite knowledge; 8–12 key terms with learner-friendly meanings; numbered topic sections that teach each selected sub-strand in order; fully worked examples with every step and a clear answer; 12–20 independent practice questions; a matching answer key with working; common mistakes and corrections; and 6–8 recap points. Give at least two substantial teaching paragraphs per section. Include the generated chapter’s contents page numbers only; never invent or claim textbook page references. Keep every example and answer accurate, and state when a fact needs checking against the teacher’s approved text." : "",
+      draftKind === "notes" ? "Write focused classroom-ready notes: a concise summary; contents with Strand, Sub-strand and generated-chapter page only; 3 measurable outcomes; prerequisite; 6–8 useful terms; one teaching section per selected sub-strand with exact strand/sub-strand labels and 4–5 short labelled categories (Concept, Rules, Method, Application, Common misconception); exactly two fully worked, topic-specific examples per sub-strand; eight varied practice questions with eight matching worked solutions; four corrected mistakes; five recap points. For Mathematics use the correct rule for the exact named topic, show calculations and units, and never substitute generic division/grouping examples. Do not repeat sections or pad. Do not invent textbook page references or copy the supplied notes." : "",
       referenceContext,
       draftKind === "revision" ? `Write a classroom revision quiz with marks, answers and marking guidance. ${includeAnswers ? "Include the complete answer key." : "Keep answers in a separate marking section."}` : "",
       draftKind === "scheme" ? "For every lesson include the exact strand, child sub-strand, specific learning outcomes, learning experiences, key inquiry questions, resources and assessment." : "",
@@ -250,7 +250,7 @@ export function LocalSchemeGenerator() {
               <input
                 type="range"
                 min={128}
-                max={1024}
+                max={3072}
                 step={64}
                 value={maxTokens}
                 onChange={(e) => setMaxTokens(Number(e.target.value))}

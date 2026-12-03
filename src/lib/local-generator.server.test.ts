@@ -16,11 +16,28 @@ test("local full mathematics notes pass the same strict completeness gate", () =
   const brief: Brief = { ...base, kind: "notes" };
   const draft = createLocalDraft(brief);
   requireAiDocumentQuality(brief, draft);
-  const output = draft as { sections: unknown[]; tryThis: string[]; answerKey: string[]; answerKeyNote: string };
-  assert.equal(output.sections.length, 6);
-  assert.equal(output.tryThis.length, 12);
+  const output = draft as { sections: { strand: string; substrand: string; categories: { label: string; content: string }[]; examples: string[] }[]; tryThis: string[]; answerKey: string[]; answerKeyNote: string };
+  assert.equal(output.sections.length, 3);
+  assert.ok(output.sections.every((section) => section.strand === "Algebra" && section.substrand && section.categories.length >= 4));
+  assert.equal(output.sections[0]!.examples.length, 2);
+  assert.equal(output.tryThis.length, 8);
   assert.equal(output.answerKey.length, output.tryThis.length);
   assert.match(output.answerKeyNote, /model solutions/i);
+  assert.match(output.sections[0]!.examples[0]!, /3x \+ 5 = 20/);
+  assert.match(output.answerKey[0]!, /x = 5/);
+});
+
+test("Grade 9 integer and fraction fallback examples match the selected mathematical rules", () => {
+  for (const [substrand, expected] of [["Integers", /−8 \+ 13/], ["Fractions", /1\/2 \+ 1\/3/]] as const) {
+    const brief: Brief = { ...base, strand: "Numbers", substrand, substrands: [], selectedTopics: [{ strand: "Numbers", topic: substrand, pagesFrom: "", pagesTo: "", subtopics: [{ title: substrand, pagesFrom: "", pagesTo: "" }] }] };
+    const draft = createLocalDraft(brief) as { sections: { categories: { label: string; content: string }[]; examples: string[] }[]; tryThis: string[]; answerKey: string[] };
+    assert.match(draft.sections[0]!.categories[1]!.content, /rule|negative|denominator|adding/i);
+    assert.match(draft.sections[0]!.examples[0]!, expected);
+    assert.equal(draft.sections[0]!.examples.length, 2);
+    assert.equal(draft.tryThis.length, draft.answerKey.length);
+    if (substrand === "Integers") assert.match(draft.answerKey[0]!, /Answer: 5/);
+    if (substrand === "Fractions") assert.match(draft.answerKey[0]!, /5\/6/);
+  }
 });
 
 test("local lesson plan has complete timing, differentiated support and assessment", () => {

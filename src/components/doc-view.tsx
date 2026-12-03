@@ -454,8 +454,8 @@ function LessonPackView({ body }: { body: LessonPlanPackBody }) {
 }
 
 function NotesView({ body }: { body: NotesBody }) {
-  const full = (body.sections?.length ?? 0) >= 5;
-  const words = [body.summary, ...(body.sections ?? []).flatMap((section) => [...(section.paragraphs ?? []), ...(section.examples ?? [])])].join(" ").split(/\s+/).filter(Boolean).length;
+  const full = (body.sections?.length ?? 0) >= 5 || (body.sections ?? []).some((section) => (section.categories?.length ?? 0) >= 4);
+  const words = [body.summary, ...(body.sections ?? []).flatMap((section) => [...(section.paragraphs ?? []), ...(section.categories ?? []).map((item) => item.content), ...(section.examples ?? [])])].join(" ").split(/\s+/).filter(Boolean).length;
   const minutes = Math.max(1, Math.round(words / 130));
   return (
     <article className="space-y-7">
@@ -515,11 +515,18 @@ function NotesView({ body }: { body: NotesBody }) {
             <span className="mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-ink text-sm font-bold text-paper">{index + 1}</span>
             <div className="min-w-0 flex-1">
               <AnchoredHeading id={sectionAnchor("notes-section", index, section.heading)}>{section.heading}</AnchoredHeading>
+              <p className="mt-1 text-xs font-semibold uppercase tracking-wide text-leaf">Strand: {section.strand || body.contents?.find((item) => item.substrand === section.substrand)?.strand || "Selected strand"} <span className="mx-1 text-ink/40">·</span> Sub-strand: {section.substrand || section.heading.replace(/^\d+[.)]?\s*/, "")}</p>
             </div>
           </div>
           <div className="sm:pl-11">
           {section.paragraphs?.map((para) => (
             <p key={para} className="mt-3 leading-relaxed">{para}</p>
+          ))}
+          {section.categories?.map((category) => (
+            <div key={`${category.label}-${category.content.slice(0, 24)}`} className="mt-3 rounded-xl border border-line bg-card px-4 py-3">
+              <h3 className="font-semibold text-ink">{category.label}</h3>
+              <p className="mt-1 leading-relaxed">{category.content}</p>
+            </div>
           ))}
           {section.examples?.map((example, index) => (
             <div key={example} className="mt-4 rounded-xl border border-leaf/30 bg-leaf/5 px-4 py-3 text-sm leading-relaxed whitespace-pre-line">
