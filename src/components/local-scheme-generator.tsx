@@ -19,6 +19,13 @@ function normalizeSubject(value: string): string {
   return value.toLowerCase().replace(/\([^)]*\)/g, "").replace(/[^a-z0-9]/g, "");
 }
 
+function selectedGradeNumber(value: string): 8 | 9 | undefined {
+  const normalized = value.toLowerCase().replace(/[^a-z0-9]/g, "");
+  if (normalized === "8" || normalized === "grade8") return 8;
+  if (normalized === "9" || normalized === "grade9") return 9;
+  return undefined;
+}
+
 function subjectMatches(referenceName: string, selectedName: string): boolean {
   const indexed = normalizeSubject(referenceName);
   const selected = normalizeSubject(selectedName);
@@ -84,9 +91,10 @@ export function LocalSchemeGenerator() {
 
     const selectedKind = DRAFT_KINDS.find((item) => item.id === draftKind)!;
     let referenceContext = "";
-    if (draftKind === "notes" && grade === "Grade 9") {
+    const referenceGrade = selectedGradeNumber(grade);
+    if (draftKind === "notes" && referenceGrade) {
       try {
-        const response = await fetch("/grade9-notes-reference.json");
+        const response = await fetch(`/grade${referenceGrade}-notes-reference.json`);
         if (response.ok) {
           const reference = await response.json() as Grade9NotesReference;
           const match = reference.subjects?.find((item) => subjectMatches(item.name, subject));
@@ -187,10 +195,10 @@ export function LocalSchemeGenerator() {
       <div>
         <h1 className="font-display text-4xl leading-tight">Local AI writer</h1>
         <p className="mt-2 max-w-2xl text-ink/80">
-          Generate a scheme draft entirely on your device. No API key, no server, nothing leaves the browser.
-          Streaming is used when the engine supports it.
+          Generate drafts with a model running in your browser; your prompt and draft stay on this device. No API key is needed.
+          Grade 8/9 notes may download the matching static topic index, but your content is not sent with that request. Streaming is used when the engine supports it.
         </p>
-        {grade === "Grade 9" && draftKind === "notes" ? <p className="mt-2 max-w-2xl text-sm text-ink/75"><a className="font-semibold text-leaf underline" href="/grade9-notes-reference.zip" download>Download the compact Grade 9 topic index (ZIP)</a>. It is under 1 MB and includes headings and a writing guide only—not the complete PDFs or textbook content. The Local AI writer can use its subject headings to help shape a chapter.</p> : null}
+        {selectedGradeNumber(grade) && draftKind === "notes" ? <p className="mt-2 max-w-2xl text-sm text-ink/75"><a className="font-semibold text-leaf underline" href={`/grade${selectedGradeNumber(grade)}-notes-reference.zip`} download>Download the compact Grade {selectedGradeNumber(grade)} topic index (ZIP)</a>. It is under 1 MB and contains topic headings and a writing guide only—not the complete notes archive or textbook content. Grade 8 coverage is partial; use the teacher-selected scope for topics not represented in the index. The Local AI writer uses matching subject headings as optional guidance.</p> : null}
       </div>
 
       <Panel>
