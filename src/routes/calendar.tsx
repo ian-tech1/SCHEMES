@@ -31,19 +31,23 @@ function CalendarBody() {
   const [form, setForm] = useState(EMPTY);
   const [year, setYear] = useState(new Date().getFullYear());
   const [busy, setBusy] = useState(false);
+  const [loadError, setLoadError] = useState("");
 
   async function refresh() {
-    setEvents(await listCalendarEvents());
+    setLoadError("");
+    try { setEvents(await listCalendarEvents()); }
+    catch (error) { setLoadError(error instanceof Error ? error.message : "The calendar could not be loaded."); throw error; }
   }
-  useEffect(() => { void refresh().catch(() => setEvents([])); }, []);
-  const visible = useMemo(() => events.filter((event) => event.startsOn.startsWith(String(year))), [events, year]);
-  const upcoming = useMemo(() => events.filter((event) => !event.completed && event.endsOn >= new Date().toISOString().slice(0, 10)).slice(0, 3), [events]);
+  useEffect(() => { void refresh().catch(() => undefined); }, []);
+  const visible = useMemo(() => events.filter((event) => event.startsOn <= `${year}-12-31` && event.endsOn >= `${year}-01-01`).sort((a, b) => a.startsOn.localeCompare(b.startsOn)), [events, year]);
+  const upcoming = useMemo(() => events.filter((event) => !event.completed && event.endsOn >= new Date().toISOString().slice(0, 10)).sort((a, b) => a.startsOn.localeCompare(b.startsOn)).slice(0, 3), [events]);
   if (!me) return null;
 
   function reset() { setForm({ ...EMPTY }); }
   function edit(event: CalendarEvent) { setForm(event); window.scrollTo({ top: 0, behavior: "smooth" }); }
   async function submit(event: FormEvent) {
     event.preventDefault();
+    if (form.endsOn < form.startsOn) { toast.error("The end date must be on or after the start date."); return; }
     setBusy(true);
     try {
       const result = await saveCalendarEvent({ data: form });
@@ -54,13 +58,12 @@ function CalendarBody() {
   }
   async function remove(id: number) {
     if (!window.confirm("Delete this calendar entry?")) return;
-    await deleteCalendarEvent({ data: id });
-    toast.success("Calendar entry deleted.");
-    await refresh();
+    try { await deleteCalendarEvent({ data: id }); toast.success("Calendar entry deleted."); await refresh(); }
+    catch (error) { toast.error(error instanceof Error ? error.message : "Could not delete the calendar entry."); }
   }
   async function toggle(event: CalendarEvent) {
-    await saveCalendarEvent({ data: { ...event, completed: !event.completed } });
-    await refresh();
+    try { await saveCalendarEvent({ data: { ...event, completed: !event.completed } }); await refresh(); }
+    catch (error) { toast.error(error instanceof Error ? error.message : "Could not update this calendar entry."); }
   }
   function exportYear() {
     if (!visible.length) {
@@ -79,6 +82,7 @@ function CalendarBody() {
   const years = Array.from(new Set([new Date().getFullYear(), new Date().getFullYear() + 1, ...events.map((event) => Number(event.startsOn.slice(0, 4)))] )).sort();
 
   return <div className="space-y-5">
+    {loadError ? <Panel className="flex flex-wrap items-center justify-between gap-3 border-clay"><p role="alert" className="text-sm text-clay">{loadError}</p><button type="button" className={buttonClass("ghost")} onClick={() => void refresh().catch(() => undefined)}>Try again</button></Panel> : null}
     <div>
       <p className="text-sm font-semibold text-leaf">Plan the school year</p>
       <h1 className="font-display text-4xl leading-tight">Academic calendar</h1>

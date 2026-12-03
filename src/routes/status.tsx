@@ -49,7 +49,11 @@ function StatusPage() {
     setBusy(true);
     try {
       const response = await fetch("/api/health", { headers: { accept: "application/json" } });
+      if (!response.ok) throw new Error(`Health check returned HTTP ${response.status}.`);
       const body = (await response.json()) as HealthReport;
+      if (!body || typeof body !== "object" || !Array.isArray(body.checks) || !body.database || !body.auth) {
+        throw new Error("The health endpoint returned an incomplete report.");
+      }
       setReport(body);
       setError("");
     } catch (err) {

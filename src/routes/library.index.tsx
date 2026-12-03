@@ -1,11 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { ChevronDown, ChevronRight, Download, Folder, Grid2X2, List, Search, Star, Trash2, X } from "lucide-react";
 import { buttonClass, EmptyState, ErrorState, fieldClass, LoadingState, PageHeader, Panel } from "@/components/bits";
 import {
   deleteDocument,
-  duplicateDocument,
   getDocument,
   getProgressSummary,
   listDocuments,
@@ -107,13 +106,21 @@ function LibraryBody() {
   const [packing, setPacking] = useState("");
   const [mobileFilters, setMobileFilters] = useState(false);
   const [loadError, setLoadError] = useState("");
-
-  useEffect(() => {
-    listDocuments().then((next) => {
+  const loadLibrary = useCallback(async () => {
+    setLoadError("");
+    try {
+      const next = await listDocuments();
       setDocs(next);
       const latest = latestDoc(next);
       if (latest) { setPackTerm(latest.term); setPackYear(latest.year); }
-    }).catch((error: unknown) => { setDocs([]); setLoadError(error instanceof Error ? error.message : "Could not open your library."); });
+    } catch (error) {
+      setDocs(null);
+      setLoadError(error instanceof Error ? error.message : "Could not open your library.");
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadLibrary();
     getProgressSummary().then((rows) => setProgress(Object.fromEntries(rows.map((row) => [row.documentId, row])))).catch(() => setProgress({}));
     listSavedFilters().then(setSaved).catch(() => setSaved([]));
     setRecent(readRecentItems());
@@ -123,7 +130,7 @@ function LibraryBody() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [loadLibrary]);
 
   const levels = useMemo(() => [...new Set((docs ?? []).map((doc) => doc.level).filter(Boolean))], [docs]);
   const grades = useMemo(() => (level === "all" ? [...new Set((docs ?? []).map((doc) => doc.grade).filter(Boolean))] : gradesFor(level, band === "all" ? undefined : band)), [band, docs, level]);
@@ -173,7 +180,7 @@ function LibraryBody() {
     if (!groups.length || expanded.size) return;
     setExpanded(new Set([groups.find((group) => group.docs.some((doc) => doc.id === latestDoc(filtered)?.id))?.key ?? groups[0].key]));
   }, [expanded.size, filtered, groups]);
-  useEffect(() => { localStorage.setItem("ian-library-view", view); }, [view]);
+  useEffect(() => { try { localStorage.setItem("ian-library-view", view); } catch { /* Private browsing can disable preference storage. */ } }, [view]);
 
   const clearFilters = () => { setQuery(""); setKind("all"); setLevel("all"); setBand("all"); setGrade("all"); setSubject("all"); setTerm("all"); setYear("all"); setOnlyFavorite(false); setOnlyLocked(false); setOnlyUnlocked(false); };
   const activeChips = [
@@ -183,13 +190,25 @@ function LibraryBody() {
 
   function recordOpen(doc: DocMeta) {
     const next = [{ id: doc.id, title: doc.title, kind: doc.kind }, ...recent.filter((item) => item.id !== doc.id)].slice(0, 6);
-    setRecent(next); localStorage.setItem("ian-library-recent", JSON.stringify(next));
+    setRecent(next);
+    try { localStorage.setItem("ian-library-recent", JSON.stringify(next)); } catch { /* Recent links still work for this session. */ }
   }
   async function toggleStar(doc: DocMeta) {
     try { await setFavorite({ data: { id: doc.id, favorite: !doc.favorite } }); setDocs((items) => items?.map((item) => item.id === doc.id ? { ...item, favorite: !doc.favorite } : item) ?? null); } catch { toast.error("That favourite could not be changed."); }
   }
   async function removeIds(ids: number[]) {
-    try { for (const id of ids) await deleteDocument({ data: id }); setDocs((items) => items?.filter((item) => !ids.includes(item.id)) ?? null); setSelected(new Set()); toast.success(`${ids.length} file${ids.length === 1 ? "" : "s"} deleted.`); } catch { toast.error("Some files could not be deleted."); } finally { setConfirming(null); }
+    const removed: number[] = [];
+    try {
+      for (const id of ids) { await deleteDocument({ data: id }); removed.push(id); }
+      toast.success(`${removed.length} file${removed.length === 1 ? "" : "s"} deleted.`);
+    } catch { toast.error(`${removed.length} deleted; remaining files could not be removed. Retry those files from the shelf.`); }
+    finally {
+      if (removed.length) {
+        setDocs((items) => items?.filter((item) => !removed.includes(item.id)) ?? null);
+        setSelected((items) => new Set([...items].filter((id) => !removed.includes(id))));
+      }
+      setConfirming(null);
+    }
   }
   async function downloadTermPack() {
     const ready = (docs ?? []).filter((doc) => doc.term === packTerm && doc.year === packYear && doc.unlocked);
@@ -217,7 +236,7 @@ function LibraryBody() {
 
   return <div className="space-y-4">
     <PageHeader title="Library" description={docs === null ? "Opening your shelf…" : `${docs.length} file${docs.length === 1 ? "" : "s"} on this account. Find them by the KICD folder model.`} actions={<button type="button" className={buttonClass("leaf")} onClick={() => setPackOpen((open) => !open)} aria-expanded={packOpen} aria-controls="term-pack"><Download className="size-4" />Download a whole term</button>} />
-    {loadError ? <ErrorState action={<button type="button" className="rounded-lg border border-clay px-3 py-2 font-semibold text-clay hover:bg-clay/10" onClick={() => window.location.reload()}>Try again</button>}>{loadError}</ErrorState> : null}
+    {loadError ? <ErrorState action={<button type="button" className="rounded-lg border border-clay px-3 py-2 font-semibold text-clay hover:bg-clay/10" onClick={() => void loadLibrary()}>Try again</button>}>{loadError}</ErrorState> : null}
     {docs?.length === 0 ? <Panel><h2 className="font-display text-2xl">Your folder shelf is ready</h2><p className="mt-2 text-ink/70">Files will sit under school level, band, grade and learning area, so you can scan a familiar KICD path across Primary, Junior and Senior School. Start with the curriculum, make a resource, record marks or plan your calendar.</p><div className="mt-4 flex flex-wrap gap-2"><a className={buttonClass("leaf")} href="/curriculum">Browse curriculum</a><Link className={buttonClass("ghost")} to="/generate" search={{ from: "" }}>Generate a scheme</Link><a className={buttonClass("ghost")} href="/marks">Marks</a><Link className={buttonClass("ghost")} to="/calendar">Calendar</Link></div></Panel> : null}
     {packOpen ? <Panel id="term-pack" className="space-y-3"><h2 className="font-display text-2xl">Term pack</h2><p className="text-sm text-ink/70">One zip with every unlocked file for a term — sorted into folders for printing at the cyber café.</p><div className="flex flex-wrap items-end gap-2"><label className="text-sm font-semibold">Term<select className={`${fieldClass} mt-1`} value={packTerm} onChange={(event) => setPackTerm(event.target.value)}>{TERMS.map((item) => <option key={item}>{item}</option>)}</select></label><label className="text-sm font-semibold">Year<input className={`${fieldClass} mt-1 max-w-28`} type="number" value={packYear} onChange={(event) => setPackYear(Number(event.target.value))} /></label><label className="text-sm font-semibold">Format<select className={`${fieldClass} mt-1`} value={packFormat} onChange={(event) => setPackFormat(event.target.value as PackFormat)}><option value="pdf">PDF</option><option value="docx">Word</option><option value="both">PDF and Word</option></select></label><button type="button" className={buttonClass("ink")} disabled={Boolean(packing)} onClick={() => void downloadTermPack()}>{packing ? `Zipping ${packing}…` : `Zip ${(docs ?? []).filter((doc) => doc.term === packTerm && doc.year === packYear).length} file(s)`}</button></div></Panel> : null}
     {recent.length ? <section aria-labelledby="recent-heading"><h2 id="recent-heading" className="font-display text-xl">Recently opened</h2><div className="mt-2 flex gap-2 overflow-x-auto pb-1">{recent.map((item) => <Link key={item.id} to="/library/$id" params={{ id: String(item.id) }} className="min-w-44 rounded-xl border border-line bg-card p-3 hover:border-leaf" onClick={() => { const doc = docs?.find((entry) => entry.id === item.id); if (doc) recordOpen(doc); }}><span className="text-xs text-ink/70">{KIND_LABEL[item.kind] ?? item.kind}</span><span className="mt-1 block truncate font-semibold">{item.title}</span></Link>)}</div></section> : null}

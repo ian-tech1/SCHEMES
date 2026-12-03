@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowUpRight, CheckCircle2, CloudDownload, Download, Palette } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { AppShell, useDesk } from "@/components/shell";
@@ -32,6 +32,14 @@ const QUICK_TABS = [
   ["/marks", "Marks", "Track class progress and results."],
   ["/calendar", "Calendar", "Keep terms, dates and tasks visible."],
 ] as const;
+
+function documentTime(doc: DocMeta) {
+  const value = Date.parse(doc.createdAt.replace(" ", "T"));
+  return Number.isNaN(value) ? 0 : value;
+}
+function localDateKey(date = new Date()) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
 
 function BackgroundPicker() {
   const [background, setBackground] = useState<DeskBackground>("original");
@@ -82,17 +90,24 @@ function DeskBody() {
   const [docs, setDocs] = useState<DocMeta[]>([]);
   const [calendar, setCalendar] = useState<CalendarEvent[]>([]);
   const [progress, setProgress] = useState<ProgressSummary[]>([]);
-  useEffect(() => {
-    listDocuments()
-      .then(setDocs)
-      .catch(() => setDocs([]));
-    listCalendarEvents()
-      .then(setCalendar)
-      .catch(() => setCalendar([]));
-    getProgressSummary()
-      .then(setProgress)
-      .catch(() => setProgress([]));
+  const [dashboardLoading, setDashboardLoading] = useState(true);
+  const [dashboardError, setDashboardError] = useState("");
+  const refreshDashboard = useCallback(async () => {
+    setDashboardLoading(true);
+    setDashboardError("");
+    const [documents, events, summary] = await Promise.allSettled([listDocuments(), listCalendarEvents(), getProgressSummary()]);
+    const errors: string[] = [];
+    if (documents.status === "fulfilled") setDocs(documents.value); else errors.push("Library");
+    if (events.status === "fulfilled") setCalendar(events.value); else errors.push("calendar");
+    if (summary.status === "fulfilled") setProgress(summary.value); else errors.push("teaching progress");
+    setDashboardError(errors.length ? `${errors.join(", ")} could not be refreshed.` : "");
+    setDashboardLoading(false);
   }, []);
+  useEffect(() => {
+    void refreshDashboard();
+  }, [refreshDashboard]);
+  const recentDocs = useMemo(() => [...docs].sort((a, b) => documentTime(b) - documentTime(a)), [docs]);
+  const upcomingEvents = useMemo(() => calendar.filter((event) => !event.completed && event.endsOn >= localDateKey()).sort((a, b) => a.startsOn.localeCompare(b.startsOn)).slice(0, 3), [calendar]);
   if (!me) return null;
   const incomplete =
     me.profile.schoolName.length < 2 || me.profile.phone.replace(/\D/g, "").length < 9;
@@ -100,6 +115,8 @@ function DeskBody() {
 
   return (
     <div className="space-y-5">
+      {dashboardLoading ? <p role="status" className="text-sm text-ink/70">Refreshing your dashboard…</p> : null}
+      {dashboardError ? <Panel className="flex flex-wrap items-center justify-between gap-3 border-clay"><p role="alert" className="text-sm text-clay">{dashboardError} Any previously loaded results are kept.</p><button type="button" className={buttonClass("ghost")} onClick={() => void refreshDashboard()}>Try again</button></Panel> : null}
       <section className="desk-hero grid gap-6 p-5 sm:p-7 lg:grid-cols-[1fr_auto] lg:items-end">
         <div className="relative z-10">
           <p className="eyebrow text-gold">IAN TECH · SCHOOL WORKSPACE</p>
@@ -189,10 +206,10 @@ function DeskBody() {
         </Panel>
         <Panel>
           <p className="text-sm text-ink/70">Saved files</p>
-          <p className="font-display text-3xl">{docs.length}</p>
+          <p className="font-display text-3xl">{dashboardLoading && docs.length === 0 ? "—" : docs.length}</p>
           <p className="text-sm text-ink/70">{me.profile.schoolName || "School not set yet"}</p>
           <p className="text-sm text-ink/70">
-            {docs.filter((doc) => !doc.unlocked).length} still need payment
+            {dashboardLoading && docs.length === 0 ? "Library loading" : `${docs.filter((doc) => !doc.unlocked).length} still need payment`}
           </p>
         </Panel>
       </div>
@@ -206,10 +223,10 @@ function DeskBody() {
         <Link to="/generate" search={{ from: "" }} className={buttonClass("leaf")}>
           Write a scheme
         </Link>
-        {docs[0] ? (
+        {recentDocs[0] ? (
           <Link
             to="/library/$id"
-            params={{ id: String(docs[0].id) }}
+            params={{ id: String(recentDocs[0].id) }}
             className={buttonClass("ink")}
           >
             Continue last file
@@ -264,19 +281,9 @@ function DeskBody() {
             Manage calendar →
           </Link>
         </div>
-        {calendar
-          .filter(
-            (event) => !event.completed && event.endsOn >= new Date().toISOString().slice(0, 10),
-          )
-          .slice(0, 3).length ? (
+        {upcomingEvents.length ? (
           <ul className="mt-3 grid gap-2 sm:grid-cols-3">
-            {calendar
-              .filter(
-                (event) =>
-                  !event.completed && event.endsOn >= new Date().toISOString().slice(0, 10),
-              )
-              .slice(0, 3)
-              .map((event) => (
+            {upcomingEvents.map((event) => (
                 <li key={event.id} className="rounded-xl bg-paper px-3 py-3">
                   <p className="font-semibold">{event.title}</p>
                   <p className="text-sm text-ink/70">
@@ -302,7 +309,7 @@ function DeskBody() {
           </p>
         ) : (
           <ul className="mt-3 space-y-2">
-            {docs.slice(0, 5).map((doc) => (
+            {recentDocs.slice(0, 5).map((doc) => (
               <li key={doc.id}>
                 <Link
                   to="/library/$id"

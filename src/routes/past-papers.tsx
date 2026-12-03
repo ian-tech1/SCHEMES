@@ -203,9 +203,9 @@ function PastPapersBody() {
   return (
     <div className="space-y-4">
       <PageHeader title="Practice papers" description="Manus AI writes a school practice paper in the shape teachers use for KPSEA, KJSEA and KCSE preparation, then saves the learner PDF and the teacher marking PDF on this phone. These are not official KNEC papers and they are not copies of a live paper." />
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-3 sm:grid-cols-2" role="group" aria-label="Practice paper series">
         {PRACTICE_SERIES.map((item) => (
-          <button key={item.id} type="button" className={`rounded-2xl border p-4 text-left ${seriesId === item.id ? "border-leaf bg-leaf/10" : "border-line bg-card"}`} onClick={() => chooseSeries(item.id)}>
+          <button key={item.id} type="button" aria-pressed={seriesId === item.id} className={`rounded-2xl border p-4 text-left ${seriesId === item.id ? "border-leaf bg-leaf/10" : "border-line bg-card"}`} onClick={() => chooseSeries(item.id)}>
             <p className="font-display text-xl">{item.label}</p>
             <p className="mt-1 text-sm text-ink/75">{item.note}</p>
           </button>

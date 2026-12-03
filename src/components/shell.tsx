@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { Link, useRouter } from "@tanstack/react-router";
+import { Link, useLocation, useRouter } from "@tanstack/react-router";
 import { Moon, Search, Sun, WifiOff } from "lucide-react";
 import { RedirectToSignIn, UserButton } from "@/lib/auth/gates";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
@@ -32,6 +32,7 @@ const NAV_ITEMS = [
 export function AppShell({ children }: { children: ReactNode }) {
   const { user, isPending } = useCurrentUserState();
   const router = useRouter();
+  const pathname = useLocation({ select: (location) => location.pathname });
   const [me, setMe] = useState<Me | null>(null);
   const [failed, setFailed] = useState("");
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -46,7 +47,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     getMe().then((next) => { if (!gone) setMe(next); }).catch((error: unknown) => { if (gone) return; if (isUnauthorized(error)) { void router.navigate({ to: "/login" }); return; } setFailed(error instanceof Error ? error.message : "The desk could not open."); });
     return () => { gone = true; };
   }, [user?.id, isPending, router]);
-  useEffect(() => { function onKey(event: KeyboardEvent) { if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") { event.preventDefault(); setPaletteOpen((open) => !open); } } window.addEventListener("keydown", onKey); return () => window.removeEventListener("keydown", onKey); }, []);
+  useEffect(() => { function onKey(event: KeyboardEvent) { const target = event.target; const editing = target instanceof HTMLElement && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)); if (!editing && (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") { event.preventDefault(); setPaletteOpen((open) => !open); } } window.addEventListener("keydown", onKey); return () => window.removeEventListener("keydown", onKey); }, []);
   useEffect(() => {
     if (!mobileNavOpen) return;
     const onKey = (event: KeyboardEvent) => {
@@ -58,6 +59,19 @@ export function AppShell({ children }: { children: ReactNode }) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
+  }, [mobileNavOpen]);
+  useEffect(() => { setMobileNavOpen(false); }, [pathname]);
+  useEffect(() => {
+    if (!mobileNavOpen) return;
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target;
+      if (!(target instanceof Node)) return;
+      const menu = document.getElementById("mobile-main-nav");
+      if (menu?.contains(target) || mobileMenuButtonRef.current?.contains(target)) return;
+      setMobileNavOpen(false);
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
   }, [mobileNavOpen]);
 
   if (isPending || (user && !me && !failed)) return <div className="mx-auto min-h-screen max-w-5xl px-4 py-6"><LoadingState label="Opening your desk…" /><div className="mt-6 h-40 animate-pulse rounded-xl bg-ink/10" aria-hidden="true" /></div>;
@@ -75,7 +89,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-3 px-4 py-3">
           <button ref={mobileMenuButtonRef} type="button" className="dashboard-menu-trigger" onClick={() => setMobileNavOpen((open) => !open)} aria-expanded={mobileNavOpen} aria-controls="mobile-main-nav" aria-label={mobileNavOpen ? "Close dashboard menu" : "Open dashboard menu"} title={mobileNavOpen ? "Close dashboard menu" : "Open dashboard menu"}>
             <span className="dashboard-menu-lines" aria-hidden="true"><i /><i /><i /></span>
-            <span className="dashboard-menu-label">Dashboard</span>
+            <span className="dashboard-menu-label">Menu</span>
           </button>
           <Link to="/" className="font-display text-xl leading-none text-ink">IANTECH <span className="text-leaf">SCHEMES</span></Link>
           <nav className="hidden flex-1 gap-1 overflow-x-auto text-sm font-semibold md:flex" aria-label="Primary navigation">{renderNav(() => setMobileNavOpen(false))}</nav>

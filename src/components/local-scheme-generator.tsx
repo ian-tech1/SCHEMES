@@ -65,7 +65,7 @@ export function LocalSchemeGenerator() {
   const [streaming, setStreaming] = useState(false);
 
   useEffect(() => {
-    checkChromeAI().then(setChromeStatus);
+    checkChromeAI().then(setChromeStatus).catch(() => setChromeStatus("unavailable"));
   }, []);
 
   const engineDef = ENGINES.find((e) => e.id === engine)!;
@@ -124,7 +124,7 @@ export function LocalSchemeGenerator() {
       draftKind === "lesson" ? "Write one complete lesson with timed phases, learner actions, support, extension and assessment." : "",
       draftKind === "notes" ? "Write focused classroom-ready notes: a concise summary; contents with Strand, Sub-strand and generated-chapter page only; 3 measurable outcomes; prerequisite; 6–8 useful terms; one teaching section per selected sub-strand with exact strand/sub-strand labels and 4–5 short labelled categories (Concept, Rules, Method, Application, Common misconception); exactly two fully worked, topic-specific examples per sub-strand; eight varied practice questions with eight matching worked solutions; four corrected mistakes; five recap points. For Mathematics use the correct rule for the exact named topic, show calculations and units, and never substitute generic division/grouping examples. Do not repeat sections or pad. Do not invent textbook page references or copy the supplied notes." : "",
       referenceContext,
-      draftKind === "revision" ? `Write a classroom revision quiz with marks, answers and marking guidance. ${includeAnswers ? "Include the complete answer key." : "Keep answers in a separate marking section."}` : "",
+      draftKind === "revision" ? `Write a classroom revision quiz with marks. ${includeAnswers ? "Include the complete answer key and marking guidance." : "Do not include answers, hints or marking guidance."}` : "",
       draftKind === "scheme" ? "For every lesson include the exact strand, child sub-strand, specific learning outcomes, learning experiences, key inquiry questions, resources and assessment." : "",
       kenyanContext ? "Use familiar Kenyan school, home or community contexts only where they genuinely fit; do not invent official KICD or KNEC claims." : "Avoid location-specific examples unless they clarify the concept.",
       extra.trim() ? `Extra instructions: ${extra.trim()}` : "",
@@ -166,7 +166,7 @@ export function LocalSchemeGenerator() {
     a.href = url;
     a.download = `${draftKind}-${grade.replace(/\s+/g, "-")}-${subject.replace(/\s+/g, "-")}.txt`;
     a.click();
-    URL.revokeObjectURL(url);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     toast.success("Draft downloaded.");
   }
 
@@ -186,8 +186,13 @@ export function LocalSchemeGenerator() {
   }
 
   async function unload() {
-    await unloadCurrentEngine();
-    toast.success("Model unloaded from memory.");
+    try { await unloadCurrentEngine(); toast.success("Model unloaded from memory."); }
+    catch (error) { toast.error(error instanceof Error ? error.message : "The model could not be unloaded."); }
+  }
+
+  async function copyDraft() {
+    try { await navigator.clipboard.writeText(output); toast.success("Copied."); }
+    catch { toast.error("Clipboard access is unavailable. Select the draft text and copy it manually."); }
   }
 
   return (
@@ -333,7 +338,7 @@ export function LocalSchemeGenerator() {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="font-display text-2xl">Draft{streaming ? " (streaming)" : ""}</h2>
             <div className="flex gap-2">
-              <button type="button" className={buttonClass("ghost")} onClick={() => navigator.clipboard.writeText(output).then(() => toast.success("Copied."))}>
+              <button type="button" className={buttonClass("ghost")} onClick={() => void copyDraft()}>
                 Copy
               </button>
               <button type="button" className={buttonClass("ghost")} onClick={downloadDraft}>

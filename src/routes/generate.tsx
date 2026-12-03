@@ -216,6 +216,15 @@ function GenerateBody() {
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
     setError("");
+    const invalidBook = books.find((book) => {
+      const fromPage = book.pagesFrom.trim() ? Number(book.pagesFrom) : undefined;
+      const toPage = book.pagesTo.trim() ? Number(book.pagesTo) : undefined;
+      return (fromPage !== undefined && (!Number.isInteger(fromPage) || fromPage < 1)) ||
+        (toPage !== undefined && (!Number.isInteger(toPage) || toPage < 1)) ||
+        (fromPage !== undefined && toPage !== undefined && toPage < fromPage);
+    });
+    if (invalidBook) { setError(`Check the page range for ${invalidBook.title}: use positive whole pages and make the end page no earlier than the start page.`); return; }
+    if (halfStart && halfEnd && halfEnd < halfStart) { setError("Half-term end must be on or after its start date."); return; }
     setNote("Waiting for the project worker…");
     setBusy(true);
     try {
@@ -571,10 +580,10 @@ function GenerateBody() {
           <div key={book.key} className="grid gap-2 rounded-xl bg-paper p-3 sm:grid-cols-4">
             <p className="text-sm font-semibold sm:col-span-4">{book.title}{book.publisher ? ` · ${book.publisher}` : ""}</p>
             <Field label="From page">
-              <input className={fieldClass} inputMode="numeric" value={book.pagesFrom} onChange={(e) => setBooks((current) => current.map((item) => item.key === book.key ? { ...item, pagesFrom: e.target.value } : item))} />
+              <input className={fieldClass} type="number" min={1} step={1} inputMode="numeric" value={book.pagesFrom} onChange={(e) => setBooks((current) => current.map((item) => item.key === book.key ? { ...item, pagesFrom: e.target.value } : item))} />
             </Field>
             <Field label="To page">
-              <input className={fieldClass} inputMode="numeric" value={book.pagesTo} onChange={(e) => setBooks((current) => current.map((item) => item.key === book.key ? { ...item, pagesTo: e.target.value } : item))} />
+              <input className={fieldClass} type="number" min={1} step={1} inputMode="numeric" value={book.pagesTo} onChange={(e) => setBooks((current) => current.map((item) => item.key === book.key ? { ...item, pagesTo: e.target.value } : item))} />
             </Field>
             <Field label="Book type">
               <select className={fieldClass} value={book.guide} onChange={(e) => setBooks((current) => current.map((item) => item.key === book.key ? { ...item, guide: e.target.value === "teacher" ? "teacher" : "learner" } : item))}>
@@ -596,6 +605,8 @@ function GenerateBody() {
               const file = event.target.files?.[0];
               event.target.value = "";
               if (!file) return;
+              if (!file.type.startsWith("image/")) { toast.error("Choose an image file for the contents page."); return; }
+              if (photos.length >= 2) { toast.error("You can attach up to two contents photos."); return; }
               void shrinkPhoto(file).then((dataUrl) => {
                 if (!dataUrl) {
                   toast.error("That photo is still too large. Try a closer crop of the contents page.");
@@ -603,7 +614,7 @@ function GenerateBody() {
                 }
                 const caption = books[0]?.title ? `${books[0].title} contents` : "Table of contents";
                 setPhotos((current) => [...current, { caption, dataUrl }].slice(0, 2));
-              });
+              }).catch(() => toast.error("That photo could not be read. Try another image or a closer crop."));
             }}
           />
         </Field>
@@ -742,14 +753,17 @@ function GenerateBody() {
 
 async function shrinkPhoto(file: File): Promise<string | null> {
   const bitmap = await createImageBitmap(file);
-  const scale = Math.min(1, 900 / bitmap.width);
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-  canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return null;
-  ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-  const dataUrl = canvas.toDataURL("image/jpeg", 0.62);
-  bitmap.close();
-  return dataUrl.length > 180_000 ? null : dataUrl;
+  try {
+    const scale = Math.min(1, 900 / bitmap.width);
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const dataUrl = canvas.toDataURL("image/jpeg", 0.62);
+    return dataUrl.length > 180_000 ? null : dataUrl;
+  } finally {
+    bitmap.close();
+  }
 }
