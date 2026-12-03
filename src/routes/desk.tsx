@@ -25,12 +25,19 @@ function DeskBody() {
   const [calendar, setCalendar] = useState<CalendarEvent[]>([]);
   const [progress, setProgress] = useState<ProgressSummary[]>([]);
   useEffect(() => {
-    listDocuments().then(setDocs).catch(() => setDocs([]));
-    listCalendarEvents().then(setCalendar).catch(() => setCalendar([]));
-    getProgressSummary().then(setProgress).catch(() => setProgress([]));
+    listDocuments()
+      .then(setDocs)
+      .catch(() => setDocs([]));
+    listCalendarEvents()
+      .then(setCalendar)
+      .catch(() => setCalendar([]));
+    getProgressSummary()
+      .then(setProgress)
+      .catch(() => setProgress([]));
   }, []);
   if (!me) return null;
-  const incomplete = me.profile.schoolName.length < 2 || me.profile.phone.replace(/\D/g, "").length < 9;
+  const incomplete =
+    me.profile.schoolName.length < 2 || me.profile.phone.replace(/\D/g, "").length < 9;
   const chat = waLink(me.settings.whatsapp);
 
   return (
@@ -38,7 +45,9 @@ function DeskBody() {
       <div>
         <p className="text-sm font-semibold text-leaf">Karibu</p>
         <h1 className="font-display text-4xl leading-tight">
-          {me.profile.displayName ? `${me.profile.displayName.split(" ")[0]}, your desk is ready.` : "Your desk is ready."}
+          {me.profile.displayName
+            ? `${me.profile.displayName.split(" ")[0]}, your desk is ready.`
+            : "Your desk is ready."}
         </h1>
         <p className="mt-2 max-w-2xl text-ink/80">{me.settings.welcome}</p>
       </div>
@@ -46,7 +55,9 @@ function DeskBody() {
       {incomplete ? (
         <Panel>
           <p className="font-semibold">Add your school and phone</p>
-          <p className="mt-1 text-sm text-ink/75">They print on every cover. You can write schemes after that.</p>
+          <p className="mt-1 text-sm text-ink/75">
+            They print on every cover. You can write schemes after that.
+          </p>
           <Link to="/profile" className={`${buttonClass("leaf")} mt-3`}>
             Complete profile
           </Link>
@@ -54,7 +65,11 @@ function DeskBody() {
       ) : null}
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Link to="/generate" search={{ from: "" }} className="rounded-2xl border border-line bg-card p-4">
+        <Link
+          to="/generate"
+          search={{ from: "" }}
+          className="rounded-2xl border border-line bg-card p-4"
+        >
           <p className="font-display text-xl">New scheme</p>
           <p className="mt-1 text-sm text-ink/70">One strand, then its sub-strands.</p>
         </Link>
@@ -71,9 +86,16 @@ function DeskBody() {
           <p className="mt-1 text-sm text-ink/70">Term dates, band and week tools.</p>
         </Link>
       </div>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Panel>
           <p className="text-sm text-ink/70">Downloads</p>
-          <p className="font-display text-3xl">{me.downloadsFree ? "Free" : me.settings.priceKes === 0 ? "Free baseline" : `From KES ${me.settings.priceKes}`}</p>
+          <p className="font-display text-3xl">
+            {me.downloadsFree
+              ? "Free"
+              : me.settings.priceKes === 0
+                ? "Free baseline"
+                : `From KES ${me.settings.priceKes}`}
+          </p>
           <p className="text-sm text-ink/70">
             {me.downloadsFree
               ? "Your account or school does not pay the till."
@@ -86,15 +108,22 @@ function DeskBody() {
           <p className="text-sm text-ink/70">Writings today</p>
           <p className="font-display text-3xl">
             {me.generatedToday}
-            <span className="text-lg text-ink/50"> / {me.profile.role === "teacher" ? me.dailyLimit : "∞"}</span>
+            <span className="text-lg text-ink/50">
+              {" "}
+              / {me.profile.role === "teacher" ? me.dailyLimit : "∞"}
+            </span>
           </p>
-          <p className="text-sm text-ink/70">Schemes, lessons, notes and papers share this count.</p>
+          <p className="text-sm text-ink/70">
+            Schemes, lessons, notes and papers share this count.
+          </p>
         </Panel>
         <Panel>
           <p className="text-sm text-ink/70">Saved files</p>
           <p className="font-display text-3xl">{docs.length}</p>
           <p className="text-sm text-ink/70">{me.profile.schoolName || "School not set yet"}</p>
-          <p className="text-sm text-ink/70">{docs.filter((doc) => !doc.unlocked).length} still need payment</p>
+          <p className="text-sm text-ink/70">
+            {docs.filter((doc) => !doc.unlocked).length} still need payment
+          </p>
         </Panel>
       </div>
 
@@ -103,7 +132,11 @@ function DeskBody() {
           Write a scheme
         </Link>
         {docs[0] ? (
-          <Link to="/library/$id" params={{ id: String(docs[0].id) }} className={buttonClass("ink")}>
+          <Link
+            to="/library/$id"
+            params={{ id: String(docs[0].id) }}
+            className={buttonClass("ink")}
+          >
             Continue last file
           </Link>
         ) : null}
@@ -118,8 +151,12 @@ function DeskBody() {
       <DeskDashboard docs={docs} progress={progress} />
 
       {(() => {
-        const notesPacks = new Set(docs.filter((doc) => doc.kind === "notes").map((doc) => doc.packId));
-        const missing = docs.filter((doc) => doc.kind === "scheme" && !notesPacks.has(doc.packId)).slice(0, 4);
+        const notesPacks = new Set(
+          docs.filter((doc) => doc.kind === "notes").map((doc) => doc.packId),
+        );
+        const missing = docs
+          .filter((doc) => doc.kind === "scheme" && !notesPacks.has(doc.packId))
+          .slice(0, 4);
         if (!missing.length) return null;
         return (
           <Panel>
@@ -127,7 +164,13 @@ function DeskBody() {
             <ul className="mt-2 space-y-1 text-sm">
               {missing.map((doc) => (
                 <li key={doc.id}>
-                  <Link to="/library/$id" params={{ id: String(doc.id) }} className="font-semibold text-leaf">{doc.title}</Link>
+                  <Link
+                    to="/library/$id"
+                    params={{ id: String(doc.id) }}
+                    className="font-semibold text-leaf"
+                  >
+                    {doc.title}
+                  </Link>
                   <span className="text-ink/70"> · open it and tap Notes</span>
                 </li>
               ))}
@@ -138,27 +181,59 @@ function DeskBody() {
 
       <Panel>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div><p className="text-sm font-semibold text-leaf">School year</p><h2 className="font-display text-2xl">Next important dates</h2></div>
-          <Link to="/calendar" className="text-sm font-semibold text-leaf">Manage calendar →</Link>
+          <div>
+            <p className="text-sm font-semibold text-leaf">School year</p>
+            <h2 className="font-display text-2xl">Next important dates</h2>
+          </div>
+          <Link to="/calendar" className="text-sm font-semibold text-leaf">
+            Manage calendar →
+          </Link>
         </div>
-        {calendar.filter((event) => !event.completed && event.endsOn >= new Date().toISOString().slice(0, 10)).slice(0, 3).length ? (
+        {calendar
+          .filter(
+            (event) => !event.completed && event.endsOn >= new Date().toISOString().slice(0, 10),
+          )
+          .slice(0, 3).length ? (
           <ul className="mt-3 grid gap-2 sm:grid-cols-3">
-            {calendar.filter((event) => !event.completed && event.endsOn >= new Date().toISOString().slice(0, 10)).slice(0, 3).map((event) => (
-              <li key={event.id} className="rounded-xl bg-paper px-3 py-3"><p className="font-semibold">{event.title}</p><p className="text-sm text-ink/70">{event.startsOn === event.endsOn ? event.startsOn : `${event.startsOn} – ${event.endsOn}`}</p></li>
-            ))}
+            {calendar
+              .filter(
+                (event) =>
+                  !event.completed && event.endsOn >= new Date().toISOString().slice(0, 10),
+              )
+              .slice(0, 3)
+              .map((event) => (
+                <li key={event.id} className="rounded-xl bg-paper px-3 py-3">
+                  <p className="font-semibold">{event.title}</p>
+                  <p className="text-sm text-ink/70">
+                    {event.startsOn === event.endsOn
+                      ? event.startsOn
+                      : `${event.startsOn} – ${event.endsOn}`}
+                  </p>
+                </li>
+              ))}
           </ul>
-        ) : <p className="mt-2 text-sm text-ink/70">No dates added yet. Add Term 1 and the half-term break to keep the year visible.</p>}
+        ) : (
+          <p className="mt-2 text-sm text-ink/70">
+            No dates added yet. Add Term 1 and the half-term break to keep the year visible.
+          </p>
+        )}
       </Panel>
 
       <section>
         <h2 className="font-display text-2xl">Recent</h2>
         {docs.length === 0 ? (
-          <p className="mt-2 text-sm text-ink/70">Nothing saved yet. The first scheme will sit here.</p>
+          <p className="mt-2 text-sm text-ink/70">
+            Nothing saved yet. The first scheme will sit here.
+          </p>
         ) : (
           <ul className="mt-3 space-y-2">
             {docs.slice(0, 5).map((doc) => (
               <li key={doc.id}>
-                <Link to="/library/$id" params={{ id: String(doc.id) }} className="block rounded-xl border border-line bg-card px-4 py-3 hover:border-leaf">
+                <Link
+                  to="/library/$id"
+                  params={{ id: String(doc.id) }}
+                  className="block rounded-xl border border-line bg-card px-4 py-3 hover:border-leaf"
+                >
                   <p className="font-semibold">{doc.title}</p>
                   <p className="text-sm text-ink/70">
                     {doc.kind} · {doc.createdAt} · {doc.unlocked ? "Unlocked" : "Download locked"}
@@ -229,13 +304,22 @@ function DeskDashboard({ docs, progress }: { docs: DocMeta[]; progress: Progress
         <div className="mt-3 h-40 w-full">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={weeks} margin={{ top: 4, right: 4, bottom: 0, left: -24 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="rgba(120,120,120,0.2)" vertical={false} />
+              <CartesianGrid
+                strokeDasharray="3 3"
+                stroke="rgba(120,120,120,0.2)"
+                vertical={false}
+              />
               <XAxis dataKey="label" tick={{ fontSize: 11 }} stroke="currentColor" />
               <YAxis allowDecimals={false} tick={{ fontSize: 11 }} stroke="currentColor" />
               <Tooltip
                 formatter={(value) => [`${value} file(s)`, "Written"]}
                 labelFormatter={(label) => `Week of ${label}`}
-                contentStyle={{ borderRadius: 12, border: "1px solid rgba(120,120,0,0.3)", background: "var(--color-card)", color: "var(--color-ink)" }}
+                contentStyle={{
+                  borderRadius: 12,
+                  border: "1px solid rgba(120,120,0,0.3)",
+                  background: "var(--color-card)",
+                  color: "var(--color-ink)",
+                }}
               />
               <Bar dataKey="files" fill="#2f8a5e" radius={[4, 4, 0, 0]} />
             </BarChart>
@@ -252,14 +336,20 @@ function DeskDashboard({ docs, progress }: { docs: DocMeta[]; progress: Progress
               {taught}
               <span className="text-lg text-ink/50"> / {lessons} lessons</span>
             </p>
-            <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-ink/10" aria-hidden="true">
+            <div
+              className="mt-2 h-2 w-full overflow-hidden rounded-full bg-ink/10"
+              aria-hidden="true"
+            >
               <div className="h-full rounded-full bg-leaf" style={{ width: `${percent}%` }} />
             </div>
-            <p className="mt-1 text-sm text-ink/70">{percent}% of your schemes marked as taught. Ticks save to your account.</p>
+            <p className="mt-1 text-sm text-ink/70">
+              {percent}% of your schemes marked as taught. Ticks save to your account.
+            </p>
           </>
         ) : (
           <p className="mt-2 text-sm text-ink/70">
-            Open a scheme and tick the lessons as you teach them — the count follows you to any device.
+            Open a scheme and tick the lessons as you teach them — the count follows you to any
+            device.
           </p>
         )}
         <ul className="mt-3 space-y-1 text-sm">

@@ -17,12 +17,14 @@ import { Route as CurriculumRouteImport } from './routes/curriculum'
 import { Route as DeskRouteImport } from './routes/desk'
 import { Route as GenerateRouteImport } from './routes/generate'
 import { Route as LibraryRouteImport } from './routes/library'
+import { Route as LocalGenerateRouteImport } from './routes/local-generate'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as MarksRouteImport } from './routes/marks'
 import { Route as PastPapersRouteImport } from './routes/past-papers'
 import { Route as ProfileRouteImport } from './routes/profile'
 import { Route as StatusRouteImport } from './routes/status'
 import { Route as StudioRouteImport } from './routes/studio'
+import { Route as UpdatesRouteImport } from './routes/updates'
 import { Route as VariablesRouteImport } from './routes/variables'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
 import { Route as LibraryIndexRouteImport } from './routes/library.index'
@@ -71,6 +73,11 @@ const LibraryRoute = LibraryRouteImport.update({
   path: '/library',
   getParentRoute: () => rootRouteImport,
 } as any)
+const LocalGenerateRoute = LocalGenerateRouteImport.update({
+  id: '/local-generate',
+  path: '/local-generate',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const LoginRoute = LoginRouteImport.update({
   id: '/login',
   path: '/login',
@@ -99,6 +106,11 @@ const StatusRoute = StatusRouteImport.update({
 const StudioRoute = StudioRouteImport.update({
   id: '/studio',
   path: '/studio',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const UpdatesRoute = UpdatesRouteImport.update({
+  id: '/updates',
+  path: '/updates',
   getParentRoute: () => rootRouteImport,
 } as any)
 const VariablesRoute = VariablesRouteImport.update({
@@ -146,12 +158,14 @@ export interface FileRoutesByFullPath {
   '/desk': typeof DeskRoute
   '/generate': typeof GenerateRoute
   '/library': typeof LibraryRouteWithChildren
+  '/local-generate': typeof LocalGenerateRoute
   '/login': typeof LoginRoute
   '/marks': typeof MarksRoute
   '/past-papers': typeof PastPapersRoute
   '/profile': typeof ProfileRoute
   '/status': typeof StatusRoute
   '/studio': typeof StudioRoute
+  '/updates': typeof UpdatesRoute
   '/variables': typeof VariablesRoute
   '/api/health': typeof ApiHealthRoute
   '/library/$id': typeof LibraryIdRoute
@@ -168,12 +182,14 @@ export interface FileRoutesByTo {
   '/curriculum': typeof CurriculumRoute
   '/desk': typeof DeskRoute
   '/generate': typeof GenerateRoute
+  '/local-generate': typeof LocalGenerateRoute
   '/login': typeof LoginRoute
   '/marks': typeof MarksRoute
   '/past-papers': typeof PastPapersRoute
   '/profile': typeof ProfileRoute
   '/status': typeof StatusRoute
   '/studio': typeof StudioRoute
+  '/updates': typeof UpdatesRoute
   '/variables': typeof VariablesRoute
   '/api/health': typeof ApiHealthRoute
   '/library/$id': typeof LibraryIdRoute
@@ -192,12 +208,14 @@ export interface FileRoutesById {
   '/desk': typeof DeskRoute
   '/generate': typeof GenerateRoute
   '/library': typeof LibraryRouteWithChildren
+  '/local-generate': typeof LocalGenerateRoute
   '/login': typeof LoginRoute
   '/marks': typeof MarksRoute
   '/past-papers': typeof PastPapersRoute
   '/profile': typeof ProfileRoute
   '/status': typeof StatusRoute
   '/studio': typeof StudioRoute
+  '/updates': typeof UpdatesRoute
   '/variables': typeof VariablesRoute
   '/api/health': typeof ApiHealthRoute
   '/library/$id': typeof LibraryIdRoute
@@ -217,12 +235,14 @@ export interface FileRouteTypes {
     | '/desk'
     | '/generate'
     | '/library'
+    | '/local-generate'
     | '/login'
     | '/marks'
     | '/past-papers'
     | '/profile'
     | '/status'
     | '/studio'
+    | '/updates'
     | '/variables'
     | '/api/health'
     | '/library/$id'
@@ -239,12 +259,14 @@ export interface FileRouteTypes {
     | '/curriculum'
     | '/desk'
     | '/generate'
+    | '/local-generate'
     | '/login'
     | '/marks'
     | '/past-papers'
     | '/profile'
     | '/status'
     | '/studio'
+    | '/updates'
     | '/variables'
     | '/api/health'
     | '/library/$id'
@@ -262,12 +284,14 @@ export interface FileRouteTypes {
     | '/desk'
     | '/generate'
     | '/library'
+    | '/local-generate'
     | '/login'
     | '/marks'
     | '/past-papers'
     | '/profile'
     | '/status'
     | '/studio'
+    | '/updates'
     | '/variables'
     | '/api/health'
     | '/library/$id'
@@ -286,12 +310,14 @@ export interface RootRouteChildren {
   DeskRoute: typeof DeskRoute
   GenerateRoute: typeof GenerateRoute
   LibraryRoute: typeof LibraryRouteWithChildren
+  LocalGenerateRoute: typeof LocalGenerateRoute
   LoginRoute: typeof LoginRoute
   MarksRoute: typeof MarksRoute
   PastPapersRoute: typeof PastPapersRoute
   ProfileRoute: typeof ProfileRoute
   StatusRoute: typeof StatusRoute
   StudioRoute: typeof StudioRoute
+  UpdatesRoute: typeof UpdatesRoute
   VariablesRoute: typeof VariablesRoute
   ApiHealthRoute: typeof ApiHealthRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
@@ -357,6 +383,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LibraryRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/local-generate': {
+      id: '/local-generate'
+      path: '/local-generate'
+      fullPath: '/local-generate'
+      preLoaderRoute: typeof LocalGenerateRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/login': {
       id: '/login'
       path: '/login'
@@ -397,6 +430,13 @@ declare module '@tanstack/react-router' {
       path: '/studio'
       fullPath: '/studio'
       preLoaderRoute: typeof StudioRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/updates': {
+      id: '/updates'
+      path: '/updates'
+      fullPath: '/updates'
+      preLoaderRoute: typeof UpdatesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/variables': {
@@ -473,12 +513,14 @@ const rootRouteChildren: RootRouteChildren = {
   DeskRoute: DeskRoute,
   GenerateRoute: GenerateRoute,
   LibraryRoute: LibraryRouteWithChildren,
+  LocalGenerateRoute: LocalGenerateRoute,
   LoginRoute: LoginRoute,
   MarksRoute: MarksRoute,
   PastPapersRoute: PastPapersRoute,
   ProfileRoute: ProfileRoute,
   StatusRoute: StatusRoute,
   StudioRoute: StudioRoute,
+  UpdatesRoute: UpdatesRoute,
   VariablesRoute: VariablesRoute,
   ApiHealthRoute: ApiHealthRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,

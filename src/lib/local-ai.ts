@@ -121,7 +121,9 @@ async function loadTransformers(modelId: TransformersModel, onProgress?: (p: Loa
         top_p: 0.9,
         repetition_penalty: 1.1,
       });
-      const text = Array.isArray(result) ? result[0]?.generated_text ?? "" : String(result);
+      const first = Array.isArray(result) ? result[0] : result;
+      const generated = (first as { generated_text?: unknown } | undefined)?.generated_text;
+      const text = typeof generated === "string" ? generated : String(generated ?? "");
       return text.startsWith(prompt) ? text.slice(prompt.length).trim() : text.trim();
     },
   };

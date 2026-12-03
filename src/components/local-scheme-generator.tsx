@@ -109,7 +109,7 @@ export function LocalSchemeGenerator() {
   async function summarize() {
     if (!output) return;
     setBusy(true);
-    const summary = await summarizeWithChrome(output, "key-points");
+    const summary = await summarizeWithChrome(output);
     if (summary) {
       setOutput((prev) => `${prev}\n\n--- Key points ---\n${summary}`);
       toast.success("Summary added.");
