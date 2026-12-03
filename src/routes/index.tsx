@@ -297,8 +297,8 @@ function Home() {
                 <Sparkles className="size-5" aria-hidden="true" />
               </span>
               <div className="min-w-0">
-                <p className="font-semibold">Drafted with Manus AI</p>
-                <p className="text-sm text-ink/70">Teacher-reviewed before teaching or printing</p>
+                <p className="font-semibold">Drafted with IAN TECH the developer</p>
+                <p className="text-sm text-ink/70">Built for Kenyan classrooms · review before teaching or printing</p>
               </div>
               <ArrowRight className="ml-auto size-5 shrink-0 text-leaf" aria-hidden="true" />
             </div>
