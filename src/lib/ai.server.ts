@@ -194,9 +194,9 @@ Write learner notes JSON that still teaches the subject, not study tips:
 4 vocabulary items. 2 sections. Do not write a full chapter.`;
   }
   return `The teacher asked for FULL notes that read like Junior School teaching notes for Grades 7, 8 and 9, and go further than a short textbook page. Use this order and do not write a lesson plan.
-Open with a contents list: strand, sub-strand, and a page number. Then finish one sub-strand completely before the next.
-For every sub-strand use this order: the strand name, the numbered sub-strand, the meaning in one sentence a learner can copy, importance as separate sentences, the types or steps each named, five fully worked examples with the answer on its own line, a Kenyan school or home case, the check, the common mistake, then the exercise.
-Go further than a short textbook page, but do not copy a commercial notes booklet.
+Open with a contents list: strand, sub-strand, and a page number for this generated chapter only. Never present these generated page numbers as references in a named textbook. Finish each selected sub-strand completely before moving to the next.
+Use the SCHEMES chapter format: summary; contents; measurable learning outcomes; prerequisite knowledge; key vocabulary; numbered teaching sections; independent exercise; matching worked answer key; common mistakes and corrections; and a short recap. For each selected sub-strand, define the idea in a sentence a learner can copy, then explain it in a logical progression. State relevant types, rules or steps; give an appropriate Kenyan school/home/community example; show worked solutions with visible steps and a clear answer; and address a likely misconception. Avoid padding, repeated headings and generic filler. Teaching sections may divide a sub-strand into focused steps, but must never introduce an unselected sub-strand.
+Go further than a short textbook page, but write original explanations rather than copying or closely paraphrasing a commercial notes booklet or supplied reference text.
 Return JSON:
 {
   "summary": "Two opening paragraphs. Name the strand and grade. Say these are classroom teaching notes, not an official textbook.",
@@ -235,7 +235,7 @@ Return JSON:
   "remember": ["eight short facts a learner can revise"],
   "mistakes": ["Mistake and the correction, six times"]
 }
-Use 10 to 14 vocabulary items and 6 to 12 sections. One section is one sub-strand. Every section needs at least five fully worked examples with the answer on its own line. The exercise has 12 to 20 questions and the same number of worked answers. Write the notes yourself from the selected topics. Do not copy a commercial notes booklet. Do not mention AI. Do not claim KICD or KNEC wrote this chapter.`;
+Use 10 to 14 vocabulary items and 6 to 12 developed teaching sections for full notes (summary notes use the shorter format above). Every full-note section needs at least two teaching paragraphs and five distinct worked examples with steps and answers. The exercise has 12 to 20 topic-specific questions and the same number of matching worked answers. Write original explanations from the teacher-selected topics; do not reproduce or closely paraphrase a commercial notes booklet, including supplied reference material. Do not invent textbook citations, source page numbers, KICD outcomes or source claims. Do not mention AI. Do not claim KICD or KNEC wrote or approved this chapter.`;
 }
 
 function revisionSchema(b: Brief): string {

@@ -13,6 +13,20 @@ import {
 } from "@/lib/local-ai";
 
 type DraftKind = "scheme" | "lesson" | "notes" | "revision";
+type Grade9NotesReference = { purpose?: string; subjects?: { name: string; strands: string[]; observedTopics: string[] }[] };
+
+function normalizeSubject(value: string): string {
+  return value.toLowerCase().replace(/\([^)]*\)/g, "").replace(/[^a-z0-9]/g, "");
+}
+
+function subjectMatches(referenceName: string, selectedName: string): boolean {
+  const indexed = normalizeSubject(referenceName);
+  const selected = normalizeSubject(selectedName);
+  if (indexed === selected || indexed.includes(selected) || selected.includes(indexed)) return true;
+  if (indexed === "cre") return /christian|cre/.test(selected);
+  if (indexed.includes("islamicreligiouseducation")) return /islamic|ire/.test(selected);
+  return false;
+}
 
 const DRAFT_KINDS: { id: DraftKind; label: string; hint: string }[] = [
   { id: "scheme", label: "Scheme of work", hint: "Weeks, lessons, outcomes, experiences and assessment" },
@@ -69,6 +83,25 @@ export function LocalSchemeGenerator() {
     setProgress("Preparing…");
 
     const selectedKind = DRAFT_KINDS.find((item) => item.id === draftKind)!;
+    let referenceContext = "";
+    if (draftKind === "notes" && grade === "Grade 9") {
+      try {
+        const response = await fetch("/grade9-notes-reference.json");
+        if (response.ok) {
+          const reference = await response.json() as Grade9NotesReference;
+          const match = reference.subjects?.find((item) => subjectMatches(item.name, subject));
+          if (match) {
+            referenceContext = [
+              "Optional Grade 9 reference index from the teacher-supplied notes archive (topic headings only; not source textbook prose and not an official curriculum design). Use only to help recognize relevant vocabulary and likely coverage. The teacher's selected coverage above overrides it.",
+              `Possible strands: ${match.strands.join("; ")}.`,
+              `Observed topic headings: ${match.observedTopics.join("; ")}.`,
+            ].join(" ");
+          }
+        }
+      } catch {
+        // Local generation remains available if this optional reference index cannot load.
+      }
+    }
     const prompt = [
       `You are a Kenyan teacher writing a ${selectedKind.label} using Competency Based Education (CBE / CBC).`,
       ``,
@@ -81,13 +114,14 @@ export function LocalSchemeGenerator() {
       `Term: ${term}`,
       `Weeks: ${weeks}`,
       draftKind === "lesson" ? "Write one complete lesson with timed phases, learner actions, support, extension and assessment." : "",
-      draftKind === "notes" ? "Write textbook-style learner notes with a mini contents list, vocabulary, worked examples, common mistakes, practice and a matching answer key." : "",
+      draftKind === "notes" ? "Write a classroom-ready chapter in this order: short chapter summary; contents; 3–5 measurable learning outcomes; prerequisite knowledge; 8–12 key terms with learner-friendly meanings; numbered topic sections that teach each selected sub-strand in order; fully worked examples with every step and a clear answer; 12–20 independent practice questions; a matching answer key with working; common mistakes and corrections; and 6–8 recap points. Give at least two substantial teaching paragraphs per section. Include the generated chapter’s contents page numbers only; never invent or claim textbook page references. Keep every example and answer accurate, and state when a fact needs checking against the teacher’s approved text." : "",
+      referenceContext,
       draftKind === "revision" ? `Write a classroom revision quiz with marks, answers and marking guidance. ${includeAnswers ? "Include the complete answer key." : "Keep answers in a separate marking section."}` : "",
       draftKind === "scheme" ? "For every lesson include the exact strand, child sub-strand, specific learning outcomes, learning experiences, key inquiry questions, resources and assessment." : "",
       kenyanContext ? "Use familiar Kenyan school, home or community contexts only where they genuinely fit; do not invent official KICD or KNEC claims." : "Avoid location-specific examples unless they clarify the concept.",
       extra.trim() ? `Extra instructions: ${extra.trim()}` : "",
       ``,
-      `Stay inside the selected grade, learning area and coverage. Use simple, classroom-ready language.`,
+      `Stay inside the selected grade, learning area and coverage. Use simple, classroom-ready language. For notes, explain and teach rather than merely listing facts; do not copy or closely paraphrase supplied commercial notes.`,
       `Output in plain text with clear headings and no markdown code fence.`,
     ].filter(Boolean).join("\n");
 
@@ -156,6 +190,7 @@ export function LocalSchemeGenerator() {
           Generate a scheme draft entirely on your device. No API key, no server, nothing leaves the browser.
           Streaming is used when the engine supports it.
         </p>
+        {grade === "Grade 9" && draftKind === "notes" ? <p className="mt-2 max-w-2xl text-sm text-ink/75"><a className="font-semibold text-leaf underline" href="/grade9-notes-reference.zip" download>Download the compact Grade 9 topic index (ZIP)</a>. It is under 1 MB and includes headings and a writing guide only—not the complete PDFs or textbook content. The Local AI writer can use its subject headings to help shape a chapter.</p> : null}
       </div>
 
       <Panel>

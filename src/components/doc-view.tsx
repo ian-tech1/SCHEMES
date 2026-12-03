@@ -474,6 +474,7 @@ function NotesView({ body }: { body: NotesBody }) {
       {body.contents?.length ? (
         <section className="rounded-2xl border border-line bg-paper p-5 shadow-sm">
           <AnchoredHeading id="notes-contents">Contents</AnchoredHeading>
+          <p className="mt-1 text-xs text-ink/65">Page numbers refer to this generated chapter, not to a source textbook.</p>
           <ol className="mt-4 space-y-2 text-sm">
             {body.contents.map((item) => (
               <li key={`${item.substrand}-${item.page}`} className="flex items-baseline gap-2">

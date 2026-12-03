@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "grade": "Grade 9",
+  "purpose": "A compact topic-heading index derived from the user-supplied Grade 9 notes archive. It is a navigation and prompt aid, not a textbook or verified curriculum design.",
+  "coverageNote": "The archive contained several publisher PDFs, overlapping CRE copies, and one Grade 8 CRE file. This index excludes Grade 8 and excludes source explanations, examples, exercises, and answer text. Teacher-selected topics remain authoritative.",
+  "noteFormat": [
+    "Use the SCHEMES chapter structure: chapter summary; learning outcomes; prerequisite knowledge; contents; key vocabulary; numbered topic sections; explanation in a clear progression; worked examples with visible steps and answers; independent exercise; matching worked answer key; common misconceptions with corrections; recap points.",
+    "Keep the exact selected grade, subject, strand, sub-strand and textbook scope. Do not add unrelated topics or claim KICD/KNEC approval.",
+    "Never invent textbook page references. Contents page numbers, when shown, are pagination for the generated notes only and must be labelled as such."
+  ],
+  "subjects": [
+    {"name":"Mathematics","sourceDocuments":1,"strands":["Numbers","Algebra","Measurement","Geometry"],"observedTopics":["Integers"]},
+    {"name":"English","sourceDocuments":1,"strands":["Listening and speaking","Reading","Writing","Grammar"],"observedTopics":["Polite language","Euphemism","Oral presentations and short forms","Listening comprehension and main ideas","Selective listening","Pronunciation","Negotiation skills","Listening for details"]},
+    {"name":"Kiswahili","sourceDocuments":1,"strands":["Kusikiliza na kuzungumza","Kusoma","Kuandika","Sarufi"],"observedTopics":["Usafi wa mazingira","Matumizi ya vifaa vya kidijitali katika biashara","Kukabiliana na msongo wa mawazo","Magonjwa yanayotokana na mienendo ya maisha"]},
+    {"name":"Integrated Science","sourceDocuments":1,"strands":["Mixtures, elements and compounds","Living things and their environment","Force and energy"],"observedTopics":["Structure of the atom","Nutrition in plants","Photosynthesis"]},
+    {"name":"CRE","sourceDocuments":3,"strands":["Creation","The Bible","The life and ministry of Jesus","The Church","Christian living today"],"observedTopics":["Work","Christian moral values","King David and King Solomon","Raising of the widow’s son at Nain","The early Church","Gifts of the Holy Spirit","Courtship and marriage","Responsible parenthood","Leisure","Wealth, money and poverty"]},
+    {"name":"Islamic Religious Education (IRE)","sourceDocuments":1,"strands":["Quran","Hadith","Pillars of Iman","Akhlaq","Muamalat","Trade and finance"],"observedTopics":["Surah Al-Hujurat","Quranic language and styles","Islamic character and conduct"]},
+    {"name":"Social Studies","sourceDocuments":1,"strands":["Social studies and career development","Community service learning","People and relationships"],"observedTopics":["Career pathways","Community service learning project","Community support systems"]},
+    {"name":"Pre-technical Studies","sourceDocuments":1,"strands":["Foundation of pre-technical studies","Communication in pre-technical studies","Materials for production","Tools and production","Entrepreneurship"],"observedTopics":["Safety on raised platforms","Oblique projection","Wood","Holding tools","Financial services"]}
+  ]
+}
