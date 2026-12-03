@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Panel, Field, buttonClass, fieldClass } from "@/components/bits";
-import { getAiProviderStatus, probeAiProviderKey, saveAiProviderSettings } from "@/lib/cbe.functions";
+import { getAiProviderStatus, probeAiProviderKey, revealAiProviderKey, saveAiProviderSettings } from "@/lib/cbe.functions";
 import { AI_PROVIDERS, AI_PROVIDER_FREE_NOTES, AI_PROVIDER_LABELS, AI_PROVIDER_SIGNUP_URLS, MAX_API_KEYS_PER_PROVIDER, type AiProvider } from "@/lib/ai-provider-types";
 
 type Status = {
@@ -27,6 +27,8 @@ export function AiKeysAdmin({ verified }: { verified: boolean }) {
   const [tab, setTab] = useState<"manage" | "health">("manage");
   const [health, setHealth] = useState<Record<string, HealthResult>>({});
   const [testing, setTesting] = useState("");
+  const [revealed, setRevealed] = useState<Record<string, string>>({});
+  const [revealing, setRevealing] = useState("");
   const shown = AI_PROVIDERS.filter((item) => item !== "grok" && (!filter.trim() || AI_PROVIDER_LABELS[item].toLowerCase().includes(filter.trim().toLowerCase())));
 
   async function load() {
@@ -41,6 +43,7 @@ export function AiKeysAdmin({ verified }: { verified: boolean }) {
   }
 
   useEffect(() => { void load().catch(() => setNote("Writer keys could not be loaded.")); }, []);
+  useEffect(() => { if (!verified) setRevealed({}); }, [verified]);
 
   async function testDraft() {
     const keys = draft.split(/\r?\n/).map((line) => line.trim()).filter((line) => line.length >= 8);
@@ -131,6 +134,27 @@ export function AiKeysAdmin({ verified }: { verified: boolean }) {
     }
   }
 
+  async function toggleRevealKey(target: AiProvider, source: "saved" | "host", index: number, id: string) {
+    if (Object.hasOwn(revealed, id)) {
+      setRevealed((current) => {
+        const next = { ...current };
+        delete next[id];
+        return next;
+      });
+      return;
+    }
+    setRevealing(id);
+    try {
+      const result = await revealAiProviderKey({ data: { provider: target, source, index } });
+      if (!result.ok) toast.error(result.error);
+      else setRevealed((current) => ({ ...current, [id]: result.key }));
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "The key could not be revealed.");
+    } finally {
+      setRevealing("");
+    }
+  }
+
   const locked = !verified || Boolean(busy);
 
   return (
@@ -141,15 +165,15 @@ export function AiKeysAdmin({ verified }: { verified: boolean }) {
       </div>
       {note ? <p className="rounded-lg bg-gold/15 p-3 text-sm">{note}</p> : null}
       <div className="flex flex-wrap gap-2" role="tablist" aria-label="AI key settings">
-        <button type="button" role="tab" aria-selected={tab === "manage"} className={buttonClass(tab === "manage" ? "leaf" : "ghost")} onClick={() => setTab("manage")}>Manage keys</button>
+        <button type="button" role="tab" aria-selected={tab === "manage"} className={buttonClass(tab === "manage" ? "leaf" : "ghost")} onClick={() => { setRevealed({}); setTab("manage"); }}>Manage keys</button>
         <button type="button" role="tab" aria-selected={tab === "health"} className={buttonClass(tab === "health" ? "leaf" : "ghost")} onClick={() => setTab("health")}>API key health</button>
       </div>
       {tab === "health" ? (
         <section role="tabpanel" aria-label="API key health" className="space-y-3">
           <div className="rounded-lg bg-paper p-3 text-sm">
             <h3 className="font-semibold">Deployment variables</h3>
-            <p className="mt-1">MANUS_API_KEY: {status?.host.manusApiKeyConfigured ? "configured" : "not configured"}. AI_PROVIDER_KEYS_JSON: {status?.host.providerKeysVariableConfigured ? "configured" : "not configured"}. Secret values are never displayed here.</p>
-            <p className="mt-1 text-xs text-ink/65">Use “Test connection” beside a key to check whether that exact configured key currently answers. A saved result is shown only for this page session.</p>
+            <p className="mt-1">MANUS_API_KEY: {status?.host.manusApiKeyConfigured ? "configured" : "not configured"}. AI_PROVIDER_KEYS_JSON: {status?.host.providerKeysVariableConfigured ? "configured" : "not configured"}.</p>
+            <p className="mt-1 text-xs text-ink/65">The verified owner can reveal individual values on demand. Revealed values stay in this page’s memory only; hide them or leave this tab when finished. Test results last only for this page session.</p>
           </div>
           {!verified ? <p className="rounded-lg border border-gold/50 bg-gold/10 p-3 text-sm">Verify the admin desk key before testing configured credentials.</p> : null}
           <ul className="space-y-2">
@@ -163,8 +187,8 @@ export function AiKeysAdmin({ verified }: { verified: boolean }) {
               return rows.map((row) => {
                 const result = health[row.id];
                 return <li key={row.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-paper p-3 text-sm">
-                  <div className="min-w-0"><p className="font-semibold">{AI_PROVIDER_LABELS[item]} · {row.label}</p><p className={result?.state === "working" ? "text-leaf" : result?.state === "failed" ? "text-clay" : "text-ink/65"}>{result ? `${result.message} · checked ${result.checkedAt}` : "Not tested"}</p></div>
-                  <button type="button" className={buttonClass("ghost")} disabled={!verified || Boolean(testing)} onClick={() => void testConfiguredKey(item, row.source, row.index, row.id)}>{testing === row.id ? "Testing…" : "Test connection"}</button>
+                  <div className="min-w-0 flex-1"><p className="font-semibold">{AI_PROVIDER_LABELS[item]} · {row.label}</p><p className={result?.state === "working" ? "text-leaf" : result?.state === "failed" ? "text-clay" : "text-ink/65"}>{result ? `${result.message} · checked ${result.checkedAt}` : "Not tested"}</p>{revealed[row.id] ? <code className="mt-2 block max-w-full overflow-x-auto rounded bg-card p-2 text-xs select-all">{revealed[row.id]}</code> : null}</div>
+                  <div className="flex flex-wrap gap-2"><button type="button" className={buttonClass("ghost")} disabled={!verified || Boolean(testing) || Boolean(revealing)} onClick={() => void testConfiguredKey(item, row.source, row.index, row.id)}>{testing === row.id ? "Testing…" : "Test connection"}</button><button type="button" className={buttonClass("ghost")} disabled={!verified || Boolean(revealing)} onClick={() => void toggleRevealKey(item, row.source, row.index, row.id)}>{revealing === row.id ? "Loading…" : revealed[row.id] ? "Hide key" : "Reveal key"}</button></div>
                 </li>;
               });
             })}

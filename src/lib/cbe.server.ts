@@ -3,7 +3,7 @@ import type { Sql } from "@/lib/db";
 import { TERMS, levelLabel } from "@/lib/curriculum";
 import { hostAiProviderKey, hostAiProviderKeyStatus, probeAiProviderKey, writeCbe, type Brief } from "@/lib/ai.server";
 import { aiProviderStatus, canReplaceUnreadableAiCredentials, decryptAiCredentials, encryptAiCredentials, normalizeAiCredentials, updateAiProviderKeyRings, type AiProvider, type AiProviderCredentials } from "@/lib/ai-secrets.server";
-import { AI_PROVIDERS, AI_PROVIDER_LABELS } from "@/lib/ai-provider-types";
+import { AI_PROVIDERS, AI_PROVIDER_LABELS, MAX_API_KEYS_PER_PROVIDER } from "@/lib/ai-provider-types";
 import { effectiveCurriculumPrice, normalizeCurriculumPriceRule, type CurriculumPriceRule } from "@/lib/curriculum-pricing";
 import { deskWindowMs, rollingDeskExpiry } from "@/lib/desk-access";
 import { loadDarajaRuntime, type DarajaRuntime } from "@/lib/integration-vars.server";
@@ -434,6 +434,29 @@ export async function aiProviderStatusForOwner(sql: Sql, userId: string) {
     return { ok: true as const, ...aiProviderStatus(await storedAiCredentials(sql)), host: hostAiProviderKeyStatus() };
   } catch (error) {
     return { ok: false as const, error: error instanceof Error ? error.message : "AI provider settings could not be read." };
+  }
+}
+
+export async function revealAiProviderKeyForOwner(
+  sql: Sql,
+  userId: string,
+  input: { provider: AiProvider; source: "saved" | "host"; index: number },
+): Promise<{ ok: true; key: string } | { ok: false; error: string }> {
+  if (!(await isAdmin(sql, userId))) return { ok: false, error: "Only the owner can view AI provider keys." };
+  const gate = await requireDeskSession(sql, userId);
+  if (!gate.ok) return gate;
+  if (!AI_PROVIDERS.includes(input.provider) || !Number.isInteger(input.index) || input.index < 0 || input.index >= MAX_API_KEYS_PER_PROVIDER) {
+    return { ok: false, error: "Choose a valid provider key." };
+  }
+  try {
+    const key = input.source === "host"
+      ? hostAiProviderKey(input.provider, input.index)
+      : (await storedAiCredentials(sql)).keys[input.provider]?.[input.index] ?? "";
+    if (!key) return { ok: false, error: "That configured key is no longer available. Refresh the page and try again." };
+    await auditAdminAction(sql, userId, "ai.provider.reveal", input.provider, `Owner revealed ${input.source} key ${input.index + 1}`);
+    return { ok: true, key };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : "The provider key could not be read." };
   }
 }
 
