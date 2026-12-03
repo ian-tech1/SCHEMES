@@ -14,7 +14,7 @@ export type DarajaRuntime = {
 
 export type IntegrationPublic = {
   canEdit: boolean;
-  grokReady: boolean;
+  manusReady: boolean;
   databaseBackend: "neon" | "pglite";
   databaseUrlSaved: boolean;
   darajaEnv: "sandbox" | "production";
@@ -156,7 +156,7 @@ export async function integrationStatus(sql: Sql, userId: string, backend: "neon
   const runtime = await loadDarajaRuntime(sql);
   return {
     canEdit: await canEdit(sql, userId),
-    grokReady: Boolean(process.env.XAI_API_KEY?.trim()),
+    manusReady: Boolean(process.env.MANUS_API_KEY?.trim()),
     databaseBackend: backend,
     databaseUrlSaved: Boolean(row.database_url_note?.trim()),
     darajaEnv: runtime.env,

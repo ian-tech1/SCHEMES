@@ -11,13 +11,13 @@ type Status = {
 
 export function AiKeysAdmin({ verified }: { verified: boolean }) {
   const [status, setStatus] = useState<Status | null>(null);
-  const [preferred, setPreferred] = useState<AiProvider>("grok");
-  const [provider, setProvider] = useState<AiProvider>("gemini");
+  const [preferred, setPreferred] = useState<AiProvider>("manus");
+  const [provider, setProvider] = useState<AiProvider>("manus");
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState("");
   const [filter, setFilter] = useState("");
   const [note, setNote] = useState("");
-  const shown = AI_PROVIDERS.filter((item) => !filter.trim() || AI_PROVIDER_LABELS[item].toLowerCase().includes(filter.trim().toLowerCase()));
+  const shown = AI_PROVIDERS.filter((item) => item !== "grok" && (!filter.trim() || AI_PROVIDER_LABELS[item].toLowerCase().includes(filter.trim().toLowerCase())));
 
   async function load() {
     const result = await getAiProviderStatus();
@@ -112,14 +112,14 @@ export function AiKeysAdmin({ verified }: { verified: boolean }) {
     <Panel className="space-y-4">
       <div>
         <h2 className="font-display text-2xl">Writer keys</h2>
-        <p className="mt-1 text-sm text-ink/75">The site tries its own Grok key first, then the keys you save here. If every AI key fails, the site generator still writes a downloadable document from the topics you selected. Paste one key, or several keys (one per line). Each key is tested before it is stored. You can keep {MAX_API_KEYS_PER_PROVIDER} keys for each writer.</p>
+        <p className="mt-1 text-sm text-ink/75">Manus AI is the preferred writing engine. The site tries its server key first, then tested keys saved here. If every AI key fails, the site generator still writes a downloadable document from the topics you selected. Paste one key, or several keys (one per line). Each key is tested before it is stored. You can keep {MAX_API_KEYS_PER_PROVIDER} keys for each writer.</p>
       </div>
       {note ? <p className="rounded-lg bg-gold/15 p-3 text-sm">{note}</p> : null}
       <Field label="Search writers">
         <input className={fieldClass} value={filter} onChange={(event) => setFilter(event.target.value)} placeholder="Type Gemini, Groq, DeepSeek…" />
       </Field>
       <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
-        <Field label="Try this writer first after the site Grok key">
+        <Field label="Preferred writer">
           <select className={fieldClass} value={preferred} disabled={locked} onChange={(event) => setPreferred(event.target.value as AiProvider)}>
             {shown.map((item) => <option key={item} value={item}>{AI_PROVIDER_LABELS[item]}</option>)}
           </select>

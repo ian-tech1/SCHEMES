@@ -171,7 +171,7 @@ function DocBody() {
           doubleLesson: 0,
           homeworkDay: "",
           room: "",
-        }, (state) => setQueueProgress(state === "queued" ? "Queued — waiting for Grok…" : state === "processing" ? "Grok is writing this resource…" : "Saving your finished resource…"));
+        }, (state) => setQueueProgress(state === "queued" ? "Queued — waiting for Manus AI…" : state === "processing" ? "Manus AI is writing this resource…" : "Saving your finished resource…"));
       if (!result.ok) {
         toast.error(result.error);
         setBusy("");

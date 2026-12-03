@@ -203,14 +203,14 @@ export async function healthReport(): Promise<HealthReport> {
       : "BETTER_AUTH_URL is missing or is still the placeholder. Sign-in uses the address in the browser instead.",
   });
 
-  const grokReady = Boolean(process.env.XAI_API_KEY?.trim());
+  const manusReady = Boolean(process.env.MANUS_API_KEY?.trim());
   checks.push({
     id: "ai",
     label: "AI writer",
-    status: grokReady ? "ok" : "warn",
-    detail: grokReady
-      ? "Grok on this host is tried first. Keys saved on the admin desk are used when that request does not finish. If every key fails, the site generator still writes the document."
-      : "The site Grok key is not set. Keys saved on the admin desk are used when a teacher writes. If every key fails, the site generator still writes the document.",
+    status: manusReady ? "ok" : "warn",
+    detail: manusReady
+      ? "Manus AI on this host is tried first. Tested keys saved on the admin desk are available as fallbacks. If every AI key fails, the site generator still writes the document."
+      : "MANUS_API_KEY is not set on this host. A tested Manus AI key can be saved under Writer keys. If no AI key is connected, the site generator still writes the document.",
   });
 
   let darajaKey = Boolean(process.env.DARAJA_CONSUMER_KEY?.trim() && process.env.DARAJA_CONSUMER_SECRET?.trim());

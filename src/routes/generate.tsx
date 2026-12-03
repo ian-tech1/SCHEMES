@@ -249,7 +249,7 @@ function GenerateBody() {
           doubleLesson,
           homeworkDay,
           room,
-        }, (state) => setNote(state === "queued" ? "Queued — waiting for Grok…" : state === "processing" ? "Grok is writing this scheme…" : "Saving your finished scheme…"));
+        }, (state) => setNote(state === "queued" ? "Queued — waiting for Manus AI…" : state === "processing" ? "Manus AI is writing this scheme…" : "Saving your finished scheme…"));
       if (!result.ok) {
         setError(result.error);
         toast.error(result.error);

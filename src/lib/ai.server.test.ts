@@ -54,18 +54,23 @@ function response(label: string) {
 afterEach(() => {
   globalThis.fetch = originalFetch;
   process.env.DISABLE_PUBLIC_RESEARCH = "true";
+  delete process.env.MANUS_API_KEY;
   delete process.env.XAI_API_KEY;
   delete process.env.GEMINI_API_KEY;
   delete process.env.CLOUDFLARE_ACCOUNT_ID;
 });
 
-test("only the host Grok key writes, even when other provider keys are saved", async () => {
-  process.env.XAI_API_KEY = "host-grok-key";
+test("only the host Manus key writes, even when other provider keys are saved", async () => {
+  process.env.MANUS_API_KEY = "host-manus-key";
   const seen: string[] = [];
   globalThis.fetch = async (input, init) => {
-    seen.push(String(input));
-    assert.equal(new Headers(init?.headers).get("authorization"), "Bearer host-grok-key");
-    return response("Grok wrote the chapter");
+    const url = String(input);
+    const headers = new Headers(init?.headers);
+    assert.equal(headers.get("x-manus-api-key"), "host-manus-key");
+    seen.push(url);
+    if (url.endsWith("task.create")) return Response.json({ task_id: "test-task" });
+    if (url.includes("task.detail")) return Response.json({ task: { status: "completed" } });
+    return Response.json({ messages: [{ type: "structured_output_result", structured_output_result: { success: true, value: { json: JSON.stringify(completeSummary("Manus wrote the chapter")) } } }] });
   };
 
   const result = await writeCbe(brief, {
@@ -74,26 +79,31 @@ test("only the host Grok key writes, even when other provider keys are saved", a
     collaborativeReview: true,
   }) as { summary: string; generationProvenance: { label: string } };
 
-  assert.match(result.summary, /^Grok wrote the chapter/);
-  assert.match(result.generationProvenance.label, /Written by Grok/);
-  assert.deepEqual(seen, ["https://api.x.ai/v1/chat/completions"]);
+  assert.match(result.summary, /^Manus wrote the chapter/);
+  assert.match(result.generationProvenance.label, /Written by Manus AI/);
+  assert.equal(seen[0], "https://api.manus.ai/v2/task.create");
+  assert.equal(seen.length, 3);
 });
 
-test("host Grok is retried once after a temporary failure", async () => {
-  process.env.XAI_API_KEY = "host-grok-key";
-  let calls = 0;
-  globalThis.fetch = async () => {
-    calls += 1;
-    if (calls === 1) return new Response("rate limited", { status: 429 });
-    return response("Grok retry worked");
+test("host Manus is retried once after a temporary failure", async () => {
+  process.env.MANUS_API_KEY = "host-manus-key";
+  let createCalls = 0;
+  globalThis.fetch = async (input) => {
+    if (String(input).endsWith("task.create")) {
+      createCalls += 1;
+      if (createCalls === 1) return new Response("rate limited", { status: 429 });
+      return Response.json({ task_id: "retry-task" });
+    }
+    if (String(input).includes("task.detail")) return Response.json({ task: { status: "completed" } });
+    return Response.json({ messages: [{ type: "structured_output_result", structured_output_result: { success: true, value: { json: JSON.stringify(completeSummary("Manus retry worked")) } } }] });
   };
 
   const result = await writeCbe(brief, { preferred: "claude", keys: { claude: ["unused"] }, collaborativeReview: false }) as { summary: string };
-  assert.match(result.summary, /^Grok retry worked/);
-  assert.equal(calls, 2);
+  assert.match(result.summary, /^Manus retry worked/);
+  assert.equal(createCalls, 2);
 });
 
-test("a saved key writes when the site Grok key is missing", async () => {
+test("a saved provider key writes when the site Manus key is missing", async () => {
   const seen: string[] = [];
   globalThis.fetch = async (input, init) => {
     seen.push(new Headers(init?.headers).get("authorization") ?? String(input));
@@ -105,18 +115,25 @@ test("a saved key writes when the site Grok key is missing", async () => {
   assert.deepEqual(seen, ["Bearer backup-groq-key"]);
 });
 
-test("a failed site Grok key falls through to the next saved key", async () => {
-  process.env.XAI_API_KEY = "host-grok-key";
+test("a failed site Manus key skips legacy Grok keys and falls through to a saved provider", async () => {
+  process.env.MANUS_API_KEY = "host-manus-key";
   const seen: string[] = [];
-  globalThis.fetch = async (_input, init) => {
-    const auth = new Headers(init?.headers).get("authorization");
-    seen.push(auth ?? "");
-    if (auth === "Bearer host-grok-key") return new Response("unauthorized", { status: 401 });
-    return response("Backup writer finished the chapter");
+  globalThis.fetch = async (input, init) => {
+    const url = String(input);
+    const headers = new Headers(init?.headers);
+    if (url.endsWith("task.create")) {
+      seen.push(`Manus ${headers.get("x-manus-api-key") ?? ""}`);
+      return new Response("unauthorized", { status: 401 });
+    }
+    if (url.includes("generativelanguage.googleapis.com")) {
+      seen.push(`Gemini ${headers.get("x-goog-api-key") ?? ""}`);
+      return Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify(completeSummary("Backup writer finished the chapter")) }] } }] });
+    }
+    throw new Error(`Unexpected provider request: ${url}`);
   };
-  const result = await writeCbe(brief, { preferred: "groq", keys: { groq: ["backup-groq-key"] }, collaborativeReview: false }) as { summary: string };
+  const result = await writeCbe(brief, { preferred: "groq", keys: { grok: ["legacy-grok-key"], gemini: ["backup-gemini-key"] }, collaborativeReview: false }) as { summary: string };
   assert.match(result.summary, /^Backup writer finished the chapter/);
-  assert.deepEqual(seen, ["Bearer host-grok-key", "Bearer backup-groq-key"]);
+  assert.deepEqual(seen, ["Manus host-manus-key", "Gemini backup-gemini-key"]);
 });
 
 test("API-key probe sends one minimal JSON request and returns latency, not the key", async () => {

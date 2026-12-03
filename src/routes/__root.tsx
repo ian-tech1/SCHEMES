@@ -6,7 +6,7 @@ import { PreviewHostBridge } from "@/components/preview-host-bridge";
 import { BACKGROUND_BOOT_SCRIPT, THEME_BOOT_SCRIPT } from "@/lib/theme";
 import appCss from "../styles.css?url";
 
-const APP_NAME = "IANTECH SCHEMES";
+const APP_NAME = "IAN TECH Schemes";
 const PUBLIC_ORIGIN = "https://iantech-9ifvkwbb.manus.space";
 const PUBLIC_DESCRIPTION = "Kenya CBE schemes, lesson plans, notes and revision for primary, junior school and senior school. By IAN TECH.";
 const STRUCTURED_DATA = JSON.stringify({
@@ -74,8 +74,8 @@ export const Route = createRootRoute({
       { rel: "canonical", href: PUBLIC_ORIGIN },
       { rel: "icon", type: "image/svg+xml", href: "/favicon.svg" },
       { rel: "stylesheet", href: appCss },
-      { rel: "manifest", href: "/__grok/manifest.webmanifest" },
-      { rel: "apple-touch-icon", href: "/__grok/icon-180.png" },
+      { rel: "manifest", href: "/manifest.webmanifest" },
+      { rel: "apple-touch-icon", href: "/icons/ian-tech-schemes-180.png" },
     ],
     // Runs before first paint so a dark-mode teacher never sees a white flash.
     scripts: [{ children: THEME_BOOT_SCRIPT }, { children: BACKGROUND_BOOT_SCRIPT }, { type: "application/ld+json", children: STRUCTURED_DATA }],

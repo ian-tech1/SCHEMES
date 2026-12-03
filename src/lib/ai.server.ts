@@ -678,7 +678,7 @@ function boundedJson(value: unknown, maximumCharacters: number): string {
 function safeWriterError(error: unknown): string {
   const message = error instanceof Error ? error.message : "";
   if (/quality checks/i.test(message)) return "The reply was incomplete.";
-  if (/spending-limit|out of credits|need a Grok subscription|insufficient.?quota|billing/i.test(message)) return "The Grok credits are finished.";
+  if (/spending-limit|out of credits|insufficient.?quota|billing/i.test(message)) return "The AI writer credits are finished.";
   if (/401|403/.test(message)) return "The key was rejected.";
   if (/429|quota|rate limit/i.test(message)) return "The free limit was reached.";
   if (/timeout|aborted|exceeded the request time/i.test(message)) return "The writer took too long.";
@@ -699,10 +699,11 @@ function writerAttempts(credentials: AiProviderCredentials, personalKey: string 
     seen.add(`${provider}:${secret}`);
     attempts.push({ provider, key: secret, label });
   };
-  push("grok", personalKey, "the teacher's own Grok key");
-  push("grok", hostKey, "Grok on this site");
-  const preferred = AI_PROVIDERS.includes(credentials.preferred) ? credentials.preferred : "grok";
-  const order = [preferred, ...AI_PROVIDERS.filter((provider) => provider !== preferred)];
+  push("manus", personalKey, "the teacher's own Manus AI key");
+  push("manus", hostKey, "Manus AI on this site");
+  const selected = AI_PROVIDERS.includes(credentials.preferred) ? credentials.preferred : "manus";
+  const preferred = selected === "grok" ? "manus" : selected;
+  const order = [preferred, ...AI_PROVIDERS.filter((provider) => provider !== preferred && provider !== "grok")];
   for (const provider of order) {
     for (const key of credentials.keys[provider] ?? []) push(provider, key, AI_PROVIDER_LABELS[provider]);
   }
@@ -711,13 +712,13 @@ function writerAttempts(credentials: AiProviderCredentials, personalKey: string 
 
 export async function writeCbe(
   brief: Brief,
-  credentials: AiProviderCredentials = { preferred: "grok", keys: {}, collaborativeReview: true },
+  credentials: AiProviderCredentials = { preferred: "manus", keys: {}, collaborativeReview: true },
   personalKey?: string,
 ): Promise<unknown> {
   const researchDisabled = process.env.DISABLE_PUBLIC_RESEARCH?.trim().toLowerCase() === "true";
   const researchSources = researchDisabled ? [] : await collectPublicResearch(brief);
   const groundedBrief: Brief = { ...brief, researchSources };
-  const provenance = (mode: GenerationProvenance["mode"], writer = "Grok"): GenerationProvenance => {
+  const provenance = (mode: GenerationProvenance["mode"], writer = "Manus AI"): GenerationProvenance => {
     const sources = researchSources.map(({ title, url, license, retrievedAt, retrieval }) => ({ title, url, license, retrievedAt, retrieval }));
     const shareAlike = sources.some((source) => /CC BY-SA 4\.0/i.test(source.license));
     const label = mode === "ai" ? `Written by ${writer}` : "Classroom outline";
@@ -732,7 +733,7 @@ export async function writeCbe(
       ...(shareAlike ? { licenseNotice: "This resource includes text adapted from Wikimedia article(s). Attribution and source links are listed below. The adapted text and contributions to it are released under CC BY-SA 4.0: https://creativecommons.org/licenses/by-sa/4.0/. Changes were made; further sharing must preserve attribution and the same license. This does not imply KICD or KNEC approval." } : {}),
     };
   };
-  const hostKey = process.env.XAI_API_KEY?.trim();
+  const hostKey = process.env.MANUS_API_KEY?.trim();
   const attempts = writerAttempts(credentials, personalKey, hostKey);
   const timeoutMs = documentTimeout(groundedBrief);
   let lastProblem = "The writer did not finish.";
@@ -741,7 +742,7 @@ export async function writeCbe(
       const text = await retryProviderOnce(() => callProvider(attempt.provider, attempt.key, groundedBrief, userPrompt(groundedBrief), timeoutMs));
       const draft = parseModelJson(text);
       requireAiDocumentQuality(groundedBrief, draft);
-      const writer = attempt.provider === "grok" ? "Grok" : AI_PROVIDER_LABELS[attempt.provider];
+      const writer = attempt.provider === "manus" ? "Manus AI" : AI_PROVIDER_LABELS[attempt.provider];
       return { ...(draft as Record<string, unknown>), generationProvenance: provenance("ai", writer) };
     } catch (error) {
       lastProblem = safeWriterError(error);
@@ -756,50 +757,7 @@ export async function writeCbe(
     generationProvenance: {
       ...ready,
       label: "Written by the site generator",
-      notice: `AI was tried first. Every connected key failed (${lastProblem}). The site generator wrote this copy so the teacher still has a file. Add a Grok key with credits on Variables, then write the notes again. It is not an official KICD textbook or a KNEC paper.`,
+      notice: `AI was tried first. Every connected key failed (${lastProblem}). The site generator wrote this copy so the teacher still has a file. Ask the site owner to add or test a Manus AI key under Writer keys, then write the document again. It is not an official KICD textbook or a KNEC paper.`,
     },
   };
-}
-
-const CORRECTOR = `You correct Kenyan CBE documents so they match KICD curriculum-design quality.
-Keep the same JSON keys and the same number of weeks, lessons and questions.
-Fix only quality:
-- 3 specific learning outcomes for a 40-minute lesson, each starting "By the end of the lesson, the learner should be able to" plus an observable verb.
-- Key inquiry questions are open (How, Why, What happens if) and are not assessment items.
-- Learning experiences name what learners do in pairs or groups and what they record.
-- Notes keep worked steps, units and one Kenyan example. Add common mistakes if they are missing.
-- Revision answers and marking notes must match the question. Do not claim KICD or KNEC issued the paper.
-Return one JSON object only.`;
-
-export async function correctCbe(brief: Brief, draft: unknown, modelName?: string): Promise<unknown> {
-  const apiKey = process.env.XAI_API_KEY?.trim();
-  if (!apiKey) return draft;
-  const model = modelName || process.env.XAI_MODEL?.trim() || "grok-4.5";
-  try {
-    const response = await fetch("https://api.x.ai/v1/chat/completions", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
-      body: JSON.stringify({
-        model,
-        temperature: 0.2,
-        max_tokens: brief.kind === "scheme" ? 7000 : 4500,
-        response_format: { type: "json_object" },
-        messages: [
-          { role: "system", content: CORRECTOR },
-          {
-            role: "user",
-            content: `Document: ${brief.kind}. Grade ${brief.grade}. ${brief.subject}. Strand ${brief.strand}. Sub-strand ${brief.substrand}. Lesson length ${brief.lessonMinutes} minutes.\nCorrect this draft:\n${JSON.stringify(draft).slice(0, 12000)}`,
-          },
-        ],
-      }),
-      signal: AbortSignal.timeout(45_000),
-    });
-    if (!response.ok) return draft;
-    const payload = (await response.json()) as { choices?: { message?: { content?: unknown } }[] };
-    const text = messageText(payload.choices?.[0]?.message?.content);
-    if (!text.trim()) return draft;
-    return parseModelJson(text);
-  } catch {
-    return draft;
-  }
 }

@@ -111,13 +111,13 @@ function VariablesBody() {
         <p className="text-sm font-semibold tracking-wide text-leaf">School variables</p>
         <h1 className="font-display text-4xl">Keys and school details, saved on this site</h1>
         <p className="mt-2 max-w-3xl text-ink/80">
-          Grok on this site writes the schemes and notes. You do not paste a writer key here. Daraja, the school identity, and an optional database note are saved below.
+          Manus AI is the preferred writer for schemes and notes. You do not paste a writer key here; the owner can add it under Writer keys or configure MANUS_API_KEY on the server. Daraja, the school identity, and an optional database note are saved below.
         </p>
       </div>
       <Panel>
         <h2 className="font-display text-2xl">What is already on</h2>
         <ul className="mt-3 space-y-2 text-sm">
-          <li>Grok: {status?.grokReady ? "ready on this host. New schemes try Grok first." : "not available on this host yet. Structured drafts still save."}</li>
+          <li>Manus AI: {status?.manusReady ? "a host key is configured and is tried first." : "no host key is configured yet. Add a tested key under Writer keys; structured drafts still save."}</li>
           <li>Database in use: {status?.databaseBackend === "neon" ? "the host Postgres database." : "the built-in preview database. It keeps your work while this session is open."}</li>
           <li>Stored database URL: {status?.databaseUrlSaved ? "one is saved and hidden. It is a record only." : "none. The site keeps using the host database."}</li>
           <li>Daraja key: {status?.consumerKeyLast4 ? `saved, ending ${status.consumerKeyLast4}.` : "not saved yet."}</li>

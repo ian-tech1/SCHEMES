@@ -109,7 +109,7 @@ function PastPapersBody() {
     }
     const scope = paperScope(subject, grade);
     const kjsea = series.id === "junior" && grade === "Grade 9" && subject.toLowerCase().includes("math") && paperYear >= 2025;
-    setBusy("Grok is setting the paper…");
+    setBusy("Manus AI is preparing the paper…");
     const result = await generateDocumentQueued({
       kind: "exam",
       level: series.level,
@@ -153,7 +153,7 @@ function PastPapersBody() {
       doubleLesson: 0,
       homeworkDay: "",
       room: "",
-    }, (state) => setBusy(state === "queued" ? "Queued — waiting for Grok…" : "Grok is setting the paper…"));
+    }, (state) => setBusy(state === "queued" ? "Queued — waiting for Manus AI…" : "Manus AI is preparing the paper…"));
     if (!result.ok) {
       toast.error(result.error);
       setBusy("");
@@ -202,7 +202,7 @@ function PastPapersBody() {
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Practice papers" description="Grok writes a school practice paper in the shape teachers use for KPSEA, KJSEA and KCSE preparation, then saves the learner PDF and the teacher marking PDF on this phone. These are not official KNEC papers and they are not copies of a live paper." />
+      <PageHeader title="Practice papers" description="Manus AI writes a school practice paper in the shape teachers use for KPSEA, KJSEA and KCSE preparation, then saves the learner PDF and the teacher marking PDF on this phone. These are not official KNEC papers and they are not copies of a live paper." />
       <div className="grid gap-3 sm:grid-cols-2">
         {PRACTICE_SERIES.map((item) => (
           <button key={item.id} type="button" className={`rounded-2xl border p-4 text-left ${seriesId === item.id ? "border-leaf bg-leaf/10" : "border-line bg-card"}`} onClick={() => chooseSeries(item.id)}>

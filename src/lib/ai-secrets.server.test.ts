@@ -134,7 +134,7 @@ test("invalid dedicated key formats fail with actionable setup guidance", () => 
 test("provider status exposes counts only and never secret values", () => {
   const credentials = normalizeAiCredentials({ preferred: "grok", keys: { grok: ["private-key-1", "private-key-2"] } });
   const status = aiProviderStatus(credentials);
-  assert.equal(status.preferred, "grok");
+  assert.equal(status.preferred, "manus");
   assert.equal(status.configured.grok, true);
   assert.equal(status.keyCounts.grok, 2);
   assert.equal(status.keyCounts.manus, 0);

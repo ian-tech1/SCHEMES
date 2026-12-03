@@ -473,7 +473,7 @@ export async function saveAiProviderSettings(
               : /CLOUDFLARE_ACCOUNT_ID/i.test(detail)
                 ? "Add CLOUDFLARE_ACCOUNT_ID in the server environment before saving a Cloudflare key."
                 : /400|404|model/i.test(detail)
-                  ? "This key did not open a model for the writer you selected. Choose the matching writer (Grok, Gemini, Groq, and so on) and test again. A Gemini key will not pass a Grok test."
+                  ? "This key did not open a model for the writer you selected. Choose the matching provider and test again. Each provider requires its own key type."
                   : "The provider did not pass the connection test.";
           return { ok: false, error: `${AI_PROVIDER_LABELS[provider]} was not saved. ${safe}` };
         }
@@ -2331,7 +2331,7 @@ export async function diagnoseDesk(sql: Sql, userId: string): Promise<
       fixed: false,
     });
   }
-  const hostReady = Boolean(process.env.XAI_API_KEY?.trim());
+  const hostReady = Boolean(process.env.MANUS_API_KEY?.trim());
   let savedKeys = 0;
   try {
     const stored = await storedAiCredentials(sql);
@@ -2347,7 +2347,7 @@ export async function diagnoseDesk(sql: Sql, userId: string): Promise<
     });
   } else if (!hostReady) {
     items.push({
-      problem: "The site Grok key is missing. Saved admin keys are still used.",
+      problem: "The site Manus AI key is missing. Saved admin keys are still used.",
       solution: `${savedKeys} saved key${savedKeys === 1 ? "" : "s"} will be tried in order. Test them under Writer keys if a document fails.`,
       fixed: true,
     });

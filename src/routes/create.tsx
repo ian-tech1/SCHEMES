@@ -141,7 +141,7 @@ function IndependentCreateBody() {
         doubleLesson: 0,
         homeworkDay: "",
         room: "",
-      }, (state) => setProgress(state === "queued" ? "Queued — waiting for Grok…" : state === "processing" ? "Grok is writing this resource…" : "Saving your finished resource…"));
+      }, (state) => setProgress(state === "queued" ? "Queued — waiting for Manus AI…" : state === "processing" ? "Manus AI is writing this resource…" : "Saving your finished resource…"));
     } catch (err) {
       const message = err instanceof Error ? err.message : "The writing could not be queued.";
       setError(message);
