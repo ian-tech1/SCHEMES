@@ -842,7 +842,7 @@ function normalizeScheme(raw: unknown, input: GenInput, columns: string[]): Sche
   const rec = asRecord(raw);
   const span = input.weekTo - input.weekFrom + 1;
   const source = Array.isArray(rec.weeks) ? rec.weeks : [];
-  const weeks: SchemeWeek[] = source.slice(0, span).map((item, index) => {
+  let weeks: SchemeWeek[] = source.slice(0, span).map((item, index) => {
     const w = asRecord(item);
     return {
       week: input.weekFrom + index,
@@ -874,6 +874,31 @@ function normalizeScheme(raw: unknown, input: GenInput, columns: string[]): Sche
       assessment: input.assessmentMethods.join(" / "),
       lessonHints: [],
       homework: "",
+    });
+  }
+  if (input.includeTermClosingWeeks && span >= 3) {
+    weeks = weeks.map((week) => {
+      if (week.week === input.weekTo - 1) return {
+        ...week,
+        focus: "Revision and examination week",
+        outcomes: ["Recall and explain key learning from the term.", "Apply learned knowledge and skills to examination-style questions.", "Use feedback to identify areas for further revision."],
+        inquiry: ["How can we use what we learned this term to solve assessment questions?"],
+        experiences: ["Teacher reviews key concepts and clarifies common misconceptions.", "Learners complete examination-style practice and check their work.", "Teacher and learners review responses and note areas for further revision."],
+        assessment: "Review examination practice, accuracy and learner explanations to identify revision needs.",
+        lessonHints: Array.from({ length: input.lessonsPerWeek }, (_, index) => ["Recall and review key ideas", "Practise examination-style questions", "Complete timed assessment practice", "Review answers and feedback"][index % 4]!),
+        homework: "Revise the term's key learning and prepare for the end-of-term examination.",
+      };
+      if (week.week === input.weekTo) return {
+        ...week,
+        focus: "Revision and term closing",
+        outcomes: ["Summarise important learning from the term.", "Reflect on progress and identify a next learning step.", "Use feedback to set a goal for the next term."],
+        inquiry: ["Which learning from this term will be most useful next term, and why?"],
+        experiences: ["Learners revisit key ideas and ask final questions for clarification.", "Learners reflect on progress, review feedback and record one achievement.", "Teacher closes the term with learner feedback, next-step guidance and class reflection."],
+        assessment: "Check learner reflections and next-step goals; give final feedback and clarify follow-up support.",
+        lessonHints: Array.from({ length: input.lessonsPerWeek }, (_, index) => ["Revise and clarify", "Review feedback and progress", "Reflect on achievements", "Set next-term learning goals"][index % 4]!),
+        homework: "Complete a short reflection on one achievement and one goal for next term.",
+      };
+      return week;
     });
   }
   const lines = Array.isArray(rec.lessonLines) ? rec.lessonLines : [];
@@ -915,6 +940,29 @@ function normalizeScheme(raw: unknown, input: GenInput, columns: string[]): Sche
   });
   if (!lessons.length) throw new Error("The scheme came back without lessons. Please try again.");
   const checked = lessons.map((lesson) => {
+    const closureKind = input.includeTermClosingWeeks && lesson.week === input.weekTo - 1
+      ? "exam"
+      : input.includeTermClosingWeeks && lesson.week === input.weekTo
+        ? "closing"
+        : "";
+    if (closureKind) {
+      const examWeek = closureKind === "exam";
+      const focus = examWeek ? "Revision and examination" : "Revision and term closing";
+      return {
+        ...lesson,
+        strand: examWeek ? "Term revision" : "Term reflection",
+        substrand: focus,
+        outcomes: examWeek
+          ? ["Recall and explain key learning from the term.", "Apply learned knowledge and skills to examination-style questions.", "Use feedback to identify areas for further revision."]
+          : ["Summarise important learning from the term.", "Reflect on progress and identify a next learning step.", "Use feedback to set a goal for the next term."],
+        experiences: examWeek
+          ? ["Review key concepts and address common misconceptions.", "Complete examination-style practice and check answers.", "Review results with teacher feedback and record revision needs." ]
+          : ["Revisit key ideas and clarify final questions.", "Review feedback and record one learning achievement.", "Reflect on progress and set a goal for next term."],
+        inquiry: [examWeek ? "How can we apply this term's learning in an assessment?" : "Which learning from this term will help us next term, and why?"],
+        assessment: examWeek ? "Check examination practice and explanations to plan any final revision." : "Review the learner reflection and next-term goal; give closing feedback.",
+        homework: examWeek ? "Revise key learning and prepare for the end-of-term examination." : "Write one achievement and one goal for next term.",
+      };
+    }
     const topic = lesson.substrand || input.substrand;
     const links = polishLinks(lesson);
     return {
@@ -959,6 +1007,7 @@ function normalizeScheme(raw: unknown, input: GenInput, columns: string[]): Sche
     doubleLesson: input.doubleLesson,
     homeworkDay: input.homeworkDay,
     room: input.room,
+    includeTermClosingWeeks: input.includeTermClosingWeeks,
     generationProvenance: provenanceOf(raw),
   };
 }
@@ -1396,6 +1445,7 @@ export async function generateDocument(
     textbooks: bookCoverLine(fields.textbooks),
     assessmentMethods: fields.assessmentMethods,
     lessonMinutes: fields.lessonMinutes,
+    includeTermClosingWeeks: fields.includeTermClosingWeeks,
   };
 
   let body: SchemeBody | LessonBody | NotesBody | RevisionBody;

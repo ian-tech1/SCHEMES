@@ -44,6 +44,7 @@ export type Brief = {
   textbooks: string;
   assessmentMethods: string[];
   lessonMinutes: number;
+  includeTermClosingWeeks?: boolean;
   compact?: boolean;
   /**
    * A paper longer than one call can carry is written in parts. This says which
@@ -97,6 +98,9 @@ function schemeSchema(b: Brief): string {
     ...(b.includePcis ?? []).map((item) => `PCI: ${item}`),
   ];
   const requestedLinks = links.length ? `The teacher explicitly requested these optional labelled curriculum links under outcomes: ${links.join("; ")}. Include only when the activity genuinely connects.` : "Do not add optional core competencies, values or PCIs under the outcomes unless the teacher selected them.";
+  const closingWeeks = b.includeTermClosingWeeks
+    ? `Reserve week ${b.weekTo - 1} for revision and examination preparation/exam week, and week ${b.weekTo} for revision, learner reflection, feedback and term closing. These two weeks are not new-topic teaching weeks.`
+    : "";
   const lines = b.compact
     ? `Do not include lessonLines. Each lessonHints array must have exactly ${b.lessonsPerWeek} distinct lesson focuses.`
     : `Also return "lessonLines": an array of exactly ${total} structured lesson objects, in week order. Each week uses the next ${b.lessonsPerWeek} objects. Week ${b.weekFrom} is first. Do not invent a strand outside the selected plan.`;
@@ -128,6 +132,7 @@ Strand for every lesson: ${b.strand}. Main sub-strand: ${b.substrand}. ${slices}
 ${selected}
 ${curriculumAdaptation}
 ${requestedLinks}
+${closingWeeks}
 ${books} ${methods}
 Each lesson is ${b.lessonMinutes} minutes.
 ${lines}

@@ -115,6 +115,7 @@ function GenerateBody() {
   const [doubleLesson, setDoubleLesson] = useState(0);
   const [homeworkDay, setHomeworkDay] = useState("");
   const [room, setRoom] = useState("");
+  const [includeTermClosingWeeks, setIncludeTermClosingWeeks] = useState(false);
   const [appliedDefaults, setAppliedDefaults] = useState(false);
 
   useEffect(() => {
@@ -159,6 +160,7 @@ function GenerateBody() {
       if (body?.doubleLesson) setDoubleLesson(body.doubleLesson);
       if (body?.homeworkDay) setHomeworkDay(body.homeworkDay);
       if (body?.room) setRoom(body.room);
+      if (typeof body?.includeTermClosingWeeks === "boolean") setIncludeTermClosingWeeks(body.includeTermClosingWeeks);
       setColumnsReady(true);
     }).catch(() => undefined);
   }, [from]);
@@ -249,6 +251,7 @@ function GenerateBody() {
           doubleLesson,
           homeworkDay,
           room,
+          includeTermClosingWeeks,
         }, (state) => setNote(state === "queued" ? "Queued — waiting for Manus AI…" : state === "processing" ? "Manus AI is writing this scheme…" : "Saving your finished scheme…"));
       if (!result.ok) {
         setError(result.error);
@@ -438,11 +441,13 @@ function GenerateBody() {
 
       <TopicSelector subject={form.subject} grade={form.grade} term={form.term} value={topicSelections} onChange={setTopicSelections} />
       {(() => {
-        const slots = Math.max(1, (Number(form.weekTo) - Number(form.weekFrom) + 1) * Number(form.lessonsPerWeek || 1));
+        const weeks = Number(form.weekTo) - Number(form.weekFrom) + 1;
+        const teachingWeeks = Math.max(1, weeks - (includeTermClosingWeeks && weeks >= 3 ? 2 : 0));
+        const slots = teachingWeeks * Number(form.lessonsPerWeek || 1);
         const focuses = topicSelections.reduce((count, topic) => count + Math.max(1, topic.subtopics.length), 0);
         if (!focuses) return <p className="text-sm text-clay">Tick at least one topic. Every ticked subtopic gets its own lesson row.</p>;
         if (focuses > slots) return <p className="text-sm text-clay">You ticked {focuses} subtopics but this scheme has {slots} lesson rows. Add weeks, or untick some subtopics, so nothing is squeezed out.</p>;
-        return <p className="text-sm text-ink/70">{focuses} subtopic{focuses === 1 ? "" : "s"} across {slots} lessons. Spare lessons split a subtopic instead of leaving a blank row.</p>;
+        return <p className="text-sm text-ink/70">{focuses} subtopic{focuses === 1 ? "" : "s"} across {slots} teaching lessons{includeTermClosingWeeks && weeks >= 3 ? " (the final two weeks are reserved for revision, examination and closing)" : ""}. Spare lessons split a subtopic instead of leaving a blank row.</p>;
       })()}
 
       <Panel className="space-y-3">
@@ -519,6 +524,16 @@ function GenerateBody() {
             First 5 weeks
           </button>
         </div>
+        <label className={`flex min-h-12 items-start gap-2 rounded-xl border p-3 text-sm sm:col-span-2 ${Number(form.weekTo) - Number(form.weekFrom) + 1 >= 3 ? "border-leaf/40 bg-leaf/5" : "border-line bg-paper text-ink/60"}`}>
+          <input
+            type="checkbox"
+            className="mt-1"
+            checked={includeTermClosingWeeks}
+            disabled={Number(form.weekTo) - Number(form.weekFrom) + 1 < 3}
+            onChange={(event) => setIncludeTermClosingWeeks(event.target.checked)}
+          />
+          <span><strong>Automatically add the final two weeks</strong><br />Week {Math.max(Number(form.weekFrom), Number(form.weekTo) - 1)}: revision and examination week. Week {form.weekTo}: revision, reflection and term closing. Requires at least three selected weeks.</span>
+        </label>
       </Panel>
 
       <Panel className="space-y-3">
@@ -717,7 +732,7 @@ function GenerateBody() {
         </p>
       </Panel>
       <div className="rounded-xl border border-line bg-paper p-3 text-sm" aria-live="polite"><p className="font-semibold">Ready to write</p><ul className="mt-1 grid gap-1 sm:grid-cols-2">{checklist.map((item) => <li key={item.label} className={item.ready ? "text-leaf" : "text-clay"}>{item.ready ? "✓" : "○"} {item.label}: {item.ready ? "ready" : "needs attention"}</li>)}</ul><p className="sr-only" role="status">{checklistReady ? "All generation checklist items are ready." : "Some generation checklist items need attention."}</p></div>
-      <div className="rounded-xl border border-line bg-paper p-3 text-sm"><p className="font-semibold">Before you write</p><ul className="mt-1 list-disc space-y-1 pl-5 text-ink/75"><li>{form.grade} · {form.subject} · {form.term} {form.year}</li><li>Weeks {form.weekFrom}–{form.weekTo}, {form.lessonsPerWeek} lesson{form.lessonsPerWeek === 1 ? "" : "s"} per week</li><li>{columns.length} table columns, {books.length} textbook{books.length === 1 ? "" : "s"} and {topicSelections.length} selected topic{topicSelections.length === 1 ? "" : "s"}</li></ul></div>
+      <div className="rounded-xl border border-line bg-paper p-3 text-sm"><p className="font-semibold">Before you write</p><ul className="mt-1 list-disc space-y-1 pl-5 text-ink/75"><li>{form.grade} · {form.subject} · {form.term} {form.year}</li><li>Weeks {form.weekFrom}–{form.weekTo}, {form.lessonsPerWeek} lesson{form.lessonsPerWeek === 1 ? "" : "s"} per week</li>{includeTermClosingWeeks && Number(form.weekTo) - Number(form.weekFrom) + 1 >= 3 ? <li>Final two weeks: revision and examination; then revision, reflection and term closing</li> : null}<li>{columns.length} table columns, {books.length} textbook{books.length === 1 ? "" : "s"} and {topicSelections.length} selected topic{topicSelections.length === 1 ? "" : "s"}</li></ul></div>
       <button type="submit" className={buttonClass("leaf")} disabled={busy || incomplete || !checklistReady} aria-busy={busy}>
         {busy ? note : "Write the scheme"}
       </button>

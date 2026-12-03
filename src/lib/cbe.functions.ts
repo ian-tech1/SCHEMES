@@ -166,6 +166,7 @@ function cleanGen(input: unknown): GenInput {
     doubleLesson: clampCount(raw.doubleLesson, 6),
     homeworkDay: clip(raw.homeworkDay, 20),
     room: clip(raw.room, 40),
+    includeTermClosingWeeks: kind === "scheme" && Boolean(raw.includeTermClosingWeeks) && weekTo - weekFrom + 1 >= 3,
   };
 }
 
@@ -895,4 +896,3 @@ export const clearWriterKey = createServerFn({ method: "POST" })
     const { clearTeacherWriterKey } = await import("@/lib/teacher-writer.server");
     return clearTeacherWriterKey(await db(), context.userId);
   });
-

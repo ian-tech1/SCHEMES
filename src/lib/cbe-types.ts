@@ -303,6 +303,7 @@ export type SchemeBody = {
   doubleLesson: number;
   homeworkDay: string;
   room: string;
+  includeTermClosingWeeks?: boolean;
   topicSelections?: TopicSelection[];
   qualityReport?: PlanningQualityReport;
   generationProvenance?: GenerationProvenance;
@@ -428,6 +429,7 @@ export type GenInput = {
   doubleLesson: number;
   homeworkDay: string;
   room: string;
+  includeTermClosingWeeks?: boolean;
 };
 
 export type PaymentRow = {
