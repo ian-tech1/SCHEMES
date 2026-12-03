@@ -112,7 +112,7 @@ export function AiKeysAdmin({ verified }: { verified: boolean }) {
     <Panel className="space-y-4">
       <div>
         <h2 className="font-display text-2xl">Writer keys</h2>
-        <p className="mt-1 text-sm text-ink/75">Manus AI is the preferred writing engine. The site tries its server key first, then tested keys saved here. If every AI key fails, the site generator still writes a downloadable document from the topics you selected. Paste one key, or several keys (one per line). Each key is tested before it is stored. You can keep {MAX_API_KEYS_PER_PROVIDER} keys for each writer.</p>
+        <p className="mt-1 text-sm text-ink/75">Manus AI is the preferred writing engine. The server tries the host and saved keys in order and continues through every configured key before falling back. If all remote writers fail, the structured generator saves a classroom draft; open <a className="font-semibold text-leaf underline" href="/local-generate">Local AI</a> to write with an on-device browser model. Paste one key, or several keys (one per line). Each key is tested before storage. You can keep {MAX_API_KEYS_PER_PROVIDER} keys for each writer.</p>
       </div>
       {note ? <p className="rounded-lg bg-gold/15 p-3 text-sm">{note}</p> : null}
       <Field label="Search writers">
@@ -145,7 +145,7 @@ export function AiKeysAdmin({ verified }: { verified: boolean }) {
       <ul className="grid gap-2 text-sm sm:grid-cols-2">
         {shown.map((item) => <li key={item} className="rounded-lg bg-paper px-3 py-2"><span className="font-semibold">{AI_PROVIDER_LABELS[item]}</span> · {status?.keyCounts[item] ?? 0} of {MAX_API_KEYS_PER_PROVIDER}</li>)}
       </ul>
-      <p className="text-xs text-ink/65">Cloudflare also needs CLOUDFLARE_ACCOUNT_ID in the server environment. A free-tier key can still run out of quota; the next saved key is tried automatically. If every key fails, the site generator still writes the document. Do not paste a key you do not control.</p>
+      <p className="text-xs text-ink/65">Cloudflare also needs CLOUDFLARE_ACCOUNT_ID in the server environment. A free-tier key can still run out of quota; the next configured key is tried automatically. Keys are tried sequentially, avoiding unnecessary parallel requests and charges. Do not paste a key you do not control.</p>
     </Panel>
   );
 }

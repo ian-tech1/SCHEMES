@@ -129,6 +129,32 @@ test("site provider key ring supplies a host-configured key", async () => {
   assert.deepEqual(seen, ["Bearer site-groq-key"]);
 });
 
+test("writer tries every host and saved provider key beyond the old sixteen-attempt cap", async () => {
+  const hostKeys = Array.from({ length: 12 }, (_, index) => `host-groq-key-${index + 1}`);
+  const savedKeys = Array.from({ length: 6 }, (_, index) => `saved-groq-key-${index + 1}`);
+  process.env.AI_PROVIDER_KEYS_JSON = JSON.stringify({ groq: hostKeys });
+  const seen: string[] = [];
+  globalThis.fetch = async (_input, init) => {
+    const key = new Headers(init?.headers).get("authorization") ?? "";
+    seen.push(key);
+    if (seen.length < 18) return new Response("unauthorized", { status: 401 });
+    return response("Last configured key wrote the chapter");
+  };
+
+  const result = await writeCbe(brief, {
+    preferred: "groq",
+    keys: { groq: savedKeys },
+    collaborativeReview: false,
+  }) as { summary: string };
+
+  assert.match(result.summary, /^Last configured key/);
+  assert.equal(seen.length, 18);
+  assert.equal(seen[0], "Bearer host-groq-key-1");
+  assert.equal(seen[11], "Bearer host-groq-key-12");
+  assert.equal(seen[12], "Bearer saved-groq-key-1");
+  assert.equal(seen[17], "Bearer saved-groq-key-6");
+});
+
 test("a failed site Manus key skips legacy Grok keys and falls through to a saved provider", async () => {
   process.env.MANUS_API_KEY = "host-manus-key";
   const seen: string[] = [];

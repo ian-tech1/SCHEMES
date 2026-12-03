@@ -2,7 +2,9 @@ import { useEffect, useState, type FormEvent } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { AppShell } from "@/components/shell";
 import { buttonClass, fieldClass, Field, Panel } from "@/components/bits";
+import { AiKeysAdmin } from "@/components/ai-keys-admin";
 import { getIntegrationSettings, saveIntegrationSettings } from "@/lib/integration.functions";
+import { adminDeskStatus } from "@/lib/cbe.functions";
 import type { IntegrationPublic } from "@/lib/integration-vars.server";
 
 export const Route = createFileRoute("/variables")({
@@ -22,6 +24,7 @@ function VariablesBody() {
   const [status, setStatus] = useState<IntegrationPublic | null>(null);
   const [error, setError] = useState("");
   const [accessDenied, setAccessDenied] = useState(false);
+  const [deskVerified, setDeskVerified] = useState(false);
   const [saved, setSaved] = useState("");
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useState({
@@ -44,6 +47,7 @@ function VariablesBody() {
   });
 
   useEffect(() => {
+    adminDeskStatus().then((desk) => setDeskVerified(desk.verified)).catch(() => setDeskVerified(false));
     getIntegrationSettings()
       .then((next) => {
         setStatus(next);
@@ -111,13 +115,13 @@ function VariablesBody() {
         <p className="text-sm font-semibold tracking-wide text-leaf">School variables</p>
         <h1 className="font-display text-4xl">Keys and school details, saved on this site</h1>
         <p className="mt-2 max-w-3xl text-ink/80">
-          Manus AI is the preferred writer for schemes and notes. You do not paste a writer key here; the owner can add it under Writer keys or configure MANUS_API_KEY on the server. Daraja, the school identity, and an optional database note are saved below.
+          Remote AI writers are tried first, using every configured key in order. When all remote keys fail, the browser-based Local AI writer is available at Local AI; the structured generator also preserves a classroom draft. Manage tested provider keys below. Daraja, school identity, and an optional database note are saved here.
         </p>
       </div>
       <Panel>
         <h2 className="font-display text-2xl">What is already on</h2>
         <ul className="mt-3 space-y-2 text-sm">
-          <li>Manus AI: {status?.manusReady ? "a host key is configured and is tried first." : "no host key is configured yet. Add a tested key under Writer keys; structured drafts still save."}</li>
+          <li>Manus AI: {status?.manusReady ? "a host key is configured and is tried first." : "no host key is configured yet. Add a tested key in AI provider keys below."}</li>
           <li>Database in use: {status?.databaseBackend === "neon" ? "the host Postgres database." : "the built-in preview database. It keeps your work while this session is open."}</li>
           <li>Stored database URL: {status?.databaseUrlSaved ? "one is saved and hidden. It is a record only." : "none. The site keeps using the host database."}</li>
           <li>Daraja key: {status?.consumerKeyLast4 ? `saved, ending ${status.consumerKeyLast4}.` : "not saved yet."}</li>
@@ -125,6 +129,8 @@ function VariablesBody() {
       </Panel>
       {error ? <p className="rounded-xl border border-clay bg-card px-4 py-3 text-sm text-clay">{error}</p> : null}
       {saved ? <p className="rounded-xl border border-leaf bg-card px-4 py-3 text-sm text-leaf">{saved}</p> : null}
+      <AiKeysAdmin verified={deskVerified} />
+      {!deskVerified ? <p className="text-sm text-ink/70">To add or change AI provider keys, sign in to the administrator desk first. Keys are tested before saving and stored encrypted; they are never shown again.</p> : null}
       <Panel className="border-leaf/30 bg-leaf/5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div><p className="eyebrow text-leaf">SECURE SIGN-IN</p><h2 className="font-display text-2xl">Google account sign-in</h2><p className="mt-2 max-w-2xl text-sm text-ink/75">Google OAuth is deliberately configured as a deployment secret, not as a normal school variable. This prevents an admin screen or browser bundle from exposing the client secret.</p></div>

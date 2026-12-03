@@ -734,7 +734,7 @@ function writerAttempts(credentials: AiProviderCredentials, personalKey: string 
     for (const key of hostKeys[provider] ?? []) push(provider, key, `${AI_PROVIDER_LABELS[provider]} on this site`);
     for (const key of credentials.keys[provider] ?? []) push(provider, key, AI_PROVIDER_LABELS[provider]);
   }
-  return attempts.slice(0, 16);
+  return attempts;
 }
 
 export async function writeCbe(

@@ -144,6 +144,7 @@ function GenerationNotice({ value }: { value?: GenerationProvenance }) {
     <aside className={`rounded-xl border px-4 py-3 text-sm ${local ? "border-gold bg-gold/10" : "border-leaf/30 bg-leaf/5"}`} aria-label="Generation source and review information">
       <p className="font-semibold text-ink">{value.label}</p>
       <p className="mt-1 text-ink/80">{value.notice}</p>
+      {value.mode === "web-assisted-local" ? <p className="mt-2"><a href="/local-generate" className="font-semibold text-leaf underline">Open the on-device Local AI writer</a><span className="text-ink/70"> to create a browser-model draft without provider keys.</span></p> : null}
       {value.sources.length ? (
         <details className="mt-2">
           <summary className="cursor-pointer font-semibold">Sources and reuse terms ({value.sources.length})</summary>
