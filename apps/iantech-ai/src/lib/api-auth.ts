@@ -1,42 +1,85 @@
 import { randomUUID } from "node:crypto";
-import { rows, execute } from "@/lib/db";
+import { rows, withTransaction } from "@/lib/db";
 import { apiKeyEqual, hashPlatformKey } from "@/lib/crypto";
 
-export type ApiKeyContext = { id: string; name: string; createdBy: string; permissions: string[]; requestId: string };
-type KeyRow = { id: string; key_hash: string; name: string; permissions: string | string[]; created_by: string; revoked_at: Date | null; expires_at: Date | null; requests_per_day: number; tokens_per_month: number };
+type ApiKeyContext = { id: string; name: string; createdBy: string; permissions: string[]; requestId: string };
+type KeyRow = { id: string; key_hash: string; name: string; permissions: string | string[]; created_by: string; revoked_at: Date | null; expires_at: Date | string | null };
 
-export async function authenticateApiKey(request: Request, permission: string): Promise<ApiKeyContext | Response> {
+export function estimateTokenReservation(input: unknown, maxCompletionTokens = 0): number {
+  const promptBytes = Buffer.byteLength(JSON.stringify(input ?? ""), "utf8");
+  return Math.max(0, Math.ceil(promptBytes) + Math.max(0, Math.floor(maxCompletionTokens)));
+}
+
+function errorResponse(message: string, code: string, status: number, headers: Record<string, string> = {}) {
+  return new Response(JSON.stringify({ error: { message, code } }), { status, headers: { "content-type": "application/json", ...headers } });
+}
+
+export async function authenticateApiKey(request: Request, permission: string, reservedTokens = 0): Promise<ApiKeyContext | Response> {
   const auth = request.headers.get("authorization") || "";
   const token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
-  if (!token.startsWith("ITAI_") || token.length < 40) return new Response(JSON.stringify({ error: { message: "A valid IAN TECH AI bearer key is required.", code: "invalid_api_key" } }), { status: 401, headers: { "content-type": "application/json", "www-authenticate": "Bearer" } });
+  if (!token.startsWith("ITAI_") || token.length < 40) return errorResponse("A valid IAN TECH AI bearer key is required.", "invalid_api_key", 401, { "www-authenticate": "Bearer" });
+  if (!Number.isSafeInteger(reservedTokens) || reservedTokens < 0 || reservedTokens > 1_000_000_000) return errorResponse("Invalid token reservation.", "invalid_request", 400);
+
   const prefix = token.slice(0, 14);
-  const matches = await rows<KeyRow>("SELECT id,key_hash,name,permissions,created_by,revoked_at,expires_at,requests_per_day,tokens_per_month FROM api_keys WHERE key_prefix=? LIMIT 1", [prefix]);
+  const matches = await rows<KeyRow>("SELECT id,key_hash,name,permissions,created_by,revoked_at,expires_at FROM api_keys WHERE key_prefix=? LIMIT 1", [prefix]);
   const row = matches[0];
-  const calculated = hashPlatformKey(token);
-  if (!row || !apiKeyEqual(row.key_hash, calculated) || row.revoked_at || (row.expires_at && new Date(row.expires_at).getTime() <= Date.now())) {
-    return new Response(JSON.stringify({ error: { message: "The API key is invalid, expired or revoked.", code: "invalid_api_key" } }), { status: 401, headers: { "content-type": "application/json", "www-authenticate": "Bearer" } });
+  if (!row || !apiKeyEqual(row.key_hash, hashPlatformKey(token)) || row.revoked_at || (row.expires_at && new Date(row.expires_at).getTime() <= Date.now())) {
+    return errorResponse("The API key is invalid, expired or revoked.", "invalid_api_key", 401, { "www-authenticate": "Bearer" });
   }
   let permissions: string[] = [];
   try { permissions = Array.isArray(row.permissions) ? row.permissions : JSON.parse(row.permissions); } catch { permissions = []; }
-  if (!permissions.includes(permission) && !permissions.includes("*")) return new Response(JSON.stringify({ error: { message: "This key is not permitted to call this endpoint.", code: "permission_denied" } }), { status: 403, headers: { "content-type": "application/json" } });
+  if (!permissions.includes(permission) && !permissions.includes("*")) return errorResponse("This key is not permitted to call this endpoint.", "permission_denied", 403);
 
-  const quotas = await rows<{ requests: number; tokens: number }>(
-    "SELECT SUM(CASE WHEN created_at >= UTC_DATE() THEN 1 ELSE 0 END) AS requests, SUM(CASE WHEN created_at >= DATE_FORMAT(UTC_TIMESTAMP(), '%Y-%m-01') THEN prompt_tokens+completion_tokens ELSE 0 END) AS tokens FROM usage_events WHERE api_key_id=?",
-    [row.id],
-  );
-  const current = quotas[0] || { requests: 0, tokens: 0 };
-  if (Number(current.requests || 0) >= row.requests_per_day) return new Response(JSON.stringify({ error: { message: "Daily request quota exceeded.", code: "rate_limit_exceeded" } }), { status: 429, headers: { "content-type": "application/json", "retry-after": "3600" } });
-  if (Number(current.tokens || 0) >= row.tokens_per_month) return new Response(JSON.stringify({ error: { message: "Monthly token quota exceeded.", code: "quota_exceeded" } }), { status: 429, headers: { "content-type": "application/json" } });
-  await execute("UPDATE api_keys SET last_used_at=UTC_TIMESTAMP() WHERE id=?", [row.id]);
-  return { id: row.id, name: row.name, createdBy: row.created_by, permissions, requestId: randomUUID() };
+  const requestId = randomUUID();
+  const decision = await withTransaction(async (connection) => {
+    // Recover tokens from abandoned work before reserving more monthly capacity.
+    const [expiredRows] = await connection.execute("SELECT request_id,CASE WHEN created_at>=DATE_FORMAT(UTC_TIMESTAMP(),'%Y-%m-01') THEN reserved_tokens ELSE 0 END AS reserved_tokens FROM api_key_quota_reservations WHERE api_key_id=? AND created_at < UTC_TIMESTAMP() - INTERVAL 10 MINUTE FOR UPDATE", [row.id]);
+    const expired = expiredRows as { request_id: string; reserved_tokens: number }[];
+    if (expired.length) {
+      const abandonedTokens = expired.reduce((sum, item) => sum + Number(item.reserved_tokens || 0), 0);
+      await connection.execute("UPDATE api_keys SET quota_month_tokens=IF(quota_month=DATE_FORMAT(UTC_TIMESTAMP(),'%Y-%m'),GREATEST(quota_month_tokens-?,0),quota_month_tokens) WHERE id=?", [abandonedTokens, row.id]);
+      await connection.execute("DELETE FROM api_key_quota_reservations WHERE api_key_id=? AND created_at < UTC_TIMESTAMP() - INTERVAL 10 MINUTE", [row.id]);
+    }
+
+    // A single conditional UPDATE is the quota gate: concurrent requests must serialize on this key row.
+    const [result] = await connection.execute(
+      "UPDATE api_keys SET quota_daily_requests=IF(quota_day=UTC_DATE(),quota_daily_requests+1,1),quota_day=UTC_DATE(),quota_month_tokens=IF(quota_month=DATE_FORMAT(UTC_TIMESTAMP(),'%Y-%m'),quota_month_tokens+?,?),quota_month=DATE_FORMAT(UTC_TIMESTAMP(),'%Y-%m'),last_used_at=UTC_TIMESTAMP() WHERE id=? AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>UTC_TIMESTAMP()) AND (quota_day IS NULL OR quota_day<>UTC_DATE() OR quota_daily_requests<requests_per_day) AND (quota_month IS NULL OR quota_month<>DATE_FORMAT(UTC_TIMESTAMP(),'%Y-%m') OR quota_month_tokens+?<=tokens_per_month)",
+      [reservedTokens, reservedTokens, row.id, reservedTokens],
+    );
+    if ((result as { affectedRows: number }).affectedRows) {
+      await connection.execute("INSERT INTO api_key_quota_reservations (request_id,api_key_id,reserved_tokens) VALUES (?,?,?)", [requestId, row.id, reservedTokens]);
+      return { error: null as null };
+    }
+    const [states] = await connection.execute("SELECT revoked_at,expires_at,requests_per_day,tokens_per_month,quota_day,quota_daily_requests,quota_month,quota_month_tokens FROM api_keys WHERE id=?", [row.id]);
+    const state = (states as { revoked_at: Date | null; expires_at: Date | string | null; requests_per_day: number; tokens_per_month: number; quota_day: Date | string | null; quota_daily_requests: number; quota_month: string | null; quota_month_tokens: number }[])[0];
+    if (!state || state.revoked_at || (state.expires_at && new Date(state.expires_at).getTime() <= Date.now())) return { error: "invalid" as const };
+    if (state.quota_day && new Date(state.quota_day).toISOString().slice(0, 10) === new Date().toISOString().slice(0, 10) && Number(state.quota_daily_requests) >= Number(state.requests_per_day)) return { error: "rate_limit" as const };
+    return { error: "token_limit" as const };
+  });
+
+  if (decision.error === "invalid") return errorResponse("The API key is invalid, expired or revoked.", "invalid_api_key", 401, { "www-authenticate": "Bearer" });
+  if (decision.error === "rate_limit") return errorResponse("Daily request quota exceeded.", "rate_limit_exceeded", 429, { "retry-after": "3600" });
+  if (decision.error === "token_limit") return errorResponse("Monthly token quota would be exceeded by this request.", "quota_exceeded", 429);
+  return { id: row.id, name: row.name, createdBy: row.created_by, permissions, requestId };
 }
 
 export async function recordUsage(input: {
   requestId: string; keyId?: string | null; userId?: string | null; provider?: string; model?: string; endpoint: string;
   promptTokens?: number; completionTokens?: number; estimatedCostUsd?: number; success: boolean; errorCode?: string;
 }) {
-  await execute(
-    "INSERT INTO usage_events (request_id,api_key_id,user_id,provider,model,endpoint,prompt_tokens,completion_tokens,estimated_cost_usd,success,error_code) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-    [input.requestId, input.keyId || null, input.userId || null, input.provider || "", input.model || "", input.endpoint.slice(0, 100), input.promptTokens || 0, input.completionTokens || 0, input.estimatedCostUsd || 0, input.success ? 1 : 0, (input.errorCode || "").slice(0, 64)],
-  );
+  await withTransaction(async (connection) => {
+    const [reservations] = await connection.execute("SELECT api_key_id,reserved_tokens FROM api_key_quota_reservations WHERE request_id=? FOR UPDATE", [input.requestId]);
+    const reservation = (reservations as { api_key_id: string; reserved_tokens: number }[])[0];
+    const promptTokens = Math.max(0, Math.floor(input.promptTokens || 0));
+    const completionTokens = Math.max(0, Math.floor(input.completionTokens || 0));
+    await connection.execute(
+      "INSERT INTO usage_events (request_id,api_key_id,user_id,provider,model,endpoint,prompt_tokens,completion_tokens,estimated_cost_usd,success,error_code) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+      [input.requestId, input.keyId || null, input.userId || null, input.provider || "", input.model || "", input.endpoint.slice(0, 100), promptTokens, completionTokens, input.estimatedCostUsd || 0, input.success ? 1 : 0, (input.errorCode || "").slice(0, 64)],
+    );
+    if (reservation) {
+      const actualTokens = promptTokens + completionTokens;
+      await connection.execute("UPDATE api_keys SET quota_month_tokens=IF(quota_month=DATE_FORMAT(UTC_TIMESTAMP(),'%Y-%m'),GREATEST(quota_month_tokens-?,0)+?,?) WHERE id=?", [Number(reservation.reserved_tokens), actualTokens, actualTokens, reservation.api_key_id]);
+      await connection.execute("DELETE FROM api_key_quota_reservations WHERE request_id=?", [input.requestId]);
+    }
+  });
 }

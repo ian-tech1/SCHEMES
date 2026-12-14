@@ -27,7 +27,7 @@ async function getProviders(providerId?: number): Promise<ProviderRow[]> {
   if (providerId && !configured.some((provider) => provider.id === providerId)) {
     throw Object.assign(new Error("The requested provider is not configured or enabled."), { status: 400 });
   }
-  return providerId ? [...configured].sort((a, b) => Number(b.id === providerId) - Number(a.id === providerId)) : configured;
+  return providerId ? configured.filter((provider) => provider.id === providerId) : configured;
 }
 
 export async function listConfiguredModels() {

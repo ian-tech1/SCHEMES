@@ -2,13 +2,11 @@
 
 Base path: `/api/v1`. JSON endpoints accept `application/json`. Protected endpoints require `Authorization: Bearer ITAI_…`. Never put an API key in a URL or browser bundle.
 
-## Health
+## Health and models
 
 `GET /api/v1/health` is public and returns only high-level service and database readiness. It does not return provider credentials, connection strings, or personal data.
 
-## Models
-
-`GET /api/v1/models` requires `models:read` and returns configured model IDs together with the provider that serves each model.
+`GET /api/v1/models` requires `models:read` and returns configured model IDs together with the provider configuration that serves each model.
 
 ## Chat completions
 
@@ -24,7 +22,7 @@ Base path: `/api/v1`. JSON endpoints accept `application/json`. Protected endpoi
 }
 ```
 
-Responses use an OpenAI-compatible choice/message envelope, plus `provider`, `model`, request ID and usage. The configured upstream remains explicitly identified. Streaming returns server-sent provider data when available.
+Responses use an OpenAI-compatible choice/message envelope, plus `provider`, `model`, request ID and usage. Supply `provider_id` to select one configured provider; otherwise the platform tries matching enabled providers in ascending `failoverPriority`, retrying eligible upstream failures. Streaming returns server-sent events and includes `x-conversation-id`; reuse `conversation_id` on a later request to append to that key-owned conversation.
 
 ## Document generation
 
@@ -46,22 +44,17 @@ Responses use an OpenAI-compatible choice/message envelope, plus `provider`, `mo
 
 Supported types: `scheme`, `lesson-plan`, `notes`, `revision`, `examination`, `marking-scheme`, `report`, `school-document`. The response includes a structured document, provider/model identity, token usage, and review notes. Generated educational content must be checked by a qualified teacher; generated practice papers are not official examination papers.
 
-## Usage
+`POST /api/v1/generate/{type}` is available for every supported type and accepts the same fields, with `type` fixed by the URL.
 
-`GET /api/v1/usage` requires `usage:read` and returns usage attributable to the calling key only.
+## Usage, quotas and errors
 
-## Error format
+`GET /api/v1/usage` requires `usage:read` and returns usage attributable to the calling key only. Machine keys have an administrator-configured daily request cap and monthly token cap. Concurrent API requests reserve their estimated prompt and completion budget atomically; completed requests replace the reservation with recorded usage, and stale reservations expire after ten minutes.
 
 ```json
-{"error":{"message":"Daily request quota exceeded.","type":"invalid_request_error","code":"rate_limit_exceeded"}}
+{"error":{"message":"Daily request quota exceeded.","code":"rate_limit_exceeded"}}
 ```
 
-HTTP 401 means missing/invalid/revoked/expired key, 403 means the key lacks permission, 429 means a configured limit is reached, 422 means the request is invalid, and 5xx indicates server/provider failure. Responses include bounded error text; they never include stored secrets.
-
-
-## Typed generation
-
-`POST /api/v1/generate/{type}` is available for each supported type: `scheme`, `lesson-plan`, `notes`, `revision`, `examination`, `marking-scheme`, `report`, and `school-document`. It accepts the same fields as `/generate`, with `type` fixed by the URL.
+HTTP 400 means malformed or invalid input, 401 means missing/invalid/revoked/expired key, 403 means the key lacks permission, 404 means an owned resource was not found, 429 means a configured limit is reached, and 5xx indicates server/provider failure. Responses include bounded error text; they never include stored secrets.
 
 ## Document exports
 
@@ -69,4 +62,4 @@ A successful generation response includes an `id`. Download a document generated
 
 ## Knowledge search
 
-`POST /api/v1/knowledge/search` requires `knowledge:search` and accepts `{ "query": "...", "collectionIds": ["<uuid>"], "taskType": "lesson-plan", "limit": 5 }`. Results are ranked from indexed source chunks. The collection task allowlist is checked server-side. Generation requests may include `collectionIds` only when the key also has `knowledge:search`.
+`POST /api/v1/knowledge/search` requires `knowledge:search` and accepts `{ "query": "...", "collectionIds": ["<uuid>"], "taskType": "lesson-plan", "limit": 5 }`. Results are ranked from indexed source chunks. The collection task allowlist and key owner's collection ownership are enforced server-side. Generation requests may include `collectionIds` only when the key also has `knowledge:search`; profile-linked collections are subject to the same owner check.

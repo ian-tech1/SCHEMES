@@ -35,6 +35,12 @@ export function assertSafeProviderBaseUrl(raw: string): URL {
   return url;
 }
 
+export function assertPublicResolvedAddresses(addresses: { address: string; family: number }[]): void {
+  if (!addresses.length || addresses.some((entry) => !isPublicAddress(entry.address))) {
+    throw new Error("Provider hostname resolves to a private or non-public address.");
+  }
+}
+
 export async function createPinnedProviderDispatcher(raw: string): Promise<{ url: URL; dispatcher: Agent }> {
   const url = assertSafeProviderBaseUrl(raw);
   const hostname = normalizedHostname(url);
@@ -49,9 +55,7 @@ export async function createPinnedProviderDispatcher(raw: string): Promise<{ url
       throw new Error("Provider hostname could not be resolved safely.");
     }
   }
-  if (!addresses.length || addresses.some((entry) => !isPublicAddress(entry.address))) {
-    throw new Error("Provider hostname resolves to a private or non-public address.");
-  }
+  assertPublicResolvedAddresses(addresses);
 
   let next = 0;
   type LookupCallback = (error: NodeJS.ErrnoException | null, address: string | { address: string; family: number }[], family?: number) => void;
