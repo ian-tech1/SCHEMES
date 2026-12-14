@@ -4,11 +4,15 @@ import pg from "pg";
 
 const { Client } = pg;
 
+function normalizeConnectionString(raw: string) {
+  return raw.replace(/([?&]sslmode=)(prefer|require|verify-ca)(?=(&|$))/i, "$1verify-full");
+}
+
 async function main() {
   const raw = process.env.DATABASE_URL?.trim();
   if (!raw) throw new Error("DATABASE_URL is required to run migrations.");
   if (!/^postgres(?:ql)?:/i.test(raw)) throw new Error("DATABASE_URL must be a PostgreSQL URL.");
-  const client = new Client({ connectionString: raw, ssl: process.env.DATABASE_SSL === "false" ? false : { rejectUnauthorized: true } });
+  const client = new Client({ connectionString: normalizeConnectionString(raw), ssl: process.env.DATABASE_SSL === "false" ? false : { rejectUnauthorized: true } });
   await client.connect();
   try {
     await client.query("CREATE TABLE IF NOT EXISTS schema_migrations (name VARCHAR(190) PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP)");

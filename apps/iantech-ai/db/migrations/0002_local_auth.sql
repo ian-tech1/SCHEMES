@@ -1,0 +1,7 @@
+CREATE TABLE IF NOT EXISTS local_credentials (
+  user_id VARCHAR(191) PRIMARY KEY,
+  password_hash TEXT NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT fk_local_credentials_user FOREIGN KEY (user_id) REFERENCES app_users(user_id) ON DELETE CASCADE
+);
