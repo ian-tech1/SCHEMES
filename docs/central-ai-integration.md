@@ -24,10 +24,14 @@ MANUS_PROJECT_ID=<OAuth project id>
 MANUS_OAUTH_PORTAL_URL=<OAuth portal URL>
 MANUS_OAUTH_API_URL=<OAuth API URL>
 MANUS_JWT_SECRET=<platform JWT validation secret>
+GOOGLE_CLIENT_ID=<server-only Google OAuth client ID>
+GOOGLE_CLIENT_SECRET=<server-only Google OAuth client secret>
 APP_PUBLIC_ORIGIN=https://<central-ai-domain>
 ```
 
 Run `npm run db:migrate` once against the verified dedicated production database before serving traffic. Do not commit `.env.local`, provider keys or platform API keys.
+
+Authentication supports Manus OAuth when its platform variables are available, Google OAuth through `/api/auth/google/callback`, and a standalone administrator account. Standalone setup is one-time, requires `ADMIN_SETUP_SECRET`, and stores only a salted scrypt password hash. For Google OAuth, register `https://iantech-ai.vercel.app/api/auth/google/callback` as an authorized redirect URI in the Google Cloud OAuth client.
 
 After signing in to the central service, configure an OpenAI-compatible provider under **Providers**, create permanent profiles under **Instructions**, upload approved source material under **Knowledge base**, and create a least-privilege platform key under **API keys**.
 
