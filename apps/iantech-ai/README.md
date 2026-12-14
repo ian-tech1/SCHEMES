@@ -13,6 +13,8 @@ npm run dev
 
 Set `DATABASE_URL`, `AI_APP_SECRET`, and `ADMIN_SETUP_SECRET` in the runtime environment. Use a separate MySQL database for this app. Never commit `.env.local` or upstream provider keys. In Webdev Preview, the managed database URL is injected by the platform; provider keys are entered from the authenticated Providers screen and encrypted before persistence.
 
+When running outside Webdev (including Vercel), also configure `MANUS_PROJECT_ID`, `MANUS_OAUTH_PORTAL_URL`, and `MANUS_OAUTH_API_URL` for the Manus application used for sign-in; these values are not automatically injected into Vercel. Set `APP_PUBLIC_ORIGIN` to the deployment's canonical HTTPS origin and ensure Manus OAuth accepts the callback URL `<APP_PUBLIC_ORIGIN>/api/auth/callback`. Do not copy database or session-signing secrets from another project.
+
 Open `/` for the dashboard, `/playground` for API testing, and `/docs` for the REST contract. To claim the initial administrator, sign in with Manus OAuth and submit the one-time setup secret. After a successful claim, the app permanently disables further bootstrap attempts.
 
 ## API
@@ -35,4 +37,4 @@ Knowledge uploads are private records in the app database, limited to 10 MiB per
 
 ## Deployment
 
-Create a separate hosting project with repository root `apps/iantech-ai`. Do not change the existing root Vercel project or its domain. Configure its own MySQL `DATABASE_URL`, `AI_APP_SECRET`, and `ADMIN_SETUP_SECRET`; do not reuse the Schemes database. Apply migrations once with `npm run db:migrate` before serving traffic. Add the trusted origin used for Manus OAuth redirect handling as `APP_PUBLIC_ORIGIN` if required by the host. Publishing and domain changes are separate owner actions.
+Create a separate Vercel project with repository root `apps/iantech-ai`; do not change the existing Schemes projects or `schemes.iantech1.eu.cc`. Configure the new project's own MySQL `DATABASE_URL`, `AI_APP_SECRET`, `ADMIN_SETUP_SECRET`, and Manus OAuth variables; do not reuse the Schemes database or the shared Webdev database. Set `APP_PUBLIC_ORIGIN` to the new deployment's canonical HTTPS origin and make sure its callback URL is accepted by Manus OAuth. Apply the migrations once with `npm run db:migrate` against the verified, dedicated production database before serving traffic. Publishing and custom-domain changes are separate owner actions.
