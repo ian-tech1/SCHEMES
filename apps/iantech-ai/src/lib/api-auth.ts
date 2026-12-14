@@ -14,10 +14,15 @@ function errorResponse(message: string, code: string, status: number, headers: R
   return new Response(JSON.stringify({ error: { message, code } }), { status, headers: { "content-type": "application/json", ...headers } });
 }
 
+function readApiKey(request: Request) {
+  const authorization = request.headers.get("authorization") || "";
+  if (/^Bearer\s+/i.test(authorization)) return authorization.replace(/^Bearer\s+/i, "").trim();
+  return request.headers.get("x-api-key")?.trim() || "";
+}
+
 export async function authenticateApiKey(request: Request, permission: string, reservedTokens = 0): Promise<ApiKeyContext | Response> {
-  const auth = request.headers.get("authorization") || "";
-  const token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
-  if (!token.startsWith("ITAI_") || token.length < 40) return errorResponse("A valid IAN TECH AI bearer key is required.", "invalid_api_key", 401, { "www-authenticate": "Bearer" });
+  const token = readApiKey(request);
+  if (!token.startsWith("ITAI_") || token.length < 40) return errorResponse("A valid IAN TECH AI API key is required in Authorization: Bearer or x-api-key.", "invalid_api_key", 401, { "www-authenticate": "Bearer" });
   if (!Number.isSafeInteger(reservedTokens) || reservedTokens < 0 || reservedTokens > 1_000_000_000) return errorResponse("Invalid token reservation.", "invalid_request", 400);
   const prefix = token.slice(0, 14);
   const row = (await rows<KeyRow>("SELECT id,key_hash,name,permissions,created_by,revoked_at,expires_at FROM api_keys WHERE key_prefix=? LIMIT 1", [prefix]))[0];
