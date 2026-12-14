@@ -1,35 +1,37 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import mysql from "mysql2/promise";
+import pg from "pg";
+
+const { Client } = pg;
 
 async function main() {
   const raw = process.env.DATABASE_URL?.trim();
   if (!raw) throw new Error("DATABASE_URL is required to run migrations.");
-  const url = new URL(raw);
-  const connection = await mysql.createConnection({
-    host: url.hostname,
-    port: Number(url.port || 3306),
-    user: decodeURIComponent(url.username),
-    password: decodeURIComponent(url.password),
-    database: decodeURIComponent(url.pathname.replace(/^\//, "")),
-    multipleStatements: true,
-    ...(process.env.DATABASE_SSL === "false" ? {} : { ssl: { rejectUnauthorized: true } }),
-  });
+  if (!/^postgres(?:ql)?:/i.test(raw)) throw new Error("DATABASE_URL must be a PostgreSQL URL.");
+  const client = new Client({ connectionString: raw, ssl: process.env.DATABASE_SSL === "false" ? false : { rejectUnauthorized: true } });
+  await client.connect();
   try {
-    await connection.query("CREATE TABLE IF NOT EXISTS schema_migrations (name VARCHAR(190) PRIMARY KEY, applied_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    await client.query("CREATE TABLE IF NOT EXISTS schema_migrations (name VARCHAR(190) PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP)");
     const files = (await readdir(join(process.cwd(), "db/migrations"))).filter((name) => /^\d+_[a-z0-9_-]+\.sql$/i.test(name)).sort();
-    const [appliedRows] = await connection.query("SELECT name FROM schema_migrations");
-    const applied = new Set((appliedRows as { name: string }[]).map((row) => row.name));
+    const appliedRows = await client.query<{ name: string }>("SELECT name FROM schema_migrations");
+    const applied = new Set(appliedRows.rows.map((row) => row.name));
     for (const name of files) {
       if (applied.has(name)) continue;
       const sql = await readFile(join(process.cwd(), "db/migrations", name), "utf8");
-      await connection.query(sql);
-      await connection.execute("INSERT INTO schema_migrations (name) VALUES (?)", [name]);
-      console.log(`[migrate] applied ${name}`);
+      await client.query("BEGIN");
+      try {
+        await client.query(sql);
+        await client.query("INSERT INTO schema_migrations (name) VALUES ($1)", [name]);
+        await client.query("COMMIT");
+        console.log(`[migrate] applied ${name}`);
+      } catch (error) {
+        await client.query("ROLLBACK");
+        throw error;
+      }
     }
     console.log(`[migrate] up to date (${files.length} migration file(s)).`);
   } finally {
-    await connection.end();
+    await client.end();
   }
 }
 

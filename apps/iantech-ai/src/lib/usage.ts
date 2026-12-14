@@ -12,14 +12,14 @@ export async function dashboardStats() {
   const [totals] = await rows<{ requests: number; active_keys: number; tokens: number; cost: string | number; failures: number; users: number }>(
     `SELECT
       (SELECT COUNT(*) FROM usage_events) AS requests,
-      (SELECT COUNT(*) FROM api_keys WHERE revoked_at IS NULL AND (expires_at IS NULL OR expires_at>UTC_TIMESTAMP())) AS active_keys,
+      (SELECT COUNT(*) FROM api_keys WHERE revoked_at IS NULL AND (expires_at IS NULL OR expires_at>CURRENT_TIMESTAMP)) AS active_keys,
       (SELECT COALESCE(SUM(prompt_tokens+completion_tokens),0) FROM usage_events) AS tokens,
       (SELECT COALESCE(SUM(estimated_cost_usd),0) FROM usage_events) AS cost,
       (SELECT COUNT(*) FROM usage_events WHERE success=0) AS failures,
       (SELECT COUNT(*) FROM app_users) AS users`,
   );
   const daily = await rows<{ day: string; requests: number; tokens: number; cost: string | number }>(
-    "SELECT DATE(created_at) AS day,COUNT(*) AS requests,SUM(prompt_tokens+completion_tokens) AS tokens,SUM(estimated_cost_usd) AS cost FROM usage_events WHERE created_at>=UTC_DATE()-INTERVAL 13 DAY GROUP BY DATE(created_at) ORDER BY day",
+    "SELECT DATE(created_at) AS day,COUNT(*) AS requests,SUM(prompt_tokens+completion_tokens) AS tokens,SUM(estimated_cost_usd) AS cost FROM usage_events WHERE created_at>=CURRENT_DATE-INTERVAL '13 days' GROUP BY DATE(created_at) ORDER BY day",
   );
   const providers = await rows<{ provider: string; model: string; requests: number }>(
     "SELECT provider,model,COUNT(*) AS requests FROM usage_events GROUP BY provider,model ORDER BY requests DESC LIMIT 6",

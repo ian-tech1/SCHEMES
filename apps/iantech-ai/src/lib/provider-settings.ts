@@ -14,7 +14,7 @@ export async function saveProvider(input: { provider: string; label: string; bas
   if (!label || input.apiKey.trim().length < 12 || !models.length || !models.includes(input.defaultModel)) throw new Error("Provide a label, valid API key, at least one model, and a default model from the list.");
   const encrypted = encryptSecret(input.apiKey.trim());
   await execute(
-    "INSERT INTO provider_settings (provider,label,base_url,encrypted_api_key,models,default_model,failover_priority,created_by) VALUES (?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE base_url=VALUES(base_url),encrypted_api_key=VALUES(encrypted_api_key),models=VALUES(models),default_model=VALUES(default_model),failover_priority=VALUES(failover_priority),enabled=1,created_by=VALUES(created_by)",
+    "INSERT INTO provider_settings (provider,label,base_url,encrypted_api_key,models,default_model,failover_priority,created_by) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT (provider,label) DO UPDATE SET base_url=EXCLUDED.base_url,encrypted_api_key=EXCLUDED.encrypted_api_key,models=EXCLUDED.models,default_model=EXCLUDED.default_model,failover_priority=EXCLUDED.failover_priority,enabled=1,created_by=EXCLUDED.created_by,updated_at=CURRENT_TIMESTAMP",
     [provider, label, url.toString().replace(/\/$/, ""), encrypted, JSON.stringify(models), input.defaultModel, failoverPriority, actor],
   );
   await audit("provider.saved", actor, "provider", label, { provider, label, models, defaultModel: input.defaultModel, failoverPriority });

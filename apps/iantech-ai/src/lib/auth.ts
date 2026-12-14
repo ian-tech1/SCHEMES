@@ -25,7 +25,7 @@ async function syncUser(identity: OAuthIdentity): Promise<AppUser | null> {
   if (!userId) return null;
   const email = String(identity.email || "").trim().toLowerCase().slice(0, 254);
   const name = String(identity.name || email || "IAN TECH user").trim().slice(0, 160);
-  await execute("INSERT INTO app_users (user_id,email,display_name) VALUES (?,?,?) ON DUPLICATE KEY UPDATE email=VALUES(email),display_name=VALUES(display_name)", [userId, email, name]);
+  await execute("INSERT INTO app_users (user_id,email,display_name) VALUES (?,?,?) ON CONFLICT (user_id) DO UPDATE SET email=EXCLUDED.email,display_name=EXCLUDED.display_name,updated_at=CURRENT_TIMESTAMP", [userId, email, name]);
   const user = (await rows<{ user_id: string; email: string; display_name: string; role: "user" | "admin" }>("SELECT user_id,email,display_name,role FROM app_users WHERE user_id=? LIMIT 1", [userId]))[0];
   return user ? { userId: user.user_id, email: user.email, displayName: user.display_name, role: user.role } : null;
 }

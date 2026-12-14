@@ -6,7 +6,7 @@ export async function retrieveRelevantChunks(query: string, collectionIds: strin
   const ids = [...new Set(collectionIds)].slice(0, 10);
   if (!ids.length) return [];
   const placeholders = ids.map(() => "?").join(",");
-  const candidates = await rows<Candidate>(`SELECT d.id AS document_id,d.filename,k.chunk_index,k.chunk_text,d.collection_id FROM knowledge_chunks k JOIN knowledge_documents d ON d.id=k.document_id JOIN knowledge_collections c ON c.id=d.collection_id WHERE d.status='ready' AND c.created_by=? AND c.id IN (${placeholders}) AND JSON_CONTAINS(c.allowed_tasks,JSON_QUOTE(?)) ORDER BY d.created_at DESC,k.chunk_index ASC LIMIT 400`, [ownerId, ...ids, taskType]);
+  const candidates = await rows<Candidate>(`SELECT d.id AS document_id,d.filename,k.chunk_index,k.chunk_text,d.collection_id FROM knowledge_chunks k JOIN knowledge_documents d ON d.id=k.document_id JOIN knowledge_collections c ON c.id=d.collection_id WHERE d.status='ready' AND c.created_by=? AND c.id IN (${placeholders}) AND c.allowed_tasks @> jsonb_build_array(?::text)::jsonb ORDER BY d.created_at DESC,k.chunk_index ASC LIMIT 400`, [ownerId, ...ids, taskType]);
   const terms = [...new Set(query.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) || [])].slice(0, 24);
   const ranked = candidates.map((row) => {
     const text = row.chunk_text.toLowerCase(); let score = 0;

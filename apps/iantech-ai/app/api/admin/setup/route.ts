@@ -25,7 +25,7 @@ export async function POST(request: NextRequest) {
     const changed = await withTransaction(async (connection) => {
       await connection.execute("INSERT INTO app_settings (setting_key,setting_value) VALUES ('admin_bootstrap_claimed',?)", [user.userId]);
       const [result] = await connection.execute("UPDATE app_users SET role='admin' WHERE user_id=?", [user.userId]);
-      return (result as { affectedRows: number }).affectedRows;
+      return (result as unknown as { affectedRows: number }).affectedRows;
     });
     if (!changed) return NextResponse.json({ error: { message: "The signed-in user could not be promoted.", code: "bootstrap_closed" } }, { status: 409 });
     await audit("admin.bootstrap_completed", user.userId, "user", user.userId);

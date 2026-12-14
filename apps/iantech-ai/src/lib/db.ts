@@ -1,46 +1,69 @@
-import mysql, { type Pool, type PoolConnection, type ResultSetHeader } from "mysql2/promise";
+import pg, { type Pool, type PoolClient, type QueryResult } from "pg";
 
-let pool: Pool | undefined;
+const { Pool: PgPool } = pg;
+let pool: (Pool & { getConnection: () => Promise<DbConnection> }) | undefined;
 
-export function getDb(): Pool {
+type ExecuteResult = { affectedRows: number; insertId?: number; rowCount?: number };
+export type DbConnection = {
+  execute(sql: string, params?: unknown[]): Promise<[unknown, ExecuteResult]>;
+  beginTransaction(): Promise<void>;
+  commit(): Promise<void>;
+  rollback(): Promise<void>;
+  release(): void;
+};
+
+function normalizeSql(sql: string, params: unknown[]) {
+  let index = 0;
+  const rewritten = sql
+    .replace(/\?/g, () => `$${++index}`)
+    .replace(/UTC_TIMESTAMP\(\)/gi, "CURRENT_TIMESTAMP")
+    .replace(/UTC_DATE\(\)/gi, "CURRENT_DATE")
+    .replace(/DATE_FORMAT\(CURRENT_TIMESTAMP,'%Y-%m-01'\)/gi, "DATE_TRUNC('month', CURRENT_TIMESTAMP)::date")
+    .replace(/DATE_FORMAT\(CURRENT_TIMESTAMP,'%Y-%m'\)/gi, "TO_CHAR(CURRENT_TIMESTAMP,'YYYY-MM')")
+    .replace(/INTERVAL\s+(\d+)\s+(MINUTE|DAY|SECOND)/gi, "INTERVAL '$1 $2'");
+  return { sql: rewritten, params };
+}
+
+async function executeOn(client: { query: (sql: string, params?: unknown[]) => Promise<QueryResult> }, sql: string, params: unknown[] = []): Promise<[unknown, ExecuteResult]> {
+  const query = normalizeSql(sql, params);
+  const result = await client.query(query.sql, query.params);
+  const rows = result.rows as unknown[];
+  const meta: ExecuteResult = { affectedRows: result.rowCount || 0, rowCount: result.rowCount || 0, insertId: Number((rows[0] as { id?: unknown } | undefined)?.id || 0) || undefined };
+  return (/^\s*(SELECT|WITH|SHOW|EXPLAIN)\b/i.test(query.sql) ? [rows, meta] : [meta, meta]);
+}
+
+export function getDb(): Pool & { getConnection: () => Promise<DbConnection> } {
   if (pool) return pool;
   const raw = process.env.DATABASE_URL?.trim();
   if (!raw) throw new Error("DATABASE_URL is not configured.");
-  const url = new URL(raw);
-  if (!/^mysql:|^mariadb:/i.test(url.protocol)) throw new Error("DATABASE_URL must be a MySQL-compatible URL.");
-  const sslDisabled = process.env.DATABASE_SSL === "false";
-  pool = mysql.createPool({
-    host: url.hostname,
-    port: Number(url.port || 3306),
-    user: decodeURIComponent(url.username),
-    password: decodeURIComponent(url.password),
-    database: decodeURIComponent(url.pathname.replace(/^\//, "")),
-    charset: "utf8mb4",
-    timezone: "Z",
-    waitForConnections: true,
-    connectionLimit: 10,
-    maxIdle: 5,
-    idleTimeout: 240_000,
-    queueLimit: 100,
-    connectTimeout: 12_000,
-    enableKeepAlive: true,
-    multipleStatements: false,
-    ...(sslDisabled ? {} : { ssl: { rejectUnauthorized: true } }),
-  });
+  if (!/^postgres(?:ql)?:/i.test(raw)) throw new Error("DATABASE_URL must be a PostgreSQL URL.");
+  const pgPool = new PgPool({ connectionString: raw, max: 10, idleTimeoutMillis: 240_000, connectionTimeoutMillis: 12_000, ssl: process.env.DATABASE_SSL === "false" ? false : { rejectUnauthorized: true } });
+  pool = Object.assign(pgPool, { getConnection: async () => makeConnection(await pgPool.connect()) });
   return pool;
 }
 
+function makeConnection(client: PoolClient): DbConnection {
+  return {
+    execute: (sql, params = []) => executeOn(client, sql, params),
+    beginTransaction: async () => { await client.query("BEGIN"); },
+    commit: async () => { await client.query("COMMIT"); },
+    rollback: async () => { await client.query("ROLLBACK"); },
+    release: () => client.release(),
+  };
+}
+
 export async function rows<T = Record<string, unknown>>(sql: string, params: unknown[] = []): Promise<T[]> {
-  const [result] = await getDb().execute(sql, params as never[]);
-  return result as unknown as T[];
+  const query = normalizeSql(sql, params);
+  const result = await getDb().query(query.sql, query.params);
+  return result.rows as T[];
 }
 
-export async function execute(sql: string, params: unknown[] = []): Promise<ResultSetHeader> {
-  const [result] = await getDb().execute(sql, params as never[]);
-  return result as ResultSetHeader;
+export async function execute(sql: string, params: unknown[] = []): Promise<ExecuteResult> {
+  const [, result] = await executeOn(getDb(), sql, params);
+  return result;
 }
 
-export async function withTransaction<T>(work: (connection: PoolConnection) => Promise<T>): Promise<T> {
+export async function withTransaction<T>(work: (connection: DbConnection) => Promise<T>): Promise<T> {
   const connection = await getDb().getConnection();
   try {
     await connection.beginTransaction();
@@ -48,7 +71,7 @@ export async function withTransaction<T>(work: (connection: PoolConnection) => P
     await connection.commit();
     return result;
   } catch (error) {
-    try { await connection.rollback(); } catch { /* Preserve the original error. */ }
+    try { await connection.rollback(); } catch { /* Preserve original error. */ }
     throw error;
   } finally {
     connection.release();
