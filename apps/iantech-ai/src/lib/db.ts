@@ -24,6 +24,13 @@ function normalizeSql(sql: string, params: unknown[]) {
   return { sql: rewritten, params };
 }
 
+function normalizeConnectionString(raw: string) {
+  // pg-connection-string warns that these legacy modes will change semantics in v3.
+  // The pool below already requires certificate verification, so make that intent
+  // explicit while preserving all other Neon connection parameters.
+  return raw.replace(/([?&]sslmode=)(prefer|require|verify-ca)(?=(&|$))/i, "$1verify-full");
+}
+
 async function executeOn(client: { query: (sql: string, params?: unknown[]) => Promise<QueryResult> }, sql: string, params: unknown[] = []): Promise<[unknown, ExecuteResult]> {
   const query = normalizeSql(sql, params);
   const result = await client.query(query.sql, query.params);
@@ -37,7 +44,7 @@ export function getDb(): Pool & { getConnection: () => Promise<DbConnection> } {
   const raw = process.env.DATABASE_URL?.trim();
   if (!raw) throw new Error("DATABASE_URL is not configured.");
   if (!/^postgres(?:ql)?:/i.test(raw)) throw new Error("DATABASE_URL must be a PostgreSQL URL.");
-  const pgPool = new PgPool({ connectionString: raw, max: 10, idleTimeoutMillis: 240_000, connectionTimeoutMillis: 12_000, ssl: process.env.DATABASE_SSL === "false" ? false : { rejectUnauthorized: true } });
+  const pgPool = new PgPool({ connectionString: normalizeConnectionString(raw), max: 10, idleTimeoutMillis: 240_000, connectionTimeoutMillis: 12_000, ssl: process.env.DATABASE_SSL === "false" ? false : { rejectUnauthorized: true } });
   pool = Object.assign(pgPool, { getConnection: async () => makeConnection(await pgPool.connect()) });
   return pool;
 }
