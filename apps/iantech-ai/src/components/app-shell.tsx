@@ -3,10 +3,11 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Activity, BookOpenCheck, Bot, ChevronDown, CircleHelp, KeyRound, LayoutDashboard, Library, Settings2, ShieldCheck, SunMoon } from "lucide-react";
+import { Activity, BookOpenCheck, Bot, ChevronDown, CircleHelp, KeyRound, LayoutDashboard, Library, Settings2, ShieldCheck, SunMoon, Store } from "lucide-react";
 
 const links = [
   { href: "/", label: "Overview", icon: LayoutDashboard },
+  { href: "/catalogue", label: "API Hub", icon: Store },
   { href: "/keys", label: "API keys", icon: KeyRound },
   { href: "/providers", label: "Providers & models", icon: Bot },
   { href: "/instructions", label: "Instruction profiles", icon: Settings2 },
