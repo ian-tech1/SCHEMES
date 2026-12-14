@@ -30,3 +30,15 @@ npm run dev
 ```
 
 The app listens on port 8080.
+
+## Central IAN TECH AI integration
+
+The existing Schemes generator can use the separately deployable `apps/iantech-ai` service without changing document formats, authentication, payments, exports or saved-document storage. Configure these variables on the Schemes server only:
+
+- `IANTECH_AI_MODE=central` enables the central service. Leave it as `local` to use the existing provider pipeline.
+- `IANTECH_AI_BASE_URL` is the central service origin, without a trailing slash.
+- `IANTECH_AI_API_KEY` is a scoped `ITAI_...` key with `chat:completions`; add `knowledge:search` if central knowledge collections are used.
+- `IANTECH_AI_FALLBACK_LOCAL=true` keeps the existing provider pipeline available if the central service is unavailable or returns an invalid document.
+- `IANTECH_AI_COLLECTION_IDS` is an optional comma-separated list of central knowledge collection UUIDs.
+
+The central path sends the existing structured Schemes prompts through `/api/v1/chat/completions`, so the current CBE normalizers, quality gates and PDF/DOCX/ZIP exporters remain authoritative. Provider choice, quotas and usage accounting are handled centrally. Do not place `IANTECH_AI_API_KEY` in browser code, APKs or committed files.

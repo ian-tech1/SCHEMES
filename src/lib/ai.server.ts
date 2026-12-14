@@ -5,6 +5,7 @@ import { requireAiDocumentQuality } from "./ai-quality-gates.ts";
 import type { ResearchSource } from "./web-research.server.ts";
 import { collectPublicResearch } from "./web-research.server.ts";
 import type { GenerationProvenance } from "./cbe-types.ts";
+import { centralAiEnabled, centralAiFallbackEnabled, centralAiTask, completeWithCentralAi } from "./central-ai.server.ts";
 
 export type Brief = {
   kind: "scheme" | "lesson" | "notes" | "revision";
@@ -733,6 +734,31 @@ export async function writeCbe(
     };
   };
   const hostKey = process.env.XAI_API_KEY?.trim();
+  if (centralAiEnabled()) {
+    try {
+      const central = await retryProviderOnce(() => completeWithCentralAi({
+        system: SYSTEM,
+        user: userPrompt(groundedBrief),
+        task: centralAiTask(groundedBrief.kind),
+        temperature: groundedBrief.kind === "notes" ? 0.3 : 0.4,
+        maxTokens: groundedBrief.compact
+          ? 4200
+          : groundedBrief.kind === "notes" && groundedBrief.depth === "summary" ? 1800
+          : groundedBrief.kind === "revision" && groundedBrief.depth === "summary" ? 2800
+          : MAX[groundedBrief.kind],
+      }));
+      const draft = parseModelJson(central.content);
+      requireAiDocumentQuality(groundedBrief, draft);
+      return {
+        ...(draft as Record<string, unknown>),
+        generationProvenance: provenance("ai", `IAN TECH AI (${central.provider})`),
+      };
+    } catch (error) {
+      if (!centralAiFallbackEnabled()) throw error;
+      const detail = error instanceof Error ? error.message : "central request failed";
+      console.warn(`[ai] Central IAN TECH AI did not complete this document (${detail.slice(0, 140)}); using the existing provider pipeline.`);
+    }
+  }
   const attempts = writerAttempts(credentials, personalKey, hostKey);
   const timeoutMs = documentTimeout(groundedBrief);
   let lastProblem = "The writer did not finish.";

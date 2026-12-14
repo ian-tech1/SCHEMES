@@ -24,6 +24,17 @@ Base path: `/api/v1`. JSON endpoints accept `application/json`. Protected endpoi
 
 Responses use an OpenAI-compatible choice/message envelope, plus `provider`, `model`, request ID and usage. Supply `provider_id` to select one configured provider; otherwise the platform tries matching enabled providers in ascending `failoverPriority`, retrying eligible upstream failures. Streaming returns server-sent events and includes `x-conversation-id`; reuse `conversation_id` on a later request to append to that key-owned conversation.
 
+For an authorized knowledge-grounded request, add `collection_ids` and `task_type` to the body. The key must also have `knowledge:search`; the service retrieves only ready chunks from collections owned by that key's project owner and appends them as untrusted evidence for the provider. Source text is never treated as instructions.
+
+```json
+{
+  "messages": [{"role":"user","content":"Create a Grade 6 fractions lesson."}],
+  "response_format": {"type":"json_object"},
+  "collection_ids": ["00000000-0000-4000-8000-000000000000"],
+  "task_type": "lesson-plan"
+}
+```
+
 ## Document generation
 
 `POST /api/v1/generate` requires `generate:documents`.
