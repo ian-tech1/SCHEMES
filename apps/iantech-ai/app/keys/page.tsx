@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Copy, KeyRound, Plus, RotateCcw, ShieldCheck } from "lucide-react";
 
 type KeyRow = { id: string; key_prefix: string; name: string; permissions: string | string[]; requests_per_day: number; tokens_per_month: number; expires_at: string | null; revoked_at: string | null; last_used_at: string | null; created_at: string };
-const permissions = ["chat:completions", "generate:documents", "models:read", "usage:read", "knowledge:search"];
+const permissions = ["chat:completions", "generate:documents", "models:read", "usage:read", "knowledge:search", "embeddings:create", "images:generate"];
 
 export default function KeysPage() {
   const [items, setItems] = useState<KeyRow[]>([]);

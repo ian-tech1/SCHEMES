@@ -22,6 +22,8 @@ Open `/` for the dashboard, `/playground` for API testing, and `/docs` for the R
 All versioned routes are under `/api/v1`. Use `Authorization: Bearer ITAI_…` for protected endpoints. The full key is displayed only once at creation. `/api/v1/health` reports service readiness without returning secrets.
 
 - `POST /api/v1/chat/completions`
+- `POST /api/v1/embeddings` and `/v1/embeddings`
+- `POST /api/v1/images/generations` and `/v1/images/generations`
 - `POST /api/v1/generate` with a `type` from the supported document list
 - `GET /api/v1/models`
 - `GET /api/v1/usage`

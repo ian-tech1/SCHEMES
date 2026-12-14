@@ -114,3 +114,34 @@ export async function providerHealth() {
   const configured = await rows<{ id: number; provider: string; label: string; enabled: number; default_model: string; failover_priority: number }>("SELECT id,provider,label,enabled,default_model,failover_priority FROM provider_settings ORDER BY failover_priority,id");
   return configured.map((row) => ({ id: row.id, provider: row.provider, label: row.label, enabled: Boolean(row.enabled), defaultModel: row.default_model, failoverPriority: Number(row.failover_priority) }));
 }
+
+export async function callProviderJson(input: { endpoint: "embeddings" | "images/generations"; body: Record<string, unknown>; model?: string; providerId?: number }) {
+  const providers = await getProviders(input.providerId);
+  if (!providers.length) throw new Error("No AI provider is configured. Add an upstream provider in Admin → Providers.");
+  let lastError: unknown;
+  for (const provider of providers) {
+    const model = input.model || provider.default_model;
+    if (!parseModels(provider.models).includes(model)) continue;
+    let dispatcher: Agent | undefined;
+    try {
+      const prepared = await createPinnedProviderDispatcher(provider.base_url);
+      dispatcher = prepared.dispatcher;
+      const endpoint = new URL(prepared.url);
+      endpoint.pathname = `${endpoint.pathname.replace(/\/$/, "")}/${input.endpoint}`;
+      const key = decryptSecret(provider.encrypted_api_key);
+      const response = await fetch(endpoint, { method: "POST", headers: { authorization: `Bearer ${key}`, "content-type": "application/json", "x-request-id": randomUUID() }, body: JSON.stringify({ ...input.body, model }), signal: AbortSignal.timeout(90_000), redirect: "error", dispatcher } as RequestInit & { dispatcher: Agent });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        const detail = (body as { error?: { message?: string } | string }).error;
+        throw providerError(typeof detail === "string" ? detail : detail?.message || `Provider returned HTTP ${response.status}.`, response.status, { provider: provider.provider, model, requestId: response.headers.get("x-request-id") || "" });
+      }
+      return { body, provider: provider.provider, model, providerId: provider.id };
+    } catch (error) {
+      lastError = error;
+      if (!retryable(error) || provider === providers[providers.length - 1]) throw error;
+    } finally {
+      if (dispatcher) await dispatcher.close().catch(() => undefined);
+    }
+  }
+  throw lastError || new Error("No configured provider supports the requested model.");
+}

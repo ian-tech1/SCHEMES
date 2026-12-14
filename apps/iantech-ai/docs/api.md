@@ -57,6 +57,12 @@ Supported types: `scheme`, `lesson-plan`, `notes`, `revision`, `examination`, `m
 
 `POST /api/v1/generate/{type}` is available for every supported type and accepts the same fields, with `type` fixed by the URL.
 
+## Embeddings and image generation
+
+`POST /api/v1/embeddings` and `/v1/embeddings` require `embeddings:create` and proxy the request to a configured OpenAI-compatible provider. The request accepts `input` as a string or array of strings, plus an optional `model`, `encoding_format`, `dimensions`, and `provider_id`.
+
+`POST /api/v1/images/generations` and `/v1/images/generations` require `images:generate` and proxy image-generation requests to a configured compatible provider. Supported request fields include `prompt`, `model`, `n`, `size`, `quality`, `response_format`, `style`, and `provider_id`. These endpoints remain unavailable until a compatible upstream provider with the requested capability is configured.
+
 ## Usage, quotas and errors
 
 `GET /api/v1/usage` requires `usage:read` and returns usage attributable to the calling key only. Machine keys have an administrator-configured daily request cap and monthly token cap. Concurrent API requests reserve their estimated prompt and completion budget atomically; completed requests replace the reservation with recorded usage, and stale reservations expire after ten minutes.

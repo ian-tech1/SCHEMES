@@ -3,8 +3,8 @@ import { rows, execute } from "@/lib/db";
 import { hashPlatformKey, newPlatformApiKey } from "@/lib/crypto";
 import { audit } from "@/lib/audit";
 
-export type ApiPermission = "chat:completions" | "generate:documents" | "models:read" | "usage:read" | "knowledge:search";
-const ALLOWED: ApiPermission[] = ["chat:completions", "generate:documents", "models:read", "usage:read", "knowledge:search"];
+export type ApiPermission = "chat:completions" | "generate:documents" | "models:read" | "usage:read" | "knowledge:search" | "embeddings:create" | "images:generate";
+const ALLOWED: ApiPermission[] = ["chat:completions", "generate:documents", "models:read", "usage:read", "knowledge:search", "embeddings:create", "images:generate"];
 
 export async function createApiKey(input: {
   name: string; permissions: ApiPermission[]; requestsPerDay: number; tokensPerMonth: number; expiresAt?: string; actor: string;
