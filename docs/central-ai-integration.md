@@ -7,9 +7,9 @@ This repository keeps the existing IAN TECH Schemes application as the user-faci
 Use two separate Vercel projects:
 
 - **Schemes:** repository root `/`, the existing production site and its existing Postgres/Neon database.
-- **IAN TECH AI:** Vercel project root `apps/iantech-ai`, with its own MySQL database and its own application secrets.
+- **IAN TECH AI:** Vercel project root `apps/iantech-ai`, with its own PostgreSQL database and its own application secrets.
 
-Do not point the central service at the Schemes Postgres database. The central service migration must run against its dedicated MySQL `DATABASE_URL`.
+Do not point the central service at the Schemes Postgres database. The central service migration must run against its dedicated PostgreSQL `DATABASE_URL`.
 
 ## Central service secrets
 
@@ -18,11 +18,12 @@ Configure these only on the `iantech-ai` Vercel project:
 ```text
 AI_APP_SECRET=<at least 32 random bytes, stored as a protected secret>
 ADMIN_SETUP_SECRET=<one-time administrator claim secret>
-DATABASE_URL=<dedicated MySQL or MariaDB DSN>
+DATABASE_URL=<dedicated PostgreSQL DSN>
 DATABASE_SSL=true
 MANUS_PROJECT_ID=<OAuth project id>
 MANUS_OAUTH_PORTAL_URL=<OAuth portal URL>
 MANUS_OAUTH_API_URL=<OAuth API URL>
+MANUS_JWT_SECRET=<platform JWT validation secret>
 APP_PUBLIC_ORIGIN=https://<central-ai-domain>
 ```
 
