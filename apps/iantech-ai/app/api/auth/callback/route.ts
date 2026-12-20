@@ -26,7 +26,7 @@ export async function GET(request: NextRequest) {
     const session = await createAppSession(identity);
     const response = NextResponse.redirect(new URL("/", request.url));
     response.cookies.set("itai_oauth_nonce", "", { httpOnly: true, secure: true, sameSite: "lax", path: "/api/auth", maxAge: 0 });
-    response.cookies.set("webdev_app_session", session, { httpOnly: true, secure: true, sameSite: "none", path: "/", maxAge: 43_200 });
+    response.cookies.set("webdev_app_session", session, { httpOnly: true, secure: true, sameSite: "lax", path: "/", maxAge: 43_200 });
     return response;
   } catch {
     return NextResponse.redirect(new URL("/login?error=oauth_failed", request.url));

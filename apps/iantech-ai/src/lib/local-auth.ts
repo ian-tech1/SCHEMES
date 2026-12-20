@@ -63,11 +63,13 @@ export async function createLocalAdmin(input: { email: string; displayName: stri
   const userId = `local:${randomUUID()}`;
   const passwordHash = await hashPassword(input.password);
   await withTransaction(async (connection) => {
+    await connection.execute("SELECT pg_advisory_xact_lock(727272)");
     const [adminRows] = await connection.execute("SELECT COUNT(*)::text AS admins FROM app_users WHERE role='admin'", []);
     const admins = Number((adminRows as Array<{ admins?: string }>)[0]?.admins || 0);
     if (admins > 0) throw new Error("An administrator already exists. Bootstrap cannot be repeated.");
     await connection.execute("INSERT INTO app_users (user_id,email,display_name,role) VALUES (?,?,?,'admin')", [userId, email, displayName]);
     await connection.execute("INSERT INTO local_credentials (user_id,password_hash) VALUES (?,?)", [userId, passwordHash]);
+    await connection.execute("INSERT INTO app_settings (setting_key,setting_value) VALUES ('admin_bootstrap_claimed',?) ON CONFLICT (setting_key) DO NOTHING", [userId]);
   });
   return { openId: userId, email, name: displayName } satisfies LocalIdentity;
 }

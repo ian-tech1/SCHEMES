@@ -70,6 +70,10 @@ export async function recordUsage(input: {
     const promptTokens = Math.max(0, Math.floor(input.promptTokens || 0));
     const completionTokens = Math.max(0, Math.floor(input.completionTokens || 0));
     await connection.execute("INSERT INTO usage_events (request_id,api_key_id,user_id,provider,model,endpoint,prompt_tokens,completion_tokens,estimated_cost_usd,success,error_code) VALUES (?,?,?,?,?,?,?,?,?,?,?)", [input.requestId, input.keyId || null, input.userId || null, input.provider || "", input.model || "", input.endpoint.slice(0, 100), promptTokens, completionTokens, input.estimatedCostUsd || 0, input.success ? 1 : 0, (input.errorCode || "").slice(0, 64)]);
+    if (!reservation && input.keyId && (promptTokens + completionTokens) > 0) {
+      // Reservation expired and was refunded while the request ran: charge actual usage.
+      await connection.execute("UPDATE api_keys SET quota_month_tokens=CASE WHEN quota_month=TO_CHAR(CURRENT_TIMESTAMP,'YYYY-MM') THEN quota_month_tokens+? ELSE ? END,quota_month=TO_CHAR(CURRENT_TIMESTAMP,'YYYY-MM') WHERE id=?", [promptTokens + completionTokens, promptTokens + completionTokens, input.keyId]);
+    }
     if (reservation) {
       const actualTokens = promptTokens + completionTokens;
       await connection.execute("UPDATE api_keys SET quota_month_tokens=CASE WHEN quota_month=TO_CHAR(CURRENT_TIMESTAMP,'YYYY-MM') THEN GREATEST(quota_month_tokens-?,0)+? ELSE ? END WHERE id=?", [Number(reservation.reserved_tokens), actualTokens, actualTokens, reservation.api_key_id]);
