@@ -69,6 +69,10 @@ export async function userFromRequest(request: Request): Promise<AppUser | null>
 }
 
 export async function requireAdmin(request: Request): Promise<AppUser | Response> {
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    const { isCrossSiteRequest } = await import("@/lib/http");
+    if (isCrossSiteRequest(request)) return Response.json({ error: { message: "Cross-site requests are not allowed.", code: "csrf_blocked" } }, { status: 403 });
+  }
   const user = await userFromRequest(request);
   if (!user) return Response.json({ error: { message: "Sign in is required.", code: "unauthorized" } }, { status: 401 });
   if (user.role !== "admin") return Response.json({ error: { message: "Administrator access is required.", code: "forbidden" } }, { status: 403 });

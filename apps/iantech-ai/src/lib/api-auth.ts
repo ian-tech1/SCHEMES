@@ -11,7 +11,7 @@ export function estimateTokenReservation(input: unknown, maxCompletionTokens = 0
 }
 
 function errorResponse(message: string, code: string, status: number, headers: Record<string, string> = {}) {
-  return new Response(JSON.stringify({ error: { message, code } }), { status, headers: { "content-type": "application/json", ...headers } });
+  return new Response(JSON.stringify({ error: { message, code, type: status >= 500 ? "server_error" : status === 429 ? "rate_limit_error" : status === 401 ? "authentication_error" : "invalid_request_error" } }), { status, headers: { "content-type": "application/json", ...headers } });
 }
 
 function readApiKey(request: Request) {

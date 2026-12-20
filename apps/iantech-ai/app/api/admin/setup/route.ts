@@ -15,6 +15,8 @@ export async function GET(request: NextRequest) {
   return NextResponse.json({ user, bootstrapAvailable: Number(count?.admins || 0) === 0 });
 }
 export async function POST(request: NextRequest) {
+  const { isCrossSiteRequest } = await import("@/lib/http");
+  if (isCrossSiteRequest(request)) return NextResponse.json({ error: { message: "Cross-site requests are not allowed.", code: "csrf_blocked" } }, { status: 403 });
   const user = await userFromRequest(request);
   if (!user) return NextResponse.json({ error: { message: "Sign-in required.", code: "unauthorized" } }, { status: 401 });
   const setupSecret = process.env.ADMIN_SETUP_SECRET?.trim();
