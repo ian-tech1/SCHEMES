@@ -18,6 +18,19 @@ export async function parseJson<T>(request: Request, schema: { parse(value: unkn
   }
 }
 
+/** CSRF guard for cookie-authenticated mutations: reject cross-site requests. */
+export function isCrossSiteRequest(request: Request): boolean {
+  const site = request.headers.get("sec-fetch-site");
+  if (site && site !== "same-origin" && site !== "none") return true;
+  const origin = request.headers.get("origin");
+  if (!origin) return false;
+  try {
+    return new URL(origin).host !== new URL(request.url).host;
+  } catch {
+    return true;
+  }
+}
+
 export function errorStatus(error: unknown): number {
   const status = Number((error as { status?: unknown })?.status);
   return status >= 400 && status <= 599 ? status : 500;

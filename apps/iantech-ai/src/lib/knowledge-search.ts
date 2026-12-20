@@ -13,5 +13,5 @@ export async function retrieveRelevantChunks(query: string, collectionIds: strin
     for (const term of terms) { const matches = text.split(term).length - 1; if (matches) score += Math.min(matches, 4) * (term.length > 5 ? 1.5 : 1); }
     return { ...row, score };
   }).filter((row) => row.score > 0).sort((a, b) => b.score - a.score).slice(0, limit);
-  return ranked.map((row) => ({ documentId: row.document_id, filename: row.filename, chunkIndex: Number(row.chunk_index), text: row.chunk_text, score: row.score, reference: `${row.filename} (chunk ${Number(row.chunk_index) + 1})` }));
+  return ranked.map((row) => ({ documentId: row.document_id, collectionId: row.collection_id, filename: row.filename, chunkIndex: Number(row.chunk_index), text: row.chunk_text, score: row.score, reference: `${row.filename} (chunk ${Number(row.chunk_index) + 1})` }));
 }

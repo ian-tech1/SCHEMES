@@ -1,6 +1,10 @@
 import pg, { type Pool, type PoolClient, type QueryResult } from "pg";
 
 const { Pool: PgPool } = pg;
+// node-pg returns BIGINT (int8, OID 20) as a string by default, which broke
+// provider_id comparisons (number from JSON vs string from DB) and profile
+// parsing. IDs/counts in this app are far below Number.MAX_SAFE_INTEGER.
+pg.types.setTypeParser(20, (value: string) => Number(value));
 let pool: (Pool & { getConnection: () => Promise<DbConnection> }) | undefined;
 
 type ExecuteResult = { affectedRows: number; insertId?: number; rowCount?: number };

@@ -21,7 +21,8 @@ const providerIds: number[] = [];
 let collectionId: string | undefined;
 const originalFetch = global.fetch;
 
-describe("IAN TECH AI platform workflows", () => {
+const hasDb = Boolean(process.env.DATABASE_URL?.trim());
+describe.skipIf(!hasDb)("IAN TECH AI platform workflows (integration, needs DATABASE_URL)", () => {
   beforeAll(async () => { await execute("INSERT INTO app_users (user_id,email,display_name,role) VALUES (?,?,?,?)", [userId, "test@example.invalid", "Test Admin", "admin"]); });
   afterAll(async () => {
     global.fetch = originalFetch;

@@ -11,7 +11,7 @@ npm run db:migrate
 npm run dev
 ```
 
-Set `DATABASE_URL`, `AI_APP_SECRET`, and `ADMIN_SETUP_SECRET` in the runtime environment. Use a separate MySQL database for this app. Never commit `.env.local` or upstream provider keys. In Webdev Preview, the managed database URL is injected by the platform; provider keys are entered from the authenticated Providers screen and encrypted before persistence.
+Set `DATABASE_URL`, `AI_APP_SECRET`, and `ADMIN_SETUP_SECRET` in the runtime environment. Use a separate PostgreSQL database for this app. Never commit `.env.local` or upstream provider keys. In Webdev Preview, the managed database URL is injected by the platform; provider keys are entered from the authenticated Providers screen and encrypted before persistence.
 
 When running outside Webdev (including Vercel), also configure `MANUS_PROJECT_ID`, `MANUS_OAUTH_PORTAL_URL`, and `MANUS_OAUTH_API_URL` for the Manus application used for sign-in; these values are not automatically injected into Vercel. Set `APP_PUBLIC_ORIGIN` to the deployment's canonical HTTPS origin and ensure Manus OAuth accepts the callback URL `<APP_PUBLIC_ORIGIN>/api/auth/callback`. Do not copy database or session-signing secrets from another project.
 
@@ -26,7 +26,10 @@ All versioned routes are under `/api/v1`. Use `Authorization: Bearer ITAI_…` f
 - `POST /api/v1/images/generations` and `/v1/images/generations`
 - `POST /api/v1/generate` with a `type` from the supported document list
 - `GET /api/v1/models`
-- `GET /api/v1/usage`
+- `GET /api/v1/usage` (totals plus limits/remaining)
+- `GET /api/v1/documents`, `GET|DELETE /api/v1/documents/{id}`, `GET /api/v1/documents/{id}/export?format=docx|pdf|xlsx|md|txt|csv`
+- `GET /api/v1/conversations`, `GET|DELETE /api/v1/conversations/{id}`
+- `POST /api/v1/knowledge/search`
 - `GET /api/v1/health`
 
 See `docs/api.md` for request and response examples.
@@ -39,4 +42,4 @@ Knowledge uploads are private records in the app database, limited to 10 MiB per
 
 ## Deployment
 
-Create a separate Vercel project with repository root `apps/iantech-ai`; do not change the existing Schemes projects or `schemes.iantech1.eu.cc`. Configure the new project's own MySQL `DATABASE_URL`, `AI_APP_SECRET`, `ADMIN_SETUP_SECRET`, and Manus OAuth variables; do not reuse the Schemes database or the shared Webdev database. Set `APP_PUBLIC_ORIGIN` to the new deployment's canonical HTTPS origin and make sure its callback URL is accepted by Manus OAuth. Apply the migrations once with `npm run db:migrate` against the verified, dedicated production database before serving traffic. Publishing and custom-domain changes are separate owner actions.
+Create a separate Vercel project with repository root `apps/iantech-ai`; do not change the existing Schemes projects or `schemes.iantech1.eu.cc`. Configure the new project's own PostgreSQL `DATABASE_URL`, `AI_APP_SECRET`, `ADMIN_SETUP_SECRET`, and Manus OAuth variables; do not reuse the Schemes database or the shared Webdev database. Set `APP_PUBLIC_ORIGIN` to the new deployment's canonical HTTPS origin and make sure its callback URL is accepted by Manus OAuth. Apply the migrations once with `npm run db:migrate` against the verified, dedicated production database before serving traffic. Publishing and custom-domain changes are separate owner actions.

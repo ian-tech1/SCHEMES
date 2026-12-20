@@ -31,6 +31,12 @@ export default function ProvidersPage() {
     finally { setBusy(false); }
   }
 
+  async function toggle(provider: Provider) {
+    const response = await fetch(`/api/admin/providers/${provider.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ enabled: !provider.enabled }) });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) setMessage(data.error?.message || "Update failed."); else await load();
+  }
+
   async function remove(id: number) {
     if (!window.confirm("Remove this provider? Profiles using it will lose their provider selection.")) return;
     const response = await fetch(`/api/admin/providers/${id}`, { method: "DELETE" }); const data = await response.json();
@@ -51,7 +57,7 @@ export default function ProvidersPage() {
         </form>
       </section>
       <section className="card card-pad"><div className="card-title"><div><h2>Provider readiness</h2><p>Secrets stay server-side; connection is verified on use.</p></div><button className="btn btn-quiet" onClick={load}><RotateCcw size={14} /></button></div>
-        {items.length ? items.map((provider) => <div className="list-row" key={provider.id}><div className="row-main"><span className="row-icon"><Bot size={15} /></span><div><strong>{provider.label}</strong><small>{provider.provider} · {provider.default_model} · priority {provider.failover_priority}</small></div></div><div style={{ display: "flex", alignItems: "center", gap: 8 }}><span className={`pill ${provider.enabled ? "" : "pill-muted"}`}>{provider.enabled ? "Enabled" : "Paused"}</span><button className="btn btn-danger" aria-label={`Remove ${provider.label}`} onClick={() => remove(provider.id)}><Trash2 size={14} /></button></div></div>) : <div className="empty"><Bot size={22} /><strong>No provider connections</strong><p>Add your own provider credential to enable model requests.</p></div>}
+        {items.length ? items.map((provider) => <div className="list-row" key={provider.id}><div className="row-main"><span className="row-icon"><Bot size={15} /></span><div><strong>{provider.label}</strong><small>{provider.provider} · {provider.default_model} · priority {provider.failover_priority} · provider_id {provider.id}</small></div></div><div style={{ display: "flex", alignItems: "center", gap: 8 }}><span className={`pill ${provider.enabled ? "" : "pill-muted"}`}>{provider.enabled ? "Enabled" : "Paused"}</span><button className="btn btn-quiet" onClick={() => toggle(provider)}>{provider.enabled ? "Pause" : "Enable"}</button><button className="btn btn-danger" aria-label={`Remove ${provider.label}`} onClick={() => remove(provider.id)}><Trash2 size={14} /></button></div></div>) : <div className="empty"><Bot size={22} /><strong>No provider connections</strong><p>Add your own provider credential to enable model requests.</p></div>}
         <div className="alert" style={{ marginTop: 14 }}>No real upstream provider request will be made until you configure your own key.</div>
       </section>
     </div>

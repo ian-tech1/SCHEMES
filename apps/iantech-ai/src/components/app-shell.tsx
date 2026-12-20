@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Activity, BookOpenCheck, Bot, ChevronDown, CircleHelp, KeyRound, LayoutDashboard, Library, Settings2, ShieldCheck, SunMoon, Store } from "lucide-react";
+import { Activity, BookOpenCheck, Bot, ChevronDown, CircleHelp, FileText, KeyRound, LayoutDashboard, Library, LogOut, Settings2, ShieldCheck, SunMoon, Store } from "lucide-react";
 
 const links = [
   { href: "/", label: "Overview", icon: LayoutDashboard },
@@ -12,6 +12,7 @@ const links = [
   { href: "/providers", label: "Providers & models", icon: Bot },
   { href: "/instructions", label: "Instruction profiles", icon: Settings2 },
   { href: "/knowledge", label: "Knowledge base", icon: Library },
+  { href: "/documents", label: "Documents", icon: FileText },
   { href: "/playground", label: "API Playground", icon: Activity },
   { href: "/docs", label: "API reference", icon: BookOpenCheck },
 ];
@@ -36,7 +37,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     </aside>
     <div className="mobile-bar"><Brand compact /><select aria-label="Navigate" value={pathname} onChange={(event) => { window.location.href = event.target.value; }}><option value="/">Overview</option>{links.slice(1).map((item) => <option key={item.href} value={item.href}>{item.label}</option>)}<option value="/setup">Administrator setup</option></select></div>
     <main className="main-area">
-      <header className="topbar"><div className="topbar-title"><span>IAN TECH AI / {active}</span><strong>{active}</strong></div><div className="topbar-actions"><label className="top-search"><span aria-hidden="true">⌕</span><input aria-label="Search" placeholder="Search this workspace" /></label><button type="button" className="icon-button" aria-label="Toggle color theme" onClick={() => setDark((value) => !value)}><SunMoon size={16} /></button>{user ? <Link className="user-chip" href="/setup" title={`${user.displayName} — ${user.role}`}>{initials}</Link> : <Link className="btn btn-quiet" href="/login">Sign in <ChevronDown size={14} /></Link>}</div></header>
+      <header className="topbar"><div className="topbar-title"><span>IAN TECH AI / {active}</span><strong>{active}</strong></div><div className="topbar-actions"><form className="top-search" onSubmit={(event) => { event.preventDefault(); const query = String(new FormData(event.currentTarget).get("q") || "").toLowerCase(); const match = links.find((item) => item.label.toLowerCase().includes(query)); if (match) window.location.href = match.href; }}><span aria-hidden="true">⌕</span><input name="q" aria-label="Search pages" placeholder="Go to page… (keys, documents, providers)" /></form><button type="button" className="icon-button" aria-label="Toggle color theme" onClick={() => setDark((value) => !value)}><SunMoon size={16} /></button>{user ? <><Link className="user-chip" href="/setup" title={`${user.displayName} — ${user.role}`}>{initials}</Link><form method="post" action="/api/auth/logout"><button type="submit" className="icon-button" aria-label="Sign out" title="Sign out"><LogOut size={16} /></button></form></> : <Link className="btn btn-quiet" href="/login">Sign in <ChevronDown size={14} /></Link>}</div></header>
       {children}
     </main>
   </div>;

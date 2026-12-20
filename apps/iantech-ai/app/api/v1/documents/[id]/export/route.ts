@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { Document, Packer, Paragraph, HeadingLevel } from "docx";
+import { Document, Packer, Paragraph, HeadingLevel, Table, TableRow, TableCell, WidthType } from "docx";
 import { z } from "zod";
 import { authenticateApiKey, recordUsage } from "@/lib/api-auth";
 import { rows } from "@/lib/db";
@@ -26,21 +26,32 @@ async function pdfBuffer(doc: ExportDoc) {
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!idSchema.safeParse(id).success) return jsonError("Invalid document ID.", 400, "invalid_request");
-  const format = request.nextUrl.searchParams.get("format") || "docx";
-  if (!["docx", "pdf", "xlsx"].includes(format)) return jsonError("Format must be docx, pdf, or xlsx.", 400, "invalid_request");
+  const format = (request.nextUrl.searchParams.get("format") || "docx").toLowerCase();
+  if (!["docx", "pdf", "xlsx", "md", "txt", "csv"].includes(format)) return jsonError("Format must be docx, pdf, xlsx, md, txt, or csv.", 400, "invalid_request");
   const key = await authenticateApiKey(request, "generate:documents");
   if (key instanceof Response) return key;
   const endpoint = `/api/v1/documents/${id}/export`;
   try {
-    const [record] = await rows<Doc>("SELECT title,document_type,document_json FROM generated_documents WHERE id=? AND api_key_id=? LIMIT 1", [id, key.id]);
+    const [record] = await rows<Doc>("SELECT title,document_type,document_json FROM generated_documents WHERE id=? AND created_by=? LIMIT 1", [id, key.createdBy]);
     if (!record) {
       await recordUsage({ requestId: key.requestId, keyId: key.id, userId: key.createdBy, endpoint, success: false, errorCode: "not_found" });
-      return jsonError("Document not found for this API key.", 404, "not_found", { "x-request-id": key.requestId });
+      return jsonError("Document not found.", 404, "not_found", { "x-request-id": key.requestId });
     }
-    const doc = (typeof record.document_json === "string" ? JSON.parse(record.document_json) : record.document_json) as ExportDoc;
+    const rawDoc = (typeof record.document_json === "string" ? JSON.parse(record.document_json) : record.document_json) as Partial<ExportDoc>;
+    const doc: ExportDoc = { title: String(rawDoc.title || record.title), summary: String(rawDoc.summary || ""), sections: Array.isArray(rawDoc.sections) ? rawDoc.sections.map((section) => ({ heading: String(section?.heading || ""), content: String(section?.content || ""), rows: Array.isArray(section?.rows) ? section.rows.map((row) => (Array.isArray(row) ? row.map((cell) => String(cell ?? "")) : [])) : undefined })) : [], sources: Array.isArray(rawDoc.sources) ? rawDoc.sources : [], reviewNotes: Array.isArray(rawDoc.reviewNotes) ? rawDoc.reviewNotes.map(String) : [], disclaimer: String(rawDoc.disclaimer || "") };
     let data: Buffer; let contentType: string;
-    if (format === "docx") {
-      const paragraphs = [new Paragraph({ text: doc.title, heading: HeadingLevel.TITLE }), new Paragraph(doc.summary), ...doc.sections.flatMap((section) => [new Paragraph({ text: section.heading, heading: HeadingLevel.HEADING_1 }), new Paragraph(section.content), ...(section.rows || []).map((row) => new Paragraph(row.join("  |  ")))]), ...(doc.sources?.length ? [new Paragraph({ text: "Sources", heading: HeadingLevel.HEADING_1 })] : []), ...(doc.sources || []).map((source) => new Paragraph(`${source.title}: ${source.reference}`)), ...(doc.reviewNotes || []).map((note) => new Paragraph(`Review note: ${note}`)), new Paragraph(doc.disclaimer || "Draft; review before use.")];
+    if (format === "md" || format === "txt" || format === "csv") {
+      const esc = (value: string) => `"${value.replace(/"/g, '""')}"`;
+      if (format === "csv") {
+        const lines = [["section", "content"].map(esc).join(","), ...doc.sections.flatMap((section) => [[section.heading, section.content].map(esc).join(","), ...(section.rows || []).map((row) => row.map(esc).join(","))])];
+        data = Buffer.from(lines.join("\r\n"), "utf8"); contentType = "text/csv; charset=utf-8";
+      } else {
+        const md = format === "md";
+        const lines = [md ? `# ${doc.title}` : doc.title, "", doc.summary, ...doc.sections.flatMap((section) => ["", md ? `## ${section.heading}` : section.heading, "", section.content, ...(section.rows?.length ? ["", ...(md ? [`| ${section.rows[0].join(" | ")} |`, `| ${section.rows[0].map(() => "---").join(" | ")} |`, ...section.rows.slice(1).map((row) => `| ${row.join(" | ")} |`)] : section.rows.map((row) => row.join("\t")))] : [])]), ...(doc.sources.length ? ["", md ? "## Sources" : "Sources", ...doc.sources.map((source) => `- ${source.title}: ${source.reference}`)] : []), ...(doc.reviewNotes.length ? ["", md ? "## Review notes" : "Review notes", ...doc.reviewNotes.map((note) => `- ${note}`)] : []), "", doc.disclaimer || "Draft; review before use."];
+        data = Buffer.from(lines.join("\n"), "utf8"); contentType = md ? "text/markdown; charset=utf-8" : "text/plain; charset=utf-8";
+      }
+    } else if (format === "docx") {
+      const paragraphs: (Paragraph | Table)[] = [new Paragraph({ text: doc.title, heading: HeadingLevel.TITLE }), new Paragraph(doc.summary), ...doc.sections.flatMap((section): (Paragraph | Table)[] => [new Paragraph({ text: section.heading, heading: HeadingLevel.HEADING_1 }), new Paragraph(section.content), ...(section.rows?.length ? [new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, rows: section.rows.map((row) => new TableRow({ children: row.map((cell) => new TableCell({ children: [new Paragraph(cell)] })) })) })] : [])]), ...(doc.sources?.length ? [new Paragraph({ text: "Sources", heading: HeadingLevel.HEADING_1 })] : []), ...(doc.sources || []).map((source) => new Paragraph(`${source.title}: ${source.reference}`)), ...(doc.reviewNotes || []).map((note) => new Paragraph(`Review note: ${note}`)), new Paragraph(doc.disclaimer || "Draft; review before use.")];
       data = Buffer.from(await Packer.toBuffer(new Document({ sections: [{ children: paragraphs }] })));
       contentType = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
     } else if (format === "pdf") {

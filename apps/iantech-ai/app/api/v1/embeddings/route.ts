@@ -14,7 +14,8 @@ export async function POST(request: NextRequest) {
   if (key instanceof Response) return key;
   try {
     const result = await callProviderJson({ endpoint: "embeddings", providerId: body.provider_id, model: body.model, body: { input: body.input, ...(body.encoding_format ? { encoding_format: body.encoding_format } : {}), ...(body.dimensions ? { dimensions: body.dimensions } : {}) } });
-    await recordUsage({ requestId: key.requestId, keyId: key.id, userId: key.createdBy, provider: result.provider, model: result.model, endpoint: "/api/v1/embeddings", success: true });
+    const usage = (result.body as { usage?: { prompt_tokens?: number; total_tokens?: number } })?.usage;
+    await recordUsage({ requestId: key.requestId, keyId: key.id, userId: key.createdBy, provider: result.provider, model: result.model, endpoint: "/api/v1/embeddings", promptTokens: Number(usage?.prompt_tokens || usage?.total_tokens || 0), success: true });
     return NextResponse.json(result.body, { headers: { "cache-control": "no-store", "x-provider": result.provider } });
   } catch (error) {
     try { await recordUsage({ requestId: key.requestId, keyId: key.id, userId: key.createdBy, endpoint: "/api/v1/embeddings", success: false, errorCode: "provider_error" }); } catch { /* preserve provider error */ }
