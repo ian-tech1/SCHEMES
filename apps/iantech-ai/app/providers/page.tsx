@@ -183,6 +183,11 @@ export default function ProvidersPage() {
   return <div className="content">
     <div className="page-heading"><div><div className="eyebrow">UPSTREAM CONNECTIONS</div><h1>Providers & models</h1><p>Connect OpenAI-compatible providers (OpenAI, DeepSeek, Groq, OpenRouter, custom), Anthropic Claude, or Google Gemini. Credentials are encrypted at rest and never returned by the API.</p></div><span className="pill"><LockKeyhole size={13} /> AES-GCM encrypted</span></div>
     {message && <div className="alert" style={{ marginBottom: 14 }}>{message}</div>}
+    <section className="card card-pad" style={{ marginBottom: 14 }} aria-label="Provider onboarding wizard">
+      <div className="card-title"><div><h2>Connect in 4 steps</h2><p>1 Pick a preset below · 2 Paste the upstream key · 3 Test connection &amp; discover models · 4 Choose the default model and save. Keys are encrypted and never shown again.</p></div></div>
+      <div className="inline-actions">{PROVIDER_PRESETS.map((entry) => <button key={entry.id} type="button" className={`btn btn-sm ${presetId === entry.id ? "btn-accent" : "btn-quiet"}`} onClick={() => applyPreset(entry.id)}>{entry.label.replace(/ \(.*\)$/, "")}</button>)}</div>
+      {!items.length && <div className="empty"><strong>No provider connected yet</strong><p>Generation, chat and embeddings stay honestly unavailable until one provider passes its connection test.</p></div>}
+    </section>
     <div className="dashboard-grid">
       <section className="card card-pad"><div className="card-title"><div><h2>{editingId ? `Edit ${label}` : "Connect a provider"}</h2><p>Test the connection and discover models before saving. Lower priority runs first; failures retry, then fall back.</p></div><Bot size={18} /></div>
         <form className="stack" onSubmit={save}>

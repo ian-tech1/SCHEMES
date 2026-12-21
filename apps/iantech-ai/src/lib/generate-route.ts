@@ -7,6 +7,7 @@ import { errorStatus, jsonError } from "@/lib/http";
 import { insertDocument } from "@/lib/cbc/documents";
 import { DOCUMENTS_SCOPE, EDUCATION_SCOPES, authenticateAnyScope } from "@/lib/cbc/scope";
 import { EXPORT_FORMATS } from "@/lib/export/types";
+import { withIdempotency } from "@/lib/idempotency";
 
 export type HandleGenerateOptions = {
   /** Endpoint recorded in usage_events (defaults to the legacy paths). */
@@ -24,7 +25,10 @@ export type HandleGenerateOptions = {
  * structured document: sections, CBC metadata, validation report,
  * teacher-to-confirm items and export links.
  */
-export async function handleGenerate(
+export async function handleGenerate(request: NextRequest, forcedType?: string, options: HandleGenerateOptions = {}) {
+  return withIdempotency(request, options.endpoint ?? "/api/v1/generate", () => handleGenerateInner(request, forcedType, options));
+}
+async function handleGenerateInner(
   request: NextRequest,
   forcedType?: string,
   options: HandleGenerateOptions = {},

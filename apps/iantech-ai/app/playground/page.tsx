@@ -31,8 +31,8 @@ export default function PlaygroundPage() {
   // Chat state
   const [modelKey, setModelKey] = useState("");
   const [systemPrompt, setSystemPrompt] = useState("You are a helpful assistant for Kenyan CBC teachers.");
-  const [temperature, setTemperature] = useState("0.4");
-  const [topP, setTopP] = useState("1");
+  const [temperature, setTemperature] = useState("0.7");
+  const [topP, setTopP] = useState("0.95");
   const [maxTokens, setMaxTokens] = useState("1000");
   const [stop, setStop] = useState("");
   const [seed, setSeed] = useState("");
@@ -272,8 +272,8 @@ export default function PlaygroundPage() {
               <option value="text">text</option><option value="json_object">json_object</option>
             </select>
           </div>
-          <div className="field"><label>Stop sequences (comma separated)</label><input value={stop} onChange={(event) => setStop(event.target.value)} placeholder="END, ###" /></div>
-          <div className="field"><label>Seed (optional)</label><input type="number" value={seed} onChange={(event) => setSeed(event.target.value)} placeholder="42" /></div>
+          <div className="field"><label>Stop sequences (comma separated)</label><input value={stop} onChange={(event) => setStop(event.target.value)} placeholder="Optional — leave blank for none" /></div>
+          <div className="field"><label>Seed (optional)</label><input type="number" value={seed} onChange={(event) => setSeed(event.target.value)} placeholder="Optional — leave blank for random" /></div>
         </div>
         <label style={{ display: "flex", gap: 8, alignItems: "center" }}><input type="checkbox" checked={streaming} onChange={(event) => setStreaming(event.target.checked)} /> Stream response</label>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
@@ -283,15 +283,15 @@ export default function PlaygroundPage() {
         {conversationId && <span className="field-help">Continuing conversation {conversationId.slice(0, 8)}… — follow-ups keep context server-side.</span>}
       </div></section>
       <section className="card card-pad"><div className="card-title"><div><h2>Conversation</h2><p>Tokens and estimated cost shown per reply.</p></div></div>
-        <div className="stack" style={{ maxHeight: 520, overflowY: "auto", marginBottom: 12 }}>
-          {turns.length ? turns.map((turn, index) => <div key={index} className="alert" style={{ whiteSpace: "pre-wrap" }}>
+        <div className="stack chat-scroll" style={{ maxHeight: 520, overflowY: "auto", marginBottom: 12, paddingTop: 4 }}>
+          {turns.length ? turns.map((turn, index) => <div key={index} className={`chat-bubble chat-bubble-${turn.role}`} style={{ whiteSpace: "pre-wrap" }}>
             <strong>{turn.role === "user" ? "You" : "Assistant"}</strong>
             <div>{turn.content || (busy ? "…" : "")}</div>
             {turn.meta && <small>{turn.meta}</small>}
           </div>) : <div className="empty"><KeyRound size={21} /><strong>Ready</strong><p>Load models with your key, then send a message. A provider must be configured first.</p></div>}
         </div>
         <div style={{ display: "flex", gap: 8 }}>
-          <input style={{ flex: 1 }} value={prompt} onChange={(event) => setPrompt(event.target.value)} placeholder="Ask something…" onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void runChat(); } }} />
+          <input className="chat-input" style={{ flex: 1, minWidth: 0 }} value={prompt} onChange={(event) => setPrompt(event.target.value)} placeholder="Ask something…" onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void runChat(); } }} />
           <button className="btn btn-primary" onClick={runChat} disabled={busy || !apiKey || !prompt.trim()}><Send size={14} /> Send</button>
         </div>
       </section>

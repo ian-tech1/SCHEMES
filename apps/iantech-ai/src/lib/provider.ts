@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { withDateContext } from "@/lib/date-context";
 import { execute, rows } from "@/lib/db";
 import { decryptSecret } from "@/lib/crypto";
 import { adapterFor } from "@/lib/providers";
@@ -353,7 +354,7 @@ function noCandidateError(providers: ProviderConfig[], model: string | undefined
 function chatRequestFor(input: ChatInput, candidate: Candidate): ChatRequest {
   return {
     model: candidate.model,
-    messages: input.messages,
+    messages: withDateContext(input.messages as {role:string;content:unknown}[]) as ChatMessage[],
     topP: input.topP,
     stop: input.stop,
     seed: input.seed,

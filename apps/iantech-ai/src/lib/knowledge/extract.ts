@@ -164,7 +164,7 @@ export async function extractText(filename: string, bytes: Buffer): Promise<{ te
   text = normalizeExtractedText(text).slice(0, MAX_EXTRACTED_CHARS);
   if (!text) {
     throw new Error(extension === "pdf"
-      ? "No readable text was found in this PDF. Scanned-image PDFs need OCR first, which is not supported yet."
+      ? "No readable text was found in this PDF. This looks like a scanned-image PDF. OCR is not bundled yet — upload a text-based PDF/DOCX, or OCR the file first and re-upload."
       : "No readable text was found in this file.");
   }
   return { text, format: extension };

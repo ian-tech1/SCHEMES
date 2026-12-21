@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import {
   Activity, BarChart3, BookOpenCheck, Bot, ChevronDown, CircleHelp, FileText,
   KeyRound, LayoutDashboard, Library, LogOut, Settings2, ShieldCheck,
-  SunMoon, Store, Users, Wallet,
+  SunMoon, Store, Users, Wallet, Webhook, Menu, X,
 } from "lucide-react";
 
 const links = [
@@ -22,6 +22,7 @@ const links = [
   { href: "/analytics", label: "Analytics", icon: BarChart3 },
   { href: "/users", label: "Users & account", icon: Users },
   { href: "/docs", label: "API reference", icon: BookOpenCheck },
+  { href: "/webhooks", label: "Webhooks", icon: Webhook },
 ];
 
 type ShellUser = {
@@ -35,14 +36,15 @@ type ShellUser = {
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const [user, setUser] = useState<ShellUser | null>(null);
-  const [dark, setDark] = useState(false);
+  const [dark, setDark] = useState(true);
+  const [drawer, setDrawer] = useState(false);
 
   useEffect(() => {
     fetch("/api/auth/me", { cache: "no-store" })
       .then((response) => (response.ok ? response.json() : null))
       .then((data) => setUser(data?.user || null))
       .catch(() => setUser(null));
-    setDark(localStorage.getItem("itai-theme") === "dark");
+    setDark(localStorage.getItem("itai-theme") !== "light");
   }, [pathname]);
 
   useEffect(() => {
@@ -56,13 +58,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="app-shell">
-      <aside className="sidebar" aria-label="Main navigation">
+      {drawer && <button type="button" className="drawer-scrim" aria-label="Close navigation" onClick={() => setDrawer(false)} />}
+      <aside className={`sidebar ${drawer ? "open" : ""}`} aria-label="Main navigation">
         <Brand />
         <div>
           <p className="nav-label">Workspace</p>
           <nav className="nav-list">
             {links.map(({ href, label, icon: Icon }) => (
-              <Link className={`nav-link ${pathname === href ? "active" : ""}`} href={href} key={href}>
+              <Link className={`nav-link ${pathname === href ? "active" : ""}`} href={href} key={href} onClick={() => setDrawer(false)}>
                 <Icon aria-hidden="true" />{label}
               </Link>
             ))}
@@ -91,6 +94,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </aside>
 
       <div className="mobile-bar">
+        <button type="button" className="icon-button" aria-label={drawer ? "Close navigation" : "Open navigation"} aria-expanded={drawer} onClick={() => setDrawer((v) => !v)}>{drawer ? <X size={16} /> : <Menu size={16} />}</button>
         <Brand compact />
         <select aria-label="Navigate" value={pathname} onChange={(event) => { window.location.href = event.target.value; }}>
           {links.map((item) => <option key={item.href} value={item.href}>{item.label}</option>)}
