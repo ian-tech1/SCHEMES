@@ -6,7 +6,7 @@ import { useDesk } from "@/components/shell";
 import { AiUsageNotice } from "@/components/ai-usage-notice";
 import { DocView } from "@/components/doc-view";
 import { buttonClass, ErrorState, fieldClass, LoadingState, Panel } from "@/components/bits";
-import { deleteDocument, duplicateDocument, generateLessonPlanPack, getDocument, refreshPackPayment, setFavorite, startPackStk } from "@/lib/cbe.functions";
+import { deleteDocument, duplicateDocument, generateLessonPlanPack, getDocument, payForPack, refreshPackPayment, setFavorite, startPackStk } from "@/lib/cbe.functions";
 import { generateDocumentQueued } from "@/lib/generation-queue";
 import { TERMS } from "@/lib/curriculum";
 import { downloadDocument, type ExportDoc } from "@/lib/export-docs";
@@ -28,7 +28,7 @@ function DocBody() {
   const [error, setError] = useState("");
   const [phone, setPhone] = useState("");
   const [stkSent, setStkSent] = useState(false);
-  const [autoSent, setAutoSent] = useState(false);
+  const [mpesaCode, setMpesaCode] = useState("");
   const [busy, setBusy] = useState("");
   const [queueProgress, setQueueProgress] = useState("");
   const [week, setWeek] = useState(1);
@@ -54,22 +54,6 @@ function DocBody() {
     load().catch((err: unknown) => setError(err instanceof Error ? err.message : "Could not open this file."));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
-
-  useEffect(() => {
-    if (autoSent || stkSent || !data || !data.ok || !data.doc.redacted) return;
-    const saved = me?.profile.phone?.trim();
-    if (!saved) return;
-    setAutoSent(true);
-    setStkSent(true);
-    void startPackStk({ data: { packId: data.doc.packId, phone: saved } }).then((result) => {
-      if (!result.ok) {
-        setStkSent(false);
-        toast.error(result.error);
-        return;
-      }
-      toast.success("M-Pesa prompt sent to the phone on your profile. Enter the PIN on the Safaricom screen.");
-    }).catch(() => setStkSent(false));
-  }, [autoSent, stkSent, data, me]);
 
   useEffect(() => {
     if (!stkSent) return;
@@ -122,6 +106,21 @@ function DocBody() {
       else toast("Still waiting for Safaricom. Enter the PIN if the prompt is on the phone.");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Could not check the payment.");
+    }
+    setBusy("");
+  }
+
+  async function payWithCode() {
+    const code = mpesaCode.toUpperCase().replace(/[^A-Z0-9]/g, "");
+    if (code.length !== 10) { toast.error("Enter the 10-character M-Pesa code from the confirmation SMS."); return; }
+    setBusy("code");
+    try {
+      const result = await payForPack({ data: { packId: doc.packId, mpesaCode: code } });
+      if (!result.ok) toast.error(result.error);
+      else if (result.status === "paid" || result.status === "waived") { toast.success("Payment recorded. The files are open."); setMpesaCode(""); await load(); }
+      else toast("Code received. The desk checks it against the till statement, then the files open.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not record that code.");
     }
     setBusy("");
   }
@@ -416,6 +415,15 @@ function DocBody() {
             <button type="button" className={buttonClass("ghost")} disabled={busy === "refresh"} onClick={() => void refreshPay()}>
               {busy === "refresh" ? "Checking…" : "I have entered the PIN"}
             </button>
+            {tillNumber ? (
+              <span className="flex basis-full flex-wrap items-center gap-2 border-t border-line pt-3">
+                <span className="text-sm text-ink/80">Already paid the till directly? Enter the M-Pesa code from the SMS:</span>
+                <input className={`${fieldClass} max-w-44 uppercase`} value={mpesaCode} onChange={(e) => setMpesaCode(e.target.value.toUpperCase())} placeholder="QK12ABC345" autoComplete="off" maxLength={10} aria-label="M-Pesa confirmation code" />
+                <button type="button" className={buttonClass("leaf")} disabled={busy === "code"} onClick={() => void payWithCode()}>
+                  {busy === "code" ? "Recording…" : "Unlock with code"}
+                </button>
+              </span>
+            ) : null}
             <a className={buttonClass("ghost")} href={chat} target="_blank" rel="noreferrer">
               WhatsApp {contactName}
             </a>

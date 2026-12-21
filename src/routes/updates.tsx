@@ -9,7 +9,7 @@ export const Route = createFileRoute("/updates")({
       { title: "Updates · IANTECH SCHEMES" },
       { name: "description", content: "Read the latest IAN TECH SCHEMES updates, Kenya CBE planning notes, term dates and teacher workflow improvements." },
     ],
-    links: [{ rel: "canonical", href: "https://iantech-9ifvkwbb.manus.space/updates" }],
+    links: [{ rel: "canonical", href: "https://schemes.iantech1.eu.cc/updates" }],
   }),
   component: UpdatesPage,
 });

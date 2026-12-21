@@ -18,7 +18,7 @@ export const Route = createFileRoute("/past-papers")({
       { title: "Practice Papers · IANTECH SCHEMES" },
       { name: "description", content: "Create Kenya CBE practice papers for KPSEA, KJSEA and KCSE preparation with learner questions and teacher marking guidance." },
     ],
-    links: [{ rel: "canonical", href: "https://iantech-9ifvkwbb.manus.space/past-papers" }],
+    links: [{ rel: "canonical", href: "https://schemes.iantech1.eu.cc/past-papers" }],
   }),
   component: PastPapersPage,
 });

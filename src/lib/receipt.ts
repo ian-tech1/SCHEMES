@@ -203,7 +203,7 @@ function drawReceiptPage(pdf: jsPDF, info: ReceiptInfo, format: "a4" | "a5", col
   const inWords = pdf.splitTextToSize(`IN WORDS: ${doc.amounts.inWords}`, printable) as string[];
   pdf.text(inWords, MARGIN, y); y += inWords.length * 3.1 + 2;
   pdf.setFontSize(7); pdf.setTextColor(90, 105, 105); pdf.text("PAYMENT DETAILS", MARGIN, y); y += 5;
-  const details = [["Till", `${doc.paymentMethod.tillName} · ${doc.paymentMethod.tillNumber}`], ["M-Pesa code", doc.paymentMethod.mpesaCode], ["Merchant request ID", doc.paymentMethod.merchantRequestId], ["Checkout request ID", doc.paymentMethod.checkoutRequestId], ["Verification code", doc.verificationCode]];
+  const details = [["Till", `${doc.paymentMethod.tillName} · ${doc.paymentMethod.tillNumber}`], ["M-Pesa code", doc.paymentMethod.mpesaCode], ["Merchant request ID", doc.paymentMethod.merchantRequestId], ["Checkout request ID", doc.paymentMethod.checkoutRequestId], ["Verification code", doc.verificationCode]].filter(([, text]) => text.trim());
   pdf.setFontSize(8.2); details.forEach(([label, text]) => { pdf.setFont("helvetica", "bold"); pdf.setTextColor(90, 105, 105); pdf.text(label.toUpperCase(), MARGIN, y); pdf.setFont("helvetica", "normal"); pdf.setTextColor(...INK); pdf.text(text, MARGIN + 39, y); y += 5; });
   y += 3; pdf.setDrawColor(...LINE); pdf.line(MARGIN, y, width - MARGIN, y); y += 8;
   pdf.setFontSize(8); pdf.setTextColor(...INK); pdf.text("AUTHORISED CONTACT", MARGIN, y); pdf.line(MARGIN + 38, y + 1, width - MARGIN, y + 1); pdf.setFont("helvetica", "bold"); pdf.text(doc.party.contactName, MARGIN + 40, y - 1); y += 9;

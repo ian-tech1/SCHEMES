@@ -32,3 +32,13 @@ npm run dev
 ```
 
 The app listens on port 8080.
+
+## Payments
+
+Downloads unlock only after payment is confirmed server-side. An M-Pesa STK
+callback is treated as a hint: the server verifies the result directly with
+Safaricom (authenticated STK query) before marking a set paid, so a forged
+callback cannot unlock files. Teachers who pay the till directly can enter
+the 10-character M-Pesa code on the saved set; the desk's payment mode
+(instant or approve) decides whether it unlocks immediately or waits for
+admin confirmation.

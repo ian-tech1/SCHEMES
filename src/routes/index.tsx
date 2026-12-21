@@ -486,6 +486,24 @@ function Home() {
           </ul>
         </section>
 
+        <section className="mt-10">
+          <h2 className="font-display text-3xl">Questions teachers ask</h2>
+          <div className="mt-4 space-y-2">
+            {[
+              ["Do I pay before I see the scheme?", "No. You write and read the start of the set first. Payment only opens the full download."],
+              ["How much is one set?", settings.freeForAll ? "Downloads are free for every teacher right now." : `The baseline price is KES ${settings.priceKes} for one set, including its related lesson, notes and revision files. A grade or learning-area rule set by the desk may change the amount, and the saved set always shows its final price before you pay.`],
+              ["How do I pay?", "Tap Pay with M-Pesa on the saved set and enter your PIN on the Safaricom prompt — never on this site. If you paid the till directly, enter the 10-character M-Pesa code from the SMS on the same page."],
+              ["Are these official KICD or KNEC papers?", "No. They are original planning materials prepared for Kenyan classrooms. Review them before teaching or printing."],
+              ["What files do I get?", "PDF, Word, or both in one zip, with your school, class and name on the cover."],
+            ].map(([question, answer]) => (
+              <details key={question} className="rounded-xl border border-line bg-card px-4 py-3">
+                <summary className="cursor-pointer font-semibold">{question}</summary>
+                <p className="mt-2 text-sm text-ink/80">{answer}</p>
+              </details>
+            ))}
+          </div>
+        </section>
+
         <section className="mt-10 grid gap-3 sm:grid-cols-3">
           <IconRow
             icon={<BookOpen className="size-5" />}
@@ -533,6 +551,12 @@ function Home() {
             WhatsApp {settings.contactName || IAN_NAME}
           </a>
           <p className="text-paper/70">Nairobi · School documents, not KICD-issued papers.</p>
+          <nav className="flex flex-wrap gap-3" aria-label="Footer">
+            <Link className="underline" to="/curriculum">Curriculum</Link>
+            <Link className="underline" to="/past-papers">Past papers</Link>
+            <Link className="underline" to="/updates">Updates</Link>
+            <Link className="underline" to="/status">Status</Link>
+          </nav>
         </div>
       </footer>
     </div>

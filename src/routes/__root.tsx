@@ -7,7 +7,7 @@ import { BACKGROUND_BOOT_SCRIPT, THEME_BOOT_SCRIPT } from "@/lib/theme";
 import appCss from "../styles.css?url";
 
 const APP_NAME = "IAN TECH Schemes";
-const PUBLIC_ORIGIN = "https://iantech-9ifvkwbb.manus.space";
+const PUBLIC_ORIGIN = "https://schemes.iantech1.eu.cc";
 const PUBLIC_DESCRIPTION = "Kenya CBE schemes, lesson plans, notes and revision for primary, junior school and senior school. By IAN TECH.";
 const STRUCTURED_DATA = JSON.stringify({
   "@context": "https://schema.org",

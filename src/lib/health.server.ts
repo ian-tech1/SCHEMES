@@ -20,20 +20,16 @@ export type HealthReport = {
   app: string;
   time: string;
   environment: string;
-  commit: string | null;
-  node: string;
   checks: HealthCheck[];
   database: {
     backend: "neon" | "pglite";
     ready: boolean;
-    applied: string[];
-    pending: string[];
-    error: string | null;
+    appliedCount: number;
+    pendingCount: number;
   };
   auth: {
     configured: boolean;
     emailPassword: boolean;
-    secretSource: "env" | "derived" | "ephemeral";
   };
 };
 
@@ -117,7 +113,7 @@ export async function healthReport(): Promise<HealthReport> {
       id: "database",
       label: "Database connection",
       status: "fail",
-      detail: db.error ?? bootstrapError ?? "The database did not start.",
+      detail: "The database did not start. Check the deployment logs.",
     });
   } else if (dbSource === "pglite" && isProduction()) {
     checks.push({
@@ -125,7 +121,7 @@ export async function healthReport(): Promise<HealthReport> {
       label: "Database connection",
       status: "warn",
       detail:
-        "No DATABASE_URL is set, so this deployment uses an in-memory PGLite database. Accounts, schemes and payments are lost when the function restarts. Add a Postgres URL (Neon or Supabase) in Vercel.",
+"This deployment is using temporary in-memory storage. Accounts, schemes and payments would be lost on restart.",
     });
   } else {
     checks.push({
@@ -134,8 +130,8 @@ export async function healthReport(): Promise<HealthReport> {
       status: "ok",
       detail:
         dbSource === "neon"
-          ? "Connected to the Postgres database in DATABASE_URL."
-          : "Using the embedded PGLite database (preview mode).",
+          ? "Connected to the configured Postgres database."
+          : "Using the embedded preview database.",
     });
   }
 
@@ -144,7 +140,7 @@ export async function healthReport(): Promise<HealthReport> {
       id: "migrations",
       label: "Schema migrations",
       status: db.error ? "warn" : "fail",
-      detail: `${db.pending.length} migration(s) still to apply: ${db.pending.join(", ")}.`,
+      detail: `${db.pending.length} migration(s) still to apply.`,
     });
   } else {
     checks.push({
@@ -161,7 +157,7 @@ export async function healthReport(): Promise<HealthReport> {
     status: authConfigured ? "ok" : "warn",
     detail: authConfigured
       ? `Email and password sign-in is on${emailAndPasswordEnabled ? "" : " (only when a provider is configured)"}.`
-      : "Sign-in is switched off (VITE_AUTH_ENABLED=false). Every visitor shares the dev user.",
+: "Sign-in is switched off in this deployment.",
   });
 
   checks.push({
@@ -169,8 +165,8 @@ export async function healthReport(): Promise<HealthReport> {
     label: "Google sign-in",
     status: nativeGoogleConfigured ? "ok" : isProduction() ? "warn" : "ok",
     detail: nativeGoogleConfigured
-      ? "Native Google OAuth is configured (GOOGLE_CLIENT_ID + GOOGLE_CLIENT_SECRET)."
-      : "GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET are not set. Continue with Google will fail on Vercel until you add them and register https://YOUR_DOMAIN/api/auth/callback/google in Google Cloud Console.",
+      ? "Native Google sign-in is configured."
+      : "Google sign-in is not configured yet; email sign-in remains available.",
   });
 
   checks.push({
@@ -179,8 +175,8 @@ export async function healthReport(): Promise<HealthReport> {
     status: secretSource === "env" ? "ok" : isProduction() ? "warn" : "ok",
     detail:
       secretSource === "env"
-        ? "BETTER_AUTH_SECRET is set."
-        : "The host manages the session secret in this environment. Sessions stay on this server process.",
+        ? "A session signing secret is configured."
+        : "Sessions use a temporary secret in this environment and end when the process restarts.",
   });
 
   const adminSetupSecret = process.env.ADMIN_SETUP_SECRET?.trim() ?? "";
@@ -190,7 +186,7 @@ export async function healthReport(): Promise<HealthReport> {
     status: adminSetupSecret.length === 32 && Buffer.byteLength(adminSetupSecret, "utf8") === 32 ? "ok" : "warn",
     detail: adminSetupSecret.length === 32 && Buffer.byteLength(adminSetupSecret, "utf8") === 32
       ? "The one-time admin setup credential is configured."
-      : "Set ADMIN_SETUP_SECRET to exactly 32 random characters before claiming the first administrator.",
+      : "The one-time admin setup credential is not configured to the required length.",
   });
 
   const publicUrl = firstValidAuthUrl(process.env.BETTER_AUTH_URL);
@@ -199,8 +195,8 @@ export async function healthReport(): Promise<HealthReport> {
     label: "Public URL",
     status: publicUrl ? "ok" : isProduction() ? "warn" : "ok",
     detail: publicUrl
-      ? `Sign-in uses ${publicUrl}.`
-      : "BETTER_AUTH_URL is missing or is still the placeholder. Sign-in uses the address in the browser instead.",
+      ? "The public sign-in address is configured."
+      : "No public sign-in address is configured; the browser address is used.",
   });
 
   const manusReady = Boolean(process.env.MANUS_API_KEY?.trim());
@@ -209,15 +205,13 @@ export async function healthReport(): Promise<HealthReport> {
     label: "AI writer",
     status: manusReady ? "ok" : "warn",
     detail: manusReady
-      ? "Manus AI on this host is tried first. Tested keys saved on the admin desk are available as fallbacks. If every AI key fails, the site generator still writes the document."
-      : "MANUS_API_KEY is not set on this host. A tested Manus AI key can be saved under Writer keys. If no AI key is connected, the site generator still writes the document.",
+      ? "The AI writer is configured on this host, with admin-desk keys as fallbacks."
+      : "No host AI writer key is set; admin-desk writer keys can still be used.",
   });
 
   let darajaKey = Boolean(process.env.DARAJA_CONSUMER_KEY?.trim() && process.env.DARAJA_CONSUMER_SECRET?.trim());
   let darajaShort = (process.env.DARAJA_SHORTCODE ?? "").trim();
   let darajaPass = Boolean((process.env.DARAJA_PASSKEY ?? "").trim());
-  let darajaEnv = process.env.DARAJA_ENV || "sandbox";
-  let darajaParty = (process.env.DARAJA_PARTY_B ?? "").trim() || darajaShort;
   const callbackSetting = (process.env.DARAJA_CALLBACK_URL ?? "").trim();
   const authOrigin = (process.env.BETTER_AUTH_URL ?? "").trim().replace(/\/+$/, "");
   let callback = callbackSetting.startsWith("https://")
@@ -229,8 +223,6 @@ export async function healthReport(): Promise<HealthReport> {
       darajaKey = Boolean(saved.consumerKey && saved.consumerSecret);
       darajaShort = saved.shortcode || darajaShort;
       darajaPass = Boolean(saved.passkey);
-      darajaEnv = saved.env;
-      darajaParty = saved.partyB || darajaShort;
       if (saved.callbackUrl.startsWith("https://")) callback = saved.callbackUrl;
     } catch {
       // ignore
@@ -242,8 +234,8 @@ export async function healthReport(): Promise<HealthReport> {
     label: "M-Pesa prompt",
     status: darajaKey && darajaPay ? "ok" : "warn",
     detail: darajaKey && darajaPay
-      ? `Daraja ${darajaEnv} is set. Till ${darajaParty}. Callback ${callback}.`
-      : "The M-Pesa prompt is not fully set. Add the Daraja key, secret, shortcode, passkey and HTTPS callback under School variables.",
+      ? "The M-Pesa prompt is configured."
+      : "The M-Pesa prompt is not fully configured yet.",
   });
 
   const [major] = versionOf(process.version);
@@ -251,7 +243,7 @@ export async function healthReport(): Promise<HealthReport> {
     id: "runtime",
     label: "Node runtime",
     status: major >= 22 ? "ok" : "warn",
-    detail: `Running Node ${process.version}. This app expects Node 22 or newer.`,
+    detail: major >= 22 ? "The server runtime meets the app requirement." : "The server runtime is older than this app expects.",
   });
 
   return {
@@ -259,20 +251,16 @@ export async function healthReport(): Promise<HealthReport> {
     app: APP_NAME,
     time: new Date().toISOString(),
     environment: process.env.VERCEL_ENV ?? process.env.NODE_ENV ?? "development",
-    commit: process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) ?? null,
-    node: process.version,
     checks,
     database: {
       backend: db.backend,
       ready: db.ready,
-      applied: db.applied,
-      pending: db.pending,
-      error: db.error,
+      appliedCount: db.applied.length,
+      pendingCount: db.pending.length,
     },
     auth: {
       configured: authConfigured,
       emailPassword: emailAndPasswordEnabled,
-      secretSource,
     },
   };
 }
