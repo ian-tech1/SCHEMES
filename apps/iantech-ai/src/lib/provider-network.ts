@@ -72,6 +72,6 @@ export async function createPinnedProviderDispatcher(raw: string): Promise<{ url
     const selected = addresses[next++ % addresses.length];
     callback(null, selected.address, selected.family);
   }) as never;
-  const dispatcher = new Agent({ connect: { lookup: pinnedLookup } });
+  const dispatcher = new Agent({ connect: { lookup: pinnedLookup, timeout: 10_000 } });
   return { url, dispatcher };
 }

@@ -1,32 +1,55 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { localSession } from "@/lib/local-auth";
+import { clientIp, touchLastLogin, userFromRequest } from "@/lib/auth";
+import { audit } from "@/lib/audit";
+import { isCrossSiteRequest } from "@/lib/http";
+import { checkAuthThrottle, localSession, recordAuthAttempt } from "@/lib/local-auth";
 
 export const runtime = "nodejs";
 const schema = z.object({ email: z.string().email().max(254), password: z.string().min(1).max(256) }).strict();
 
-const attempts = new Map<string, { count: number; windowStart: number }>();
-function rateLimited(request: Request, email: string): boolean {
-  const ip = (request.headers.get("x-forwarded-for") || "").split(",")[0].trim() || "unknown";
-  const key = `${ip}:${email.toLowerCase()}`;
-  const now = Date.now();
-  const entry = attempts.get(key);
-  if (!entry || now - entry.windowStart > 15 * 60_000) { attempts.set(key, { count: 1, windowStart: now }); return false; }
-  entry.count += 1;
-  if (attempts.size > 10_000) attempts.clear();
-  return entry.count > 10;
-}
-
+/**
+ * Local sign-in with DB-backed throttling (auth_attempts, migration 0006;
+ * in-memory fallback pre-migration): 10 failures / 15 min per email,
+ * 30 / 15 min per IP, shared across serverless instances.
+ */
 export async function POST(request: Request) {
+  if (isCrossSiteRequest(request)) {
+    return NextResponse.json({ error: { message: "Cross-site requests are not allowed.", code: "csrf_blocked" } }, { status: 403 });
+  }
+  const ip = clientIp(request);
+  let email = "";
   try {
     const body = schema.parse(await request.json());
-    if (rateLimited(request, body.email)) return NextResponse.json({ error: { message: "Too many sign-in attempts. Try again in 15 minutes." } }, { status: 429, headers: { "retry-after": "900" } });
+    email = body.email;
+    const throttle = await checkAuthThrottle("login", email, ip);
+    if (throttle.limited) {
+      return NextResponse.json(
+        { error: { message: "Too many sign-in attempts. Try again later.", code: "rate_limited" } },
+        { status: 429, headers: { "retry-after": String(throttle.retryAfterSeconds) } },
+      );
+    }
     const session = await localSession(body.email, body.password);
-    if (!session) return NextResponse.json({ error: { message: "Email or password is incorrect." } }, { status: 401 });
+    if (!session) {
+      await recordAuthAttempt("login", email, ip, false);
+      return NextResponse.json({ error: { message: "Email or password is incorrect.", code: "invalid_credentials" } }, { status: 401 });
+    }
+    await recordAuthAttempt("login", email, ip, true);
     const response = NextResponse.json({ ok: true });
     response.cookies.set("webdev_app_session", session, { httpOnly: true, secure: true, sameSite: "lax", path: "/", maxAge: 43_200 });
+    const user = await userFromRequest(new Request(request.url, { headers: { cookie: `webdev_app_session=${session}` } })).catch(() => null);
+    if (user) {
+      await touchLastLogin(user.userId);
+      await audit("auth.login", user.userId, "user", user.userId, { method: "local" }).catch(() => undefined);
+    }
     return response;
   } catch (error) {
-    return NextResponse.json({ error: { message: error instanceof Error ? error.message : "Invalid login request." } }, { status: 400 });
+    if (email) await recordAuthAttempt("login", email, ip, false).catch(() => undefined);
+    const code = (error as { code?: string }).code;
+    const status = code === "account_suspended" ? 403 : 400;
+    return NextResponse.json(
+      { error: { message: error instanceof Error ? error.message : "Invalid login request.", code: code || "invalid_request" } },
+      { status },
+    );
   }
 }
