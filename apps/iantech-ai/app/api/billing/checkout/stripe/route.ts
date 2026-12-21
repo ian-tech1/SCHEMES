@@ -11,6 +11,7 @@ import {
 } from "@/lib/billing/service";
 
 export const runtime = "nodejs";
+import { withIdempotency } from "@/lib/idempotency";
 
 const schema = z.object({
   invoiceId: z.string().uuid().optional(),
@@ -26,6 +27,9 @@ const schema = z.object({
  * activates it after payment). Returns 503 when Stripe env names are absent.
  */
 export async function POST(request: NextRequest) {
+  return withIdempotency(request, "app/api/billing/checkout/stripe/route.ts", () => postInner(request));
+}
+async function postInner(request: NextRequest) {
   const user = await requireAdmin(request);
   if (isResponse(user)) return user;
   const readiness = paymentReadiness().stripe;

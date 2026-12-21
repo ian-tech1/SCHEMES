@@ -106,6 +106,7 @@ export const apiEndpoints: CatalogueEndpoint[] = [
   { category: "account", method: "POST", path: "/api/admin/users/{id}", description: "Issue a one-time password-reset/verification link or revoke sessions.", scope: "Session (admin)", params: [p("action", "issue-password-reset")] },
   { category: "account", method: "GET", path: "/api/admin/audit", description: "Search the audit log (actor, action, target, date range).", scope: "Session (admin)" },
   // Integration
+  { category: "integration", method: "GET", path: "/api/openapi.json", description: "OpenAPI 3.1 specification for the whole API.", scope: "Public" },
   { category: "integration", method: "GET", path: "/api/catalogue", description: "Machine-readable version of this catalogue.", scope: "Public" },
 ];
 
