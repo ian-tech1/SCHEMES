@@ -7,6 +7,7 @@ import { AI_PROVIDERS, AI_PROVIDER_LABELS, MAX_API_KEYS_PER_PROVIDER } from "@/l
 import { effectiveCurriculumPrice, normalizeCurriculumPriceRule, type CurriculumPriceRule } from "@/lib/curriculum-pricing";
 import { deskWindowMs, rollingDeskExpiry } from "@/lib/desk-access";
 import { loadDarajaRuntime, type DarajaRuntime } from "@/lib/integration-vars.server";
+import { darajaCallbackDecision } from "@/lib/daraja-settlement";
 import { loadTeacherWriterKey } from "@/lib/teacher-writer.server";
 import { checkLessonCompleteness, checkSchemeCompleteness } from "@/lib/planning-quality";
 import { balanceSteps, polishAssessment, polishExperiences, polishInquiry, polishLinks, polishNotes, polishOutcomes, polishQuestions } from "@/lib/cbe-quality";
@@ -670,7 +671,7 @@ export async function listDocuments(sql: Sql, userId: string): Promise<DocMeta[]
       on rule.grade_key = lower(documents.grade) and rule.subject_key = lower(documents.subject)
     where documents.user_id = ${userId}
     order by documents.id desc
-    limit 100
+    limit 500
   `;
   return rows.map((row) => {
     const priceKes = effectiveCurriculumPrice(num(row.baseline_price, me.settings.priceKes), row.rule_price_kes == null ? undefined : { priceKes: num(row.rule_price_kes) });
@@ -1900,6 +1901,44 @@ async function applyDarajaResult(
   `;
 }
 
+/**
+ * Ask Safaricom directly (authenticated STK query) what happened to a prompt.
+ * Returns null when Daraja cannot give a settled answer yet.
+ */
+async function queryDarajaStk(
+  sql: Sql,
+  payment: Raw,
+): Promise<{ resultCode: number; description: string } | null> {
+  const checkout = String(payment.checkout_request_id ?? "");
+  if (!checkout) return null;
+  const config = await loadDarajaRuntime(sql);
+  const shortcode = darajaShortcode(config);
+  const passkey = config.passkey;
+  if (!shortcode || !passkey) return null;
+  const { host, token } = await requestDarajaToken(config);
+  const timestamp = darajaTimestamp();
+  const password = Buffer.from(`${shortcode}${passkey}${timestamp}`).toString("base64");
+  const response = await fetch(`${host}/mpesa/stkpushquery/v1/query`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+    body: JSON.stringify({
+      BusinessShortCode: shortcode,
+      Password: password,
+      Timestamp: timestamp,
+      CheckoutRequestID: checkout,
+    }),
+    signal: AbortSignal.timeout(15_000),
+  });
+  const result = await readDarajaJson<{ ResultCode?: string | number; ResultDesc?: string; ResponseDescription?: string }>(
+    response,
+    "checking the M-Pesa prompt",
+  );
+  const resultCode = num(result.ResultCode, -1);
+  // 4999 = still processing on Safaricom's side; anything unreadable is unsettled.
+  if (resultCode < 0 || resultCode === 4999) return null;
+  return { resultCode, description: text(result.ResultDesc || result.ResponseDescription, 300) };
+}
+
 export async function processDarajaCallback(sql: Sql, payload: unknown): Promise<void> {
   await ensureSettings(sql);
   const root = payload && typeof payload === "object" ? payload as Raw : {};
@@ -1909,18 +1948,32 @@ export async function processDarajaCallback(sql: Sql, payload: unknown): Promise
   if (!checkout) return;
   const rows = await sql<Raw>`select * from payments where checkout_request_id = ${checkout} limit 1`;
   const payment = rows[0];
-  if (!payment) return;
+  if (!payment || payment.status !== "pending") return;
+  // Safaricom does not sign callbacks, so the posted body proves nothing: a
+  // teacher who can see their own checkout id could otherwise forge a success
+  // and unlock downloads without paying. Treat the callback only as a hint to
+  // verify server-to-server, and settle solely on Safaricom's own answer.
+  let verified: { resultCode: number; description: string } | null = null;
+  try {
+    verified = await queryDarajaStk(sql, payment);
+  } catch {
+    verified = null;
+  }
+  if (darajaCallbackDecision(verified) === "wait" || !verified) return;
   const metadata = callback.CallbackMetadata && typeof callback.CallbackMetadata === "object" ? callback.CallbackMetadata as Raw : {};
   const items = Array.isArray(metadata.Item) ? metadata.Item as Raw[] : [];
   const values = Object.fromEntries(items.map((item) => [String(item.Name ?? ""), item.Value]));
   await applyDarajaResult(
     sql,
     payment,
-    num(callback.ResultCode, -1),
-    text(callback.ResultDesc, 300),
-    text(values.MpesaReceiptNumber, 32).toUpperCase(),
-    String(values.PhoneNumber ?? "").replace(/\D/g, ""),
-    num(values.Amount, -1),
+    verified.resultCode,
+    verified.description || text(callback.ResultDesc, 300),
+    // Receipt details from the callback are only recorded once Safaricom's
+    // own query has confirmed success, and applyDarajaResult still checks
+    // the amount and phone against the pending payment.
+    verified.resultCode === 0 ? text(values.MpesaReceiptNumber, 32).toUpperCase() : "",
+    verified.resultCode === 0 ? String(values.PhoneNumber ?? "").replace(/\D/g, "") : "",
+    verified.resultCode === 0 ? num(values.Amount, -1) : -1,
   );
 }
 
@@ -1939,30 +1992,9 @@ export async function refreshPackPayment(
   const payment = rows[0];
   if (!payment) return { ok: true, status: "waiting" };
   try {
-    const config = await loadDarajaRuntime(sql);
-    const { host, token } = await requestDarajaToken(config);
-    const shortcode = darajaShortcode(config);
-    const passkey = config.passkey;
-    const timestamp = darajaTimestamp();
-    const password = Buffer.from(`${shortcode}${passkey}${timestamp}`).toString("base64");
-    const response = await fetch(`${host}/mpesa/stkpushquery/v1/query`, {
-      method: "POST",
-      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
-      body: JSON.stringify({
-        BusinessShortCode: shortcode,
-        Password: password,
-        Timestamp: timestamp,
-        CheckoutRequestID: String(payment.checkout_request_id),
-      }),
-      signal: AbortSignal.timeout(15_000),
-    });
-    const result = await readDarajaJson<{ ResultCode?: string | number; ResultDesc?: string; ResponseDescription?: string }>(
-      response,
-      "checking the M-Pesa prompt",
-    );
-    const resultCode = num(result.ResultCode, -1);
-    if (resultCode === 0 || (resultCode > 0 && resultCode !== 4999)) {
-      await applyDarajaResult(sql, payment, resultCode, text(result.ResultDesc || result.ResponseDescription, 300), "", "", -1);
+    const verified = await queryDarajaStk(sql, payment);
+    if (verified) {
+      await applyDarajaResult(sql, payment, verified.resultCode, verified.description, "", "", -1);
     }
   } catch {
     return { ok: true, status: "waiting" };
@@ -2019,7 +2051,7 @@ export async function payForPack(
   return { ok: true, status };
 }
 
-function mapPayment(row: Raw): PaymentRow {
+function mapPayment(row: Raw, exposeRequestIds = false): PaymentRow {
   return {
     id: num(row.id),
     teacherName: String(row.teacher_name ?? ""),
@@ -2036,8 +2068,10 @@ function mapPayment(row: Raw): PaymentRow {
     itemLabel: String(row.item_label ?? ""),
     paidPhone: String(row.paid_phone ?? ""),
     paidAmount: row.paid_amount == null ? null : num(row.paid_amount),
-    merchantRequestId: String(row.merchant_request_id ?? ""),
-    checkoutRequestId: String(row.checkout_request_id ?? ""),
+    // Request ids are payment-correlation handles, not teacher information:
+    // only the admin desk (reconciling with Safaricom) receives them.
+    merchantRequestId: exposeRequestIds ? String(row.merchant_request_id ?? "") : "",
+    checkoutRequestId: exposeRequestIds ? String(row.checkout_request_id ?? "") : "",
     resultCode: row.result_code == null ? null : num(row.result_code),
     resultDescription: String(row.result_description ?? ""),
     errorMessage: String(row.error_message ?? ""),
@@ -2057,7 +2091,7 @@ export async function listMyPayments(sql: Sql, userId: string): Promise<PaymentR
     order by id desc
     limit 30
   `;
-  return rows.map(mapPayment);
+  return rows.map((row) => mapPayment(row));
 }
 
 export async function adminOverview(sql: Sql, userId: string) {
@@ -2149,7 +2183,7 @@ export async function adminOverview(sql: Sql, userId: string) {
       note: String(g.note ?? ""),
       createdAt: String(g.created_at),
     })),
-    payments: payments.map(mapPayment),
+    payments: payments.map((row) => mapPayment(row, true)),
     daily: daily.map((row) => ({
       day: String(row.day),
       count: num(row.n),
@@ -3063,8 +3097,8 @@ export async function buildReceipt(
       whatsapp: settings.whatsapp,
       itemLabel,
       items: pack.items,
-      merchantRequestId: String(row.merchant_request_id ?? ""),
-      checkoutRequestId: String(row.checkout_request_id ?? ""),
+      merchantRequestId: asAdmin ? String(row.merchant_request_id ?? "") : "",
+      checkoutRequestId: asAdmin ? String(row.checkout_request_id ?? "") : "",
     },
   };
 }

@@ -182,7 +182,10 @@ export const auth = betterAuth({
     },
   },
   session: { cookieCache: { enabled: true, maxAge: 300 } },
-  ...(emailAndPasswordEnabled ? { emailAndPassword: { enabled: true } } : {}),
+  ...(emailAndPasswordEnabled ? { emailAndPassword: { enabled: true, minPasswordLength: 8, maxPasswordLength: 128 } } : {}),
+  // Explicit, not just production-default: sign-in/sign-up keep Better Auth's
+  // stricter built-in rules on top of this ceiling.
+  rateLimit: { enabled: true, window: 60, max: 100 },
   // Direct Google OAuth for deployed Vercel apps.
   // Redirect URI: https://<your-domain>/api/auth/callback/google
   ...(nativeGoogleConfigured
