@@ -16,6 +16,7 @@ import { Route as CreateRouteImport } from './routes/create'
 import { Route as CurriculumRouteImport } from './routes/curriculum'
 import { Route as DeskRouteImport } from './routes/desk'
 import { Route as GenerateRouteImport } from './routes/generate'
+import { Route as LearnRouteImport } from './routes/learn'
 import { Route as LibraryRouteImport } from './routes/library'
 import { Route as LocalGenerateRouteImport } from './routes/local-generate'
 import { Route as LoginRouteImport } from './routes/login'
@@ -66,6 +67,11 @@ const DeskRoute = DeskRouteImport.update({
 const GenerateRoute = GenerateRouteImport.update({
   id: '/generate',
   path: '/generate',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LearnRoute = LearnRouteImport.update({
+  id: '/learn',
+  path: '/learn',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LibraryRoute = LibraryRouteImport.update({
@@ -157,6 +163,7 @@ export interface FileRoutesByFullPath {
   '/curriculum': typeof CurriculumRoute
   '/desk': typeof DeskRoute
   '/generate': typeof GenerateRoute
+  '/learn': typeof LearnRoute
   '/library': typeof LibraryRouteWithChildren
   '/local-generate': typeof LocalGenerateRoute
   '/login': typeof LoginRoute
@@ -182,6 +189,7 @@ export interface FileRoutesByTo {
   '/curriculum': typeof CurriculumRoute
   '/desk': typeof DeskRoute
   '/generate': typeof GenerateRoute
+  '/learn': typeof LearnRoute
   '/local-generate': typeof LocalGenerateRoute
   '/login': typeof LoginRoute
   '/marks': typeof MarksRoute
@@ -207,6 +215,7 @@ export interface FileRoutesById {
   '/curriculum': typeof CurriculumRoute
   '/desk': typeof DeskRoute
   '/generate': typeof GenerateRoute
+  '/learn': typeof LearnRoute
   '/library': typeof LibraryRouteWithChildren
   '/local-generate': typeof LocalGenerateRoute
   '/login': typeof LoginRoute
@@ -234,6 +243,7 @@ export interface FileRouteTypes {
     | '/curriculum'
     | '/desk'
     | '/generate'
+    | '/learn'
     | '/library'
     | '/local-generate'
     | '/login'
@@ -259,6 +269,7 @@ export interface FileRouteTypes {
     | '/curriculum'
     | '/desk'
     | '/generate'
+    | '/learn'
     | '/local-generate'
     | '/login'
     | '/marks'
@@ -283,6 +294,7 @@ export interface FileRouteTypes {
     | '/curriculum'
     | '/desk'
     | '/generate'
+    | '/learn'
     | '/library'
     | '/local-generate'
     | '/login'
@@ -309,6 +321,7 @@ export interface RootRouteChildren {
   CurriculumRoute: typeof CurriculumRoute
   DeskRoute: typeof DeskRoute
   GenerateRoute: typeof GenerateRoute
+  LearnRoute: typeof LearnRoute
   LibraryRoute: typeof LibraryRouteWithChildren
   LocalGenerateRoute: typeof LocalGenerateRoute
   LoginRoute: typeof LoginRoute
@@ -374,6 +387,13 @@ declare module '@tanstack/react-router' {
       path: '/generate'
       fullPath: '/generate'
       preLoaderRoute: typeof GenerateRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/learn': {
+      id: '/learn'
+      path: '/learn'
+      fullPath: '/learn'
+      preLoaderRoute: typeof LearnRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/library': {
@@ -512,6 +532,7 @@ const rootRouteChildren: RootRouteChildren = {
   CurriculumRoute: CurriculumRoute,
   DeskRoute: DeskRoute,
   GenerateRoute: GenerateRoute,
+  LearnRoute: LearnRoute,
   LibraryRoute: LibraryRouteWithChildren,
   LocalGenerateRoute: LocalGenerateRoute,
   LoginRoute: LoginRoute,
