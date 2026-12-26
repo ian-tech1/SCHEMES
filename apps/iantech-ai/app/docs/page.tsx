@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ShieldCheck } from "lucide-react";
 import { apiCategories, apiEndpoints } from "@/lib/api-catalogue";
+import { JUNEX_PLANS, formatDailyLimit, formatJunexPrice, formatRateLimit } from "@/lib/junex-plans";
 
 const curlExample = `curl -X POST "$IANTECH_AI_BASE_URL/api/v1/generate" \\
   -H "Authorization: Bearer $IANTECH_AI_API_KEY" \\
@@ -89,6 +90,60 @@ export async function generateScheme(input) {
 }
 // Export later: GET /api/v1/documents/{id}/export?format=docx|pdf|xlsx
 // Health check: GET /api/v1/health · Usage: GET /api/v1/usage (usage:read)`;
+
+const explorerCurlExample = `# API Explorer data: the public catalogue needs no key…
+curl "$IANTECH_AI_BASE_URL/api/catalogue"
+
+# …and the model list behind the Explorer needs a models:read key.
+curl "$IANTECH_AI_BASE_URL/api/v1/models?task=chat" \\
+  -H "Authorization: Bearer $IANTECH_AI_API_KEY"
+
+# Service readiness (public, used by the Status page):
+curl "$IANTECH_AI_BASE_URL/api/v1/health"`;
+
+const botsJsExample = `// Bots: your bot server (e.g. a WhatsApp bot) calls IAN TECH AI
+// server-to-server. The ITAI_ key stays on the bot server, never in a client.
+export async function botReply(userMessage, history = []) {
+  const response = await fetch(process.env.IANTECH_AI_BASE_URL + "/api/v1/chat/completions", {
+    method: "POST",
+    headers: {
+      "Authorization": "Bearer " + process.env.IANTECH_AI_API_KEY,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      messages: [
+        { role: "system", content: "You are a helpful school assistant. Keep replies short." },
+        ...history,
+        { role: "user", content: userMessage },
+      ],
+    }),
+  });
+  if (response.status === 429) {
+    // Junex daily/rate limit reached — tell the user, retry after the delay.
+    const retryAfter = Number(response.headers.get("retry-after") || 60);
+    return "I have reached today's limit. Please try again in about " +
+      Math.ceil(retryAfter / 60) + " minute(s), or ask the admin to upgrade the plan.";
+  }
+  if (!response.ok) throw new Error("IAN TECH AI " + response.status);
+  const data = await response.json();
+  return data.choices[0].message.content;
+}`;
+
+const pricingPythonExample = `import os, requests
+
+# Junex plans (KES/month): Free 0 -> 50 req/day · Pro 350 -> 10,000 req/day
+# Enterprise 1,500 -> unlimited. Check live usage for your key any time:
+response = requests.get(
+    os.environ["IANTECH_AI_BASE_URL"] + "/api/v1/usage",
+    headers={"Authorization": "Bearer " + os.environ["IANTECH_AI_API_KEY"]},
+    timeout=30,
+)
+response.raise_for_status()
+usage = response.json()
+print(usage)  # totals, limits and remaining quota for this key
+
+# On HTTP 429 you have hit the plan's daily or per-minute limit:
+# honour Retry-After, then upgrade at /pricing if it keeps happening.`;
 
 export default function DocsPage() {
   return (
@@ -182,6 +237,65 @@ export default function DocsPage() {
           <details className="doc-section">
             <summary>Android (Java) — via your own backend proxy</summary>
             <pre className="doc-output">{androidExample}</pre>
+          </details>
+        </div>
+      </section>
+
+      <section className="card card-pad" style={{ marginTop: 15 }} id="explorer-bots-pricing">
+        <div className="card-title">
+          <div><h2>Explorer, Bots and Junex pricing</h2><p>Discover models, power a bot, know your limits</p></div>
+        </div>
+        <div className="grid-3">
+          <div className="stack" style={{ color: "var(--muted)", lineHeight: 1.8, fontSize: 12 }}>
+            <p style={{ margin: 0 }}>
+              <strong>Explorer</strong> — browse configured models and try requests from the{" "}
+              <Link href="/explorer" style={{ fontWeight: 700 }}>API Explorer</Link>. Under the hood it uses the
+              public <code>GET /api/catalogue</code> and <code>GET /api/v1/models</code> (scope <code>models:read</code>).
+            </p>
+          </div>
+          <div className="stack" style={{ color: "var(--muted)", lineHeight: 1.8, fontSize: 12 }}>
+            <p style={{ margin: 0 }}>
+              <strong>Bots</strong> — connect a WhatsApp or web bot from <Link href="/bots" style={{ fontWeight: 700 }}>Bots</Link>.
+              Your bot server calls <code>POST /api/v1/chat/completions</code> with a scoped key; the key never
+              ships in a client app.
+            </p>
+          </div>
+          <div className="stack" style={{ color: "var(--muted)", lineHeight: 1.8, fontSize: 12 }}>
+            <p style={{ margin: 0 }}>
+              <strong>Pricing</strong> — Junex plans in Kenyan shillings, on the{" "}
+              <Link href="/pricing" style={{ fontWeight: 700 }}>Pricing</Link> page. Live service health is on{" "}
+              <Link href="/status" style={{ fontWeight: 700 }}>Status</Link>; country/theme preferences are in{" "}
+              <Link href="/settings" style={{ fontWeight: 700 }}>Settings</Link>.
+            </p>
+          </div>
+        </div>
+        <div className="table-wrap" style={{ marginTop: 14 }}>
+          <table>
+            <thead><tr><th>Junex plan</th><th>Price</th><th>Daily limit</th><th>Rate limit</th></tr></thead>
+            <tbody>
+              {JUNEX_PLANS.map((plan) => (
+                <tr key={plan.slug}>
+                  <td><strong>{plan.name}</strong></td>
+                  <td>{formatJunexPrice(plan)}{plan.priceKesPerMonth > 0 ? "/month" : ""}</td>
+                  <td>{formatDailyLimit(plan)}</td>
+                  <td>{formatRateLimit(plan)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <div className="stack" style={{ marginTop: 14 }}>
+          <details className="doc-section" open>
+            <summary>cURL — Explorer data (catalogue, models, health)</summary>
+            <pre className="doc-output">{explorerCurlExample}</pre>
+          </details>
+          <details className="doc-section">
+            <summary>JavaScript — bot reply with Junex limit handling</summary>
+            <pre className="doc-output">{botsJsExample}</pre>
+          </details>
+          <details className="doc-section">
+            <summary>Python — check usage against your Junex plan</summary>
+            <pre className="doc-output">{pricingPythonExample}</pre>
           </details>
         </div>
       </section>
