@@ -4,13 +4,16 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
-  Activity, BarChart3, BookOpenCheck, Bot, ChevronDown, CircleHelp, FileText,
-  KeyRound, LayoutDashboard, Library, LogOut, Settings2, ShieldCheck,
-  SunMoon, Store, Users, Wallet, Webhook, Menu, X,
+  Activity, BarChart3, BookOpenCheck, Bot, ChevronDown, CircleDollarSign,
+  CircleHelp, Compass, FileText, HeartPulse, KeyRound, LayoutDashboard,
+  Library, LogOut, MessagesSquare, Settings, Settings2, ShieldCheck,
+  SunMoon, Store, Users, Wallet,
 } from "lucide-react";
 
 const links = [
   { href: "/", label: "Overview", icon: LayoutDashboard },
+  { href: "/explorer", label: "Explorer", icon: Compass },
+  { href: "/bots", label: "Bots", icon: MessagesSquare },
   { href: "/catalogue", label: "API Hub", icon: Store },
   { href: "/keys", label: "API keys", icon: KeyRound },
   { href: "/providers", label: "Providers & models", icon: Bot },
@@ -19,11 +22,17 @@ const links = [
   { href: "/documents", label: "Documents", icon: FileText },
   { href: "/playground", label: "API Playground", icon: Activity },
   { href: "/billing", label: "Billing", icon: Wallet },
+  { href: "/pricing", label: "Pricing", icon: CircleDollarSign },
   { href: "/analytics", label: "Analytics", icon: BarChart3 },
   { href: "/users", label: "Users & account", icon: Users },
   { href: "/docs", label: "API reference", icon: BookOpenCheck },
-  { href: "/webhooks", label: "Webhooks", icon: Webhook },
+  { href: "/status", label: "Status", icon: HeartPulse },
+  { href: "/settings", label: "Settings", icon: Settings },
 ];
+
+function isActiveLink(pathname: string, href: string): boolean {
+  return href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
+}
 
 type ShellUser = {
   displayName: string;
@@ -36,15 +45,14 @@ type ShellUser = {
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const [user, setUser] = useState<ShellUser | null>(null);
-  const [dark, setDark] = useState(true);
-  const [drawer, setDrawer] = useState(false);
+  const [dark, setDark] = useState(false);
 
   useEffect(() => {
     fetch("/api/auth/me", { cache: "no-store" })
       .then((response) => (response.ok ? response.json() : null))
       .then((data) => setUser(data?.user || null))
       .catch(() => setUser(null));
-    setDark(localStorage.getItem("itai-theme") !== "light");
+    setDark(localStorage.getItem("itai-theme") === "dark");
   }, [pathname]);
 
   useEffect(() => {
@@ -52,20 +60,31 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     localStorage.setItem("itai-theme", dark ? "dark" : "light");
   }, [dark]);
 
-  const active = links.find((item) => item.href === pathname)?.label
+  // Keep the toggle in sync when the Settings page (or another tab) changes
+  // the stored theme.
+  useEffect(() => {
+    const sync = () => setDark(localStorage.getItem("itai-theme") === "dark");
+    window.addEventListener("itai-theme-change", sync);
+    window.addEventListener("storage", sync);
+    return () => {
+      window.removeEventListener("itai-theme-change", sync);
+      window.removeEventListener("storage", sync);
+    };
+  }, []);
+
+  const active = links.find((item) => isActiveLink(pathname, item.href))?.label
     || (pathname === "/setup" ? "Administrator setup" : pathname === "/login" ? "Sign in" : "IAN TECH AI");
   const initials = user?.displayName.split(/\s+/).map((word) => word[0]).slice(0, 2).join("").toUpperCase() || "IA";
 
   return (
     <div className="app-shell">
-      {drawer && <button type="button" className="drawer-scrim" aria-label="Close navigation" onClick={() => setDrawer(false)} />}
-      <aside className={`sidebar ${drawer ? "open" : ""}`} aria-label="Main navigation">
+      <aside className="sidebar" aria-label="Main navigation">
         <Brand />
         <div>
           <p className="nav-label">Workspace</p>
           <nav className="nav-list">
             {links.map(({ href, label, icon: Icon }) => (
-              <Link className={`nav-link ${pathname === href ? "active" : ""}`} href={href} key={href} onClick={() => setDrawer(false)}>
+              <Link className={`nav-link ${isActiveLink(pathname, href) ? "active" : ""}`} href={href} key={href}>
                 <Icon aria-hidden="true" />{label}
               </Link>
             ))}
@@ -78,7 +97,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <ShieldCheck aria-hidden="true" />Administrator access
             </Link>
             <Link className="nav-link" href="/docs#support">
-              <CircleHelp aria-hidden="true" />Help &amp; API status
+              <CircleHelp aria-hidden="true" />Help &amp; support
             </Link>
           </nav>
         </div>
@@ -94,9 +113,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </aside>
 
       <div className="mobile-bar">
-        <button type="button" className="icon-button" aria-label={drawer ? "Close navigation" : "Open navigation"} aria-expanded={drawer} onClick={() => setDrawer((v) => !v)}>{drawer ? <X size={16} /> : <Menu size={16} />}</button>
         <Brand compact />
-        <select aria-label="Navigate" value={pathname} onChange={(event) => { window.location.href = event.target.value; }}>
+        <select aria-label="Navigate" value={links.find((item) => isActiveLink(pathname, item.href))?.href ?? pathname} onChange={(event) => { window.location.href = event.target.value; }}>
           {links.map((item) => <option key={item.href} value={item.href}>{item.label}</option>)}
           <option value="/setup">Administrator setup</option>
           <option value="/login">Sign in</option>
