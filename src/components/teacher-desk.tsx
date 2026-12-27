@@ -1,0 +1,62 @@
+import { useMemo, useState } from "react";
+import { buttonClass, fieldClass, PageHeader, Panel } from "@/components/bits";
+import { coverage, DOC_KINDS, docOutline, normalizeKePhone, PLANS, ROLES, tickTaught, type ClassMemory, type DocKind } from "@/lib/teacher-desk";
+
+const TOPICS = ["Fractions", "Decimals", "Ratio", "Algebra", "Geometry", "Data handling"];
+function loadMemory(): ClassMemory {
+  try { return JSON.parse(localStorage.getItem("ian-class-memory") || "null") ?? { classId: "my-class", taught: [], updatedAt: "" }; }
+  catch { return { classId: "my-class", taught: [], updatedAt: "" }; }
+}
+
+export function TeacherDeskPage() {
+  const [kind, setKind] = useState<DocKind>("scheme");
+  const [subject, setSubject] = useState("Mathematics");
+  const [strand, setStrand] = useState("Algebra");
+  const [mem, setMem] = useState<ClassMemory>(loadMemory);
+  const [phone, setPhone] = useState("");
+  const outline = useMemo(() => docOutline({ kind, grade: 7, subject, strand }), [kind, subject, strand]);
+  const cov = coverage(mem, TOPICS);
+  const tick = (topic: string) => { const next = tickTaught(mem, topic); setMem(next); try { localStorage.setItem("ian-class-memory", JSON.stringify(next)); } catch { /* best-effort */ } };
+  return (
+    <main className="mx-auto max-w-5xl space-y-4 px-4 py-8">
+      <PageHeader eyebrow="TEACHER DESK" title="Schemes, lessons, CATs, exams & records" description="Pick a document, tick topics as you teach them — class memory remembers where each class reached." />
+      <Panel>
+        <div className="flex flex-wrap gap-2">{DOC_KINDS.map((d) => (
+          <button key={d.id} type="button" aria-pressed={kind === d.id} onClick={() => setKind(d.id)} className={buttonClass(kind === d.id ? "leaf" : "ghost")}>{d.label}</button>))}
+        </div>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <input className={fieldClass + " max-w-52"} value={subject} onChange={(e) => setSubject(e.target.value)} aria-label="Subject" />
+          <input className={fieldClass + " max-w-52"} value={strand} onChange={(e) => setStrand(e.target.value)} aria-label="Strand" />
+        </div>
+        <ol className="mt-3 list-decimal space-y-1 pl-5 text-sm">{outline.map((line) => <li key={line}>{line}</li>)}</ol>
+      </Panel>
+      <Panel>
+        <h2 className="font-display text-2xl">Class memory — {cov.done}/{cov.total} taught ({cov.percent}%)</h2>
+        {cov.next ? <p className="text-sm">Next up: <strong>{cov.next}</strong></p> : <p className="text-sm">All topics taught ✓</p>}
+        <div className="mt-2 space-y-1">{TOPICS.map((t) => (
+          <label key={t} className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={mem.taught.includes(t)} onChange={() => tick(t)} /> {t}
+          </label>))}
+        </div>
+      </Panel>
+      <div className="grid gap-3 sm:grid-cols-4">{PLANS.map((p) => (
+        <Panel key={p.id}><h3 className="font-display text-xl">{p.name}</h3>
+          <p><strong className="text-2xl">KES {p.priceKes}</strong> <span className="text-sm">{p.unit}</span></p>
+          <ul className="mt-2 list-disc pl-5 text-sm">{p.features.map((f) => <li key={f}>{f}</li>)}</ul>
+        </Panel>))}
+      </div>
+      <Panel>
+        <h2 className="font-display text-2xl">Sign in with phone</h2>
+        <p className="text-sm">Enter your Kenyan number; a one-time code is sent once SMS sign-in is enabled by the school admin.</p>
+        <input className={fieldClass + " mt-2 max-w-60"} value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="0712 345 678" aria-label="Phone number" />
+        <p className="mt-1 text-sm">{phone ? (normalizeKePhone(phone) ? `Ready: ${normalizeKePhone(phone)}` : "That number does not look Kenyan yet.") : ""}</p>
+      </Panel>
+      <Panel>
+        <h2 className="font-display text-2xl">Heads, BOM, SBA & parents</h2>
+        <ul className="mt-2 space-y-1 text-sm">{Object.entries(ROLES).map(([role, actions]) => (
+          <li key={role}><strong className="capitalize">{role}:</strong> {actions.join(" · ")}</li>))}
+        </ul>
+      </Panel>
+    </main>
+  );
+}
