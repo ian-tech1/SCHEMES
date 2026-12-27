@@ -3,9 +3,11 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import {
-  Activity, ArrowUpRight, Bot, CircleDollarSign, Download, Gauge, KeyRound,
-  Library, ShieldAlert, Sparkles, Users,
+  Activity, ArrowUpRight, Bot, CircleDollarSign, Compass, Download, Gauge,
+  HeartPulse, KeyRound, Library, MessagesSquare, Settings, ShieldAlert,
+  Sparkles, Users,
 } from "lucide-react";
+import { JUNEX_PLANS, formatDailyLimit, formatJunexPrice } from "@/lib/junex-plans";
 import {
   Area, Bar, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from "recharts";
@@ -69,7 +71,58 @@ export default function DashboardPage() {
       </div>
     </div>
 
-    {error && <section className="hero-band"><div>
+    <section className="hero-band">
+      <div>
+        <div className="eyebrow" style={{ color: "#b7f078" }}>JUNEX PLANS · FROM KES 0</div>
+        <h2>Explore models, power your bot, pay in shillings.</h2>
+        <p>
+          Free gives you {formatDailyLimit(JUNEX_PLANS[0]).toLowerCase()}; Pro is{" "}
+          {formatJunexPrice(JUNEX_PLANS[1])}/month for {formatDailyLimit(JUNEX_PLANS[1]).toLowerCase()};
+          Enterprise is {formatJunexPrice(JUNEX_PLANS[2])}/month with unlimited requests.
+        </p>
+      </div>
+      <Link href="/pricing" className="btn btn-accent">See pricing <ArrowUpRight size={14} /></Link>
+    </section>
+
+    <div className="stats-grid" style={{ marginTop: 14 }}>
+      {JUNEX_PLANS.map((plan) => (
+        <Link key={plan.slug} href="/pricing" aria-label={`${plan.name} plan pricing`}>
+          <Stat icon={<CircleDollarSign size={15} />} label={`${plan.name} plan`}
+            value={formatJunexPrice(plan)}
+            note={`${plan.priceKesPerMonth > 0 ? "per month · " : ""}${formatDailyLimit(plan)}`} />
+        </Link>
+      ))}
+      <Link href="/status" aria-label="Service status">
+        <Stat icon={<HeartPulse size={15} />} label="Service status" value="Live"
+          note="Health checks from /api/v1/health" />
+      </Link>
+    </div>
+
+    <div className="grid-3" style={{ marginTop: 15 }}>
+      {[
+        { href: "/explorer", icon: <Compass size={15} />, title: "API Explorer",
+          text: "Browse configured models and try requests before you write code." },
+        { href: "/bots", icon: <MessagesSquare size={15} />, title: "Bots",
+          text: "Connect a WhatsApp or web bot to IAN TECH AI with a scoped key." },
+        { href: "/pricing", icon: <CircleDollarSign size={15} />, title: "Pricing",
+          text: "Junex plans in KES — Free, Pro at KES 350 and Enterprise at KES 1,500." },
+        { href: "/status", icon: <HeartPulse size={15} />, title: "Status",
+          text: "Live API and database health, checked against the real endpoint." },
+        { href: "/settings", icon: <Settings size={15} />, title: "Settings",
+          text: "Country (Kenya by default) and light/dark theme for this device." },
+        { href: "/docs", icon: <Library size={15} />, title: "API reference",
+          text: "Endpoints plus curl, JavaScript and Python examples for Explorer and Bots." },
+      ].map((feature) => (
+        <Link key={feature.href} href={feature.href} className="card card-pad" aria-label={feature.title}>
+          <div className="row-main">
+            <span className="row-icon">{feature.icon}</span>
+            <div><strong>{feature.title}</strong><small>{feature.text}</small></div>
+          </div>
+        </Link>
+      ))}
+    </div>
+
+    {error && <section className="hero-band" style={{ marginTop: 15 }}><div>
       <div className="eyebrow" style={{ color: "#b7f078" }}>FIRST SETUP</div>
       <h2>Claim your admin desk to configure AI.</h2>
       <p>Sign in, complete the one-time administrator setup, then add an upstream provider key.</p></div>
