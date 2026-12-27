@@ -12,18 +12,25 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdminRouteImport } from './routes/admin'
 import { Route as CalendarRouteImport } from './routes/calendar'
+import { Route as CeaRouteImport } from './routes/cea'
 import { Route as CreateRouteImport } from './routes/create'
 import { Route as CurriculumRouteImport } from './routes/curriculum'
 import { Route as DeskRouteImport } from './routes/desk'
 import { Route as GenerateRouteImport } from './routes/generate'
+import { Route as LabsRouteImport } from './routes/labs'
+import { Route as LearnRouteImport } from './routes/learn'
 import { Route as LibraryRouteImport } from './routes/library'
 import { Route as LocalGenerateRouteImport } from './routes/local-generate'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as MarksRouteImport } from './routes/marks'
+import { Route as ParentsRouteImport } from './routes/parents'
 import { Route as PastPapersRouteImport } from './routes/past-papers'
+import { Route as PricingRouteImport } from './routes/pricing'
 import { Route as ProfileRouteImport } from './routes/profile'
 import { Route as StatusRouteImport } from './routes/status'
 import { Route as StudioRouteImport } from './routes/studio'
+import { Route as TeacherDeskRouteImport } from './routes/teacher-desk'
+import { Route as TeachersRouteImport } from './routes/teachers'
 import { Route as UpdatesRouteImport } from './routes/updates'
 import { Route as VariablesRouteImport } from './routes/variables'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
@@ -48,6 +55,11 @@ const CalendarRoute = CalendarRouteImport.update({
   path: '/calendar',
   getParentRoute: () => rootRouteImport,
 } as any)
+const CeaRoute = CeaRouteImport.update({
+  id: '/cea',
+  path: '/cea',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const CreateRoute = CreateRouteImport.update({
   id: '/create',
   path: '/create',
@@ -66,6 +78,16 @@ const DeskRoute = DeskRouteImport.update({
 const GenerateRoute = GenerateRouteImport.update({
   id: '/generate',
   path: '/generate',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LabsRoute = LabsRouteImport.update({
+  id: '/labs',
+  path: '/labs',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LearnRoute = LearnRouteImport.update({
+  id: '/learn',
+  path: '/learn',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LibraryRoute = LibraryRouteImport.update({
@@ -88,9 +110,19 @@ const MarksRoute = MarksRouteImport.update({
   path: '/marks',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ParentsRoute = ParentsRouteImport.update({
+  id: '/parents',
+  path: '/parents',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const PastPapersRoute = PastPapersRouteImport.update({
   id: '/past-papers',
   path: '/past-papers',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PricingRoute = PricingRouteImport.update({
+  id: '/pricing',
+  path: '/pricing',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ProfileRoute = ProfileRouteImport.update({
@@ -106,6 +138,16 @@ const StatusRoute = StatusRouteImport.update({
 const StudioRoute = StudioRouteImport.update({
   id: '/studio',
   path: '/studio',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TeacherDeskRoute = TeacherDeskRouteImport.update({
+  id: '/teacher-desk',
+  path: '/teacher-desk',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TeachersRoute = TeachersRouteImport.update({
+  id: '/teachers',
+  path: '/teachers',
   getParentRoute: () => rootRouteImport,
 } as any)
 const UpdatesRoute = UpdatesRouteImport.update({
@@ -153,18 +195,25 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
   '/calendar': typeof CalendarRoute
+  '/cea': typeof CeaRoute
   '/create': typeof CreateRoute
   '/curriculum': typeof CurriculumRoute
   '/desk': typeof DeskRoute
   '/generate': typeof GenerateRoute
+  '/labs': typeof LabsRoute
+  '/learn': typeof LearnRoute
   '/library': typeof LibraryRouteWithChildren
   '/local-generate': typeof LocalGenerateRoute
   '/login': typeof LoginRoute
   '/marks': typeof MarksRoute
+  '/parents': typeof ParentsRoute
   '/past-papers': typeof PastPapersRoute
+  '/pricing': typeof PricingRoute
   '/profile': typeof ProfileRoute
   '/status': typeof StatusRoute
   '/studio': typeof StudioRoute
+  '/teacher-desk': typeof TeacherDeskRoute
+  '/teachers': typeof TeachersRoute
   '/updates': typeof UpdatesRoute
   '/variables': typeof VariablesRoute
   '/api/health': typeof ApiHealthRoute
@@ -178,17 +227,24 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
   '/calendar': typeof CalendarRoute
+  '/cea': typeof CeaRoute
   '/create': typeof CreateRoute
   '/curriculum': typeof CurriculumRoute
   '/desk': typeof DeskRoute
   '/generate': typeof GenerateRoute
+  '/labs': typeof LabsRoute
+  '/learn': typeof LearnRoute
   '/local-generate': typeof LocalGenerateRoute
   '/login': typeof LoginRoute
   '/marks': typeof MarksRoute
+  '/parents': typeof ParentsRoute
   '/past-papers': typeof PastPapersRoute
+  '/pricing': typeof PricingRoute
   '/profile': typeof ProfileRoute
   '/status': typeof StatusRoute
   '/studio': typeof StudioRoute
+  '/teacher-desk': typeof TeacherDeskRoute
+  '/teachers': typeof TeachersRoute
   '/updates': typeof UpdatesRoute
   '/variables': typeof VariablesRoute
   '/api/health': typeof ApiHealthRoute
@@ -203,18 +259,25 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
   '/calendar': typeof CalendarRoute
+  '/cea': typeof CeaRoute
   '/create': typeof CreateRoute
   '/curriculum': typeof CurriculumRoute
   '/desk': typeof DeskRoute
   '/generate': typeof GenerateRoute
+  '/labs': typeof LabsRoute
+  '/learn': typeof LearnRoute
   '/library': typeof LibraryRouteWithChildren
   '/local-generate': typeof LocalGenerateRoute
   '/login': typeof LoginRoute
   '/marks': typeof MarksRoute
+  '/parents': typeof ParentsRoute
   '/past-papers': typeof PastPapersRoute
+  '/pricing': typeof PricingRoute
   '/profile': typeof ProfileRoute
   '/status': typeof StatusRoute
   '/studio': typeof StudioRoute
+  '/teacher-desk': typeof TeacherDeskRoute
+  '/teachers': typeof TeachersRoute
   '/updates': typeof UpdatesRoute
   '/variables': typeof VariablesRoute
   '/api/health': typeof ApiHealthRoute
@@ -230,18 +293,25 @@ export interface FileRouteTypes {
     | '/'
     | '/admin'
     | '/calendar'
+    | '/cea'
     | '/create'
     | '/curriculum'
     | '/desk'
     | '/generate'
+    | '/labs'
+    | '/learn'
     | '/library'
     | '/local-generate'
     | '/login'
     | '/marks'
+    | '/parents'
     | '/past-papers'
+    | '/pricing'
     | '/profile'
     | '/status'
     | '/studio'
+    | '/teacher-desk'
+    | '/teachers'
     | '/updates'
     | '/variables'
     | '/api/health'
@@ -255,17 +325,24 @@ export interface FileRouteTypes {
     | '/'
     | '/admin'
     | '/calendar'
+    | '/cea'
     | '/create'
     | '/curriculum'
     | '/desk'
     | '/generate'
+    | '/labs'
+    | '/learn'
     | '/local-generate'
     | '/login'
     | '/marks'
+    | '/parents'
     | '/past-papers'
+    | '/pricing'
     | '/profile'
     | '/status'
     | '/studio'
+    | '/teacher-desk'
+    | '/teachers'
     | '/updates'
     | '/variables'
     | '/api/health'
@@ -279,18 +356,25 @@ export interface FileRouteTypes {
     | '/'
     | '/admin'
     | '/calendar'
+    | '/cea'
     | '/create'
     | '/curriculum'
     | '/desk'
     | '/generate'
+    | '/labs'
+    | '/learn'
     | '/library'
     | '/local-generate'
     | '/login'
     | '/marks'
+    | '/parents'
     | '/past-papers'
+    | '/pricing'
     | '/profile'
     | '/status'
     | '/studio'
+    | '/teacher-desk'
+    | '/teachers'
     | '/updates'
     | '/variables'
     | '/api/health'
@@ -305,18 +389,25 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AdminRoute: typeof AdminRoute
   CalendarRoute: typeof CalendarRoute
+  CeaRoute: typeof CeaRoute
   CreateRoute: typeof CreateRoute
   CurriculumRoute: typeof CurriculumRoute
   DeskRoute: typeof DeskRoute
   GenerateRoute: typeof GenerateRoute
+  LabsRoute: typeof LabsRoute
+  LearnRoute: typeof LearnRoute
   LibraryRoute: typeof LibraryRouteWithChildren
   LocalGenerateRoute: typeof LocalGenerateRoute
   LoginRoute: typeof LoginRoute
   MarksRoute: typeof MarksRoute
+  ParentsRoute: typeof ParentsRoute
   PastPapersRoute: typeof PastPapersRoute
+  PricingRoute: typeof PricingRoute
   ProfileRoute: typeof ProfileRoute
   StatusRoute: typeof StatusRoute
   StudioRoute: typeof StudioRoute
+  TeacherDeskRoute: typeof TeacherDeskRoute
+  TeachersRoute: typeof TeachersRoute
   UpdatesRoute: typeof UpdatesRoute
   VariablesRoute: typeof VariablesRoute
   ApiHealthRoute: typeof ApiHealthRoute
@@ -348,6 +439,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CalendarRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/cea': {
+      id: '/cea'
+      path: '/cea'
+      fullPath: '/cea'
+      preLoaderRoute: typeof CeaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/create': {
       id: '/create'
       path: '/create'
@@ -374,6 +472,20 @@ declare module '@tanstack/react-router' {
       path: '/generate'
       fullPath: '/generate'
       preLoaderRoute: typeof GenerateRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/labs': {
+      id: '/labs'
+      path: '/labs'
+      fullPath: '/labs'
+      preLoaderRoute: typeof LabsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/learn': {
+      id: '/learn'
+      path: '/learn'
+      fullPath: '/learn'
+      preLoaderRoute: typeof LearnRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/library': {
@@ -404,11 +516,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof MarksRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/parents': {
+      id: '/parents'
+      path: '/parents'
+      fullPath: '/parents'
+      preLoaderRoute: typeof ParentsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/past-papers': {
       id: '/past-papers'
       path: '/past-papers'
       fullPath: '/past-papers'
       preLoaderRoute: typeof PastPapersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/pricing': {
+      id: '/pricing'
+      path: '/pricing'
+      fullPath: '/pricing'
+      preLoaderRoute: typeof PricingRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/profile': {
@@ -430,6 +556,20 @@ declare module '@tanstack/react-router' {
       path: '/studio'
       fullPath: '/studio'
       preLoaderRoute: typeof StudioRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/teacher-desk': {
+      id: '/teacher-desk'
+      path: '/teacher-desk'
+      fullPath: '/teacher-desk'
+      preLoaderRoute: typeof TeacherDeskRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/teachers': {
+      id: '/teachers'
+      path: '/teachers'
+      fullPath: '/teachers'
+      preLoaderRoute: typeof TeachersRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/updates': {
@@ -508,18 +648,25 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AdminRoute: AdminRoute,
   CalendarRoute: CalendarRoute,
+  CeaRoute: CeaRoute,
   CreateRoute: CreateRoute,
   CurriculumRoute: CurriculumRoute,
   DeskRoute: DeskRoute,
   GenerateRoute: GenerateRoute,
+  LabsRoute: LabsRoute,
+  LearnRoute: LearnRoute,
   LibraryRoute: LibraryRouteWithChildren,
   LocalGenerateRoute: LocalGenerateRoute,
   LoginRoute: LoginRoute,
   MarksRoute: MarksRoute,
+  ParentsRoute: ParentsRoute,
   PastPapersRoute: PastPapersRoute,
+  PricingRoute: PricingRoute,
   ProfileRoute: ProfileRoute,
   StatusRoute: StatusRoute,
   StudioRoute: StudioRoute,
+  TeacherDeskRoute: TeacherDeskRoute,
+  TeachersRoute: TeachersRoute,
   UpdatesRoute: UpdatesRoute,
   VariablesRoute: VariablesRoute,
   ApiHealthRoute: ApiHealthRoute,
