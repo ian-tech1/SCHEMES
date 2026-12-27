@@ -79,8 +79,12 @@ function versionOf(version: string): [number, number] {
 
 export async function healthReport(): Promise<HealthReport> {
   let bootstrapError: string | null = null;
+  // On a production host without DATABASE_URL, do not cold-start embedded
+  // PGlite inside a health check (slow/failing there caused the live 503).
+  const degradedNoDb = dbSource === "pglite" && isProduction();
+  if (degradedNoDb) bootstrapError = "DATABASE_URL not set";
   try {
-    await withTimeout(ensureDbReady(), 6_000);
+    if (!degradedNoDb) await withTimeout(ensureDbReady(), 20_000);
   } catch (err) {
     bootstrapError = message(err);
   }
@@ -112,8 +116,12 @@ export async function healthReport(): Promise<HealthReport> {
     checks.push({
       id: "database",
       label: "Database connection",
-      status: "fail",
-      detail: "The database did not start. Check the deployment logs.",
+      // PGlite fallback failing on a serverless host must not 503 the whole
+      // site: public pages still serve; only accounts/saves need DATABASE_URL.
+      status: dbSource === "pglite" && isProduction() ? "warn" : "fail",
+      detail: dbSource === "pglite" && isProduction()
+        ? "No DATABASE_URL is set on this deployment, so accounts and saves are paused. Public pages still work. Set DATABASE_URL (Neon pooled) in the hosting environment and redeploy."
+        : "The database did not start. Check the deployment logs.",
     });
   } else if (dbSource === "pglite" && isProduction()) {
     checks.push({
