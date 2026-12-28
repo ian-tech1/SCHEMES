@@ -3,8 +3,9 @@
  */
 import { authConfigured, nativeGoogleConfigured } from "./auth/server";
 import { emailAndPasswordEnabled } from "./auth/email-password";
-import { dbSource, ensureDbReady, getSql } from "./db";
+import { dbBackendState, dbPooled, dbSource, ensureDbReady, getSql } from "./db";
 import { loadDarajaRuntime } from "./integration-vars.server";
+import { recentErrorCount } from "./error-log.server";
 
 export type HealthStatus = "ok" | "warn" | "fail";
 
@@ -17,12 +18,16 @@ export type HealthCheck = {
 
 export type HealthReport = {
   ok: boolean;
+  /** ok/not-ok only — never a key, host, user or connection string. */
+  version: string;
+  databaseOk: boolean;
   app: string;
   time: string;
   environment: string;
   checks: HealthCheck[];
   database: {
-    backend: "neon" | "pglite";
+    backend: "neon" | "pglite" | "unconfigured";
+    pooled: boolean;
     ready: boolean;
     appliedCount: number;
     pendingCount: number;
@@ -31,6 +36,9 @@ export type HealthReport = {
     configured: boolean;
     emailPassword: boolean;
   };
+  /** Feature toggles / admin overrides: presence by NAME only. */
+  toggles: Record<string, boolean>;
+  recentErrors15m: number;
 };
 
 const APP_NAME = "IANTECH SCHEMES";
@@ -256,12 +264,15 @@ export async function healthReport(): Promise<HealthReport> {
 
   return {
     ok: checks.every((check) => check.status !== "fail"),
+    version: (process.env.VERCEL_GIT_COMMIT_SHA ?? "local").slice(0, 7),
+    databaseOk: db.ready && dbBackendState !== "unconfigured",
     app: APP_NAME,
     time: new Date().toISOString(),
     environment: process.env.VERCEL_ENV ?? process.env.NODE_ENV ?? "development",
     checks,
     database: {
-      backend: db.backend,
+      backend: dbBackendState,
+      pooled: dbPooled,
       ready: db.ready,
       appliedCount: db.applied.length,
       pendingCount: db.pending.length,
@@ -270,5 +281,12 @@ export async function healthReport(): Promise<HealthReport> {
       configured: authConfigured,
       emailPassword: emailAndPasswordEnabled,
     },
+    toggles: {
+      teacherDesk: process.env.FEATURE_TEACHER_DESK !== "0",
+      phoneOtp: Boolean(process.env.SMS_PROVIDER_API_KEY?.trim()),
+      adminOverride: Boolean(process.env.ADMIN_OVERRIDE_ENABLED?.trim()),
+      migrationsOptIn: process.env.SCHEMES_ALLOW_MIGRATIONS === "1",
+    },
+    recentErrors15m: recentErrorCount(),
   };
 }

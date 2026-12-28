@@ -23,3 +23,12 @@ test("phone OTP normalization + roles", () => {
   assert.ok(can("head", "approve schemes")); assert.ok(!can("parent", "approve schemes"));
   assert.ok(can("bom", "view coverage summaries")); assert.ok(can("sba", "moderate assessments"));
 });
+import { classMemoryKey, outlineMarkdown, paginate, searchTopics } from "./teacher-desk.ts";
+test("paginate + search + offline outline", () => {
+  assert.deepEqual(paginate([1,2,3,4,5,6,7], 2, 6), { rows: [7], pages: 2, page: 2 });
+  assert.equal(paginate([1], 99).page, 1);
+  assert.deepEqual(searchTopics(["Fractions","Algebra"], "alg"), ["Algebra"]);
+  const md = outlineMarkdown({ kind: "lesson", grade: 7, subject: "Maths", strand: "Algebra" }, ["Outcomes"]);
+  assert.match(md, /# Lesson plan — Grade 7 Maths/);
+  assert.equal(classMemoryKey("Grade 7 North"), "ian-class-memory:grade-7-north");
+});
