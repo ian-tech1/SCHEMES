@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { buttonClass, fieldClass, PageHeader, Panel } from "@/components/bits";
-import { coverage, DOC_KINDS, docOutline, normalizeKePhone, PLANS, ROLES, tickTaught, type ClassMemory, type DocKind } from "@/lib/teacher-desk";
+import { classMemoryKey, coverage, DOC_KINDS, docOutline, normalizeKePhone, outlineMarkdown, paginate, PLANS, ROLES, searchTopics, tickTaught, type ClassMemory, type DocKind } from "@/lib/teacher-desk";
 
 const TOPICS = ["Fractions", "Decimals", "Ratio", "Algebra", "Geometry", "Data handling"];
 function loadMemory(): ClassMemory {
@@ -14,9 +14,28 @@ export function TeacherDeskPage() {
   const [strand, setStrand] = useState("Algebra");
   const [mem, setMem] = useState<ClassMemory>(loadMemory);
   const [phone, setPhone] = useState("");
-  const outline = useMemo(() => docOutline({ kind, grade: 7, subject, strand }), [kind, subject, strand]);
+  const [grade, setGrade] = useState(7);
+  const [weeks, setWeeks] = useState(12);
+  const [page, setPage] = useState(1);
+  const [topicQuery, setTopicQuery] = useState("");
+  const [classId, setClassId] = useState("my-class");
+  const outline = useMemo(() => docOutline({ kind, grade, subject, strand, weeks }), [kind, grade, subject, strand, weeks]);
+  const outlinePage = paginate(outline, page, 6);
+  const visibleTopics = searchTopics(TOPICS, topicQuery);
+  const downloadOutline = () => {
+    const blob = new Blob([outlineMarkdown({ kind, grade, subject, strand, weeks }, outline)], { type: "text/markdown" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = `teacher-desk-${kind}-grade${grade}.md`; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+  const switchClass = (id: string) => {
+    setClassId(id);
+    try { setMem(JSON.parse(localStorage.getItem(classMemoryKey(id)) || "null") ?? { classId: id, taught: [], updatedAt: "" }); }
+    catch { setMem({ classId: id, taught: [], updatedAt: "" }); }
+  };
   const cov = coverage(mem, TOPICS);
-  const tick = (topic: string) => { const next = tickTaught(mem, topic); setMem(next); try { localStorage.setItem("ian-class-memory", JSON.stringify(next)); } catch { /* best-effort */ } };
+  const tick = (topic: string) => { const next = tickTaught(mem, topic); setMem(next); try { localStorage.setItem(classMemoryKey(classId), JSON.stringify(next)); } catch { /* best-effort */ } };
   return (
     <main className="mx-auto max-w-5xl space-y-4 px-4 py-8">
       <PageHeader eyebrow="TEACHER DESK" title="Schemes, lessons, CATs, exams & records" description="Pick a document, tick topics as you teach them — class memory remembers where each class reached." />
@@ -27,13 +46,27 @@ export function TeacherDeskPage() {
         <div className="mt-3 flex flex-wrap gap-2">
           <input className={fieldClass + " max-w-52"} value={subject} onChange={(e) => setSubject(e.target.value)} aria-label="Subject" />
           <input className={fieldClass + " max-w-52"} value={strand} onChange={(e) => setStrand(e.target.value)} aria-label="Strand" />
+          <label className="text-sm">Grade <input type="number" min={1} max={12} className={fieldClass + " max-w-20"} value={grade} onChange={(e) => setGrade(Number(e.target.value) || 7)} aria-label="Grade" /></label>
+          <label className="text-sm">Weeks <input type="number" min={1} max={20} className={fieldClass + " max-w-20"} value={weeks} onChange={(e) => { setWeeks(Number(e.target.value) || 12); setPage(1); }} aria-label="Weeks" /></label>
+          <button type="button" className={buttonClass("leaf")} onClick={downloadOutline}>⬇ Download outline (offline)</button>
+          <button type="button" className={buttonClass("ghost")} onClick={() => window.print()}>🖨 Print</button>
         </div>
-        <ol className="mt-3 list-decimal space-y-1 pl-5 text-sm">{outline.map((line) => <li key={line}>{line}</li>)}</ol>
+        <ol className="mt-3 list-decimal space-y-1 pl-5 text-sm" start={(outlinePage.page - 1) * 6 + 1}>{outlinePage.rows.map((line) => <li key={line}>{line}</li>)}</ol>
+        {outlinePage.pages > 1 ? (
+          <div className="mt-2 flex items-center gap-2 text-sm">
+            <button type="button" className={buttonClass("ghost")} disabled={outlinePage.page <= 1} onClick={() => setPage(outlinePage.page - 1)}>← Prev</button>
+            <span>Page {outlinePage.page} of {outlinePage.pages}</span>
+            <button type="button" className={buttonClass("ghost")} disabled={outlinePage.page >= outlinePage.pages} onClick={() => setPage(outlinePage.page + 1)}>Next →</button>
+          </div>) : null}
       </Panel>
       <Panel>
         <h2 className="font-display text-2xl">Class memory — {cov.done}/{cov.total} taught ({cov.percent}%)</h2>
         {cov.next ? <p className="text-sm">Next up: <strong>{cov.next}</strong></p> : <p className="text-sm">All topics taught ✓</p>}
-        <div className="mt-2 space-y-1">{TOPICS.map((t) => (
+        <div className="mt-2 flex flex-wrap gap-2">
+          <input className={fieldClass + " max-w-52"} value={classId} onChange={(e) => switchClass(e.target.value)} aria-label="Class name" placeholder="Class e.g. Grade 7 North" />
+          <input className={fieldClass + " max-w-52"} value={topicQuery} onChange={(e) => setTopicQuery(e.target.value)} aria-label="Search topics" placeholder="Search topics…" />
+        </div>
+        <div className="mt-2 space-y-1">{visibleTopics.map((t) => (
           <label key={t} className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={mem.taught.includes(t)} onChange={() => tick(t)} /> {t}
           </label>))}
