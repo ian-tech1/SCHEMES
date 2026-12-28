@@ -1,0 +1,65 @@
+// Original teacher-desk logic inspired by common Kenyan teacher-workflow
+// patterns (document types, class memory, school roles, phone sign-in).
+// No third-party content, wording, or data is reproduced here.
+
+export const DOC_KINDS = [
+  { id: "scheme", label: "Scheme of work", hint: "Week-by-week strand coverage for the term" },
+  { id: "lesson", label: "Lesson plan", hint: "One lesson: outcomes, activities, assessment" },
+  { id: "notes", label: "Lesson notes", hint: "Learner-facing notes from your own material" },
+  { id: "cat", label: "CAT", hint: "Short continuous assessment with marking guide" },
+  { id: "exam", label: "Exam paper", hint: "Full paper with sections and mark allocation" },
+  { id: "records", label: "Records of work", hint: "What was taught, when, and remarks" },
+] as const;
+export type DocKind = (typeof DOC_KINDS)[number]["id"];
+
+export interface DocRequest { kind: DocKind; grade: number; subject: string; strand: string; weeks?: number }
+export function docOutline(req: DocRequest): string[] {
+  const base = [`Grade ${req.grade} ${req.subject} — ${req.strand}`];
+  switch (req.kind) {
+    case "scheme": return [...base, ...Array.from({ length: req.weeks ?? 12 }, (_, i) => `Week ${i + 1}: sub-strand, learning outcomes, activities, resources, assessment, reflection`)];
+    case "lesson": return [...base, "Learning outcomes", "Introduction", "Lesson development", "Assessment", "Reflection"];
+    case "notes": return [...base, "Key ideas", "Worked examples", "Practice questions", "Summary"];
+    case "cat": return [...base, "Instructions", "Questions (20 marks)", "Marking guide"];
+    case "exam": return [...base, "Section A: structured questions", "Section B: extended questions", "Marking scheme"];
+    case "records": return [...base, "Date taught", "Topic covered", "Learner response", "Remarks"];
+  }
+}
+
+// Class memory: tick topics as taught; progress survives on the device and
+// can sync later. Pure functions so the UI stays a thin shell.
+export interface ClassMemory { classId: string; taught: string[]; updatedAt: string }
+export function tickTaught(mem: ClassMemory, topic: string, now = new Date()): ClassMemory {
+  const taught = mem.taught.includes(topic) ? mem.taught.filter((t) => t !== topic) : [...mem.taught, topic];
+  return { ...mem, taught, updatedAt: now.toISOString() };
+}
+export function coverage(mem: ClassMemory, topics: string[]): { done: number; total: number; percent: number; next?: string } {
+  const done = topics.filter((t) => mem.taught.includes(t)).length;
+  return { done, total: topics.length, percent: topics.length ? Math.round((done / topics.length) * 100) : 0, next: topics.find((t) => !mem.taught.includes(t)) };
+}
+
+export const PLANS = [
+  { id: "free", name: "Free", priceKes: 0, unit: "1 document to try", features: ["1 free document", "Class memory tick-list", "Phone sign-in"] },
+  { id: "solo", name: "Solo", priceKes: 250, unit: "per term", features: ["Schemes, lessons, notes, CATs, exams, records", "Class memory for your classes", "Downloads"] },
+  { id: "pro", name: "Pro", priceKes: 600, unit: "per term", features: ["Everything in Solo", "More classes and subjects", "Priority generation"] },
+  { id: "school", name: "School", priceKes: 300, unit: "per teacher per term", features: ["Head / BOM / SBA oversight views", "Parent progress summaries", "Whole-staff class memory"] },
+] as const;
+
+// Phone OTP sign-in idea: normalize Kenyan numbers; sending the code needs an
+// SMS provider configured server-side — never fake a sent code in the UI.
+export function normalizeKePhone(input: string): string | null {
+  const digits = input.replace(/[^\d+]/g, "");
+  const m = digits.match(/^(?:\+?254|0)([17]\d{8})$/);
+  return m ? `+254${m[1]}` : null;
+}
+
+export const ROLES = {
+  teacher: ["create documents", "tick class memory", "view own classes"],
+  head: ["view all classes", "approve schemes", "term coverage reports"],
+  bom: ["view coverage summaries", "view staffing usage"],
+  sba: ["moderate assessments", "view SBA records"],
+  parent: ["view child progress summary", "receive term updates"],
+} as const;
+export type Role = keyof typeof ROLES;
+export function can(role: Role, action: string): boolean {
+  return (ROLES[role] as readonly string[]).includes(action);
+}

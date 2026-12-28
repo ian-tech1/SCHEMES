@@ -24,6 +24,7 @@ import { Route as PastPapersRouteImport } from './routes/past-papers'
 import { Route as ProfileRouteImport } from './routes/profile'
 import { Route as StatusRouteImport } from './routes/status'
 import { Route as StudioRouteImport } from './routes/studio'
+import { Route as TeacherDeskRouteImport } from './routes/teacher-desk'
 import { Route as UpdatesRouteImport } from './routes/updates'
 import { Route as VariablesRouteImport } from './routes/variables'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
@@ -108,6 +109,11 @@ const StudioRoute = StudioRouteImport.update({
   path: '/studio',
   getParentRoute: () => rootRouteImport,
 } as any)
+const TeacherDeskRoute = TeacherDeskRouteImport.update({
+  id: '/teacher-desk',
+  path: '/teacher-desk',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const UpdatesRoute = UpdatesRouteImport.update({
   id: '/updates',
   path: '/updates',
@@ -165,6 +171,7 @@ export interface FileRoutesByFullPath {
   '/profile': typeof ProfileRoute
   '/status': typeof StatusRoute
   '/studio': typeof StudioRoute
+  '/teacher-desk': typeof TeacherDeskRoute
   '/updates': typeof UpdatesRoute
   '/variables': typeof VariablesRoute
   '/api/health': typeof ApiHealthRoute
@@ -189,6 +196,7 @@ export interface FileRoutesByTo {
   '/profile': typeof ProfileRoute
   '/status': typeof StatusRoute
   '/studio': typeof StudioRoute
+  '/teacher-desk': typeof TeacherDeskRoute
   '/updates': typeof UpdatesRoute
   '/variables': typeof VariablesRoute
   '/api/health': typeof ApiHealthRoute
@@ -215,6 +223,7 @@ export interface FileRoutesById {
   '/profile': typeof ProfileRoute
   '/status': typeof StatusRoute
   '/studio': typeof StudioRoute
+  '/teacher-desk': typeof TeacherDeskRoute
   '/updates': typeof UpdatesRoute
   '/variables': typeof VariablesRoute
   '/api/health': typeof ApiHealthRoute
@@ -242,6 +251,7 @@ export interface FileRouteTypes {
     | '/profile'
     | '/status'
     | '/studio'
+    | '/teacher-desk'
     | '/updates'
     | '/variables'
     | '/api/health'
@@ -266,6 +276,7 @@ export interface FileRouteTypes {
     | '/profile'
     | '/status'
     | '/studio'
+    | '/teacher-desk'
     | '/updates'
     | '/variables'
     | '/api/health'
@@ -291,6 +302,7 @@ export interface FileRouteTypes {
     | '/profile'
     | '/status'
     | '/studio'
+    | '/teacher-desk'
     | '/updates'
     | '/variables'
     | '/api/health'
@@ -317,6 +329,7 @@ export interface RootRouteChildren {
   ProfileRoute: typeof ProfileRoute
   StatusRoute: typeof StatusRoute
   StudioRoute: typeof StudioRoute
+  TeacherDeskRoute: typeof TeacherDeskRoute
   UpdatesRoute: typeof UpdatesRoute
   VariablesRoute: typeof VariablesRoute
   ApiHealthRoute: typeof ApiHealthRoute
@@ -432,6 +445,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StudioRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/teacher-desk': {
+      id: '/teacher-desk'
+      path: '/teacher-desk'
+      fullPath: '/teacher-desk'
+      preLoaderRoute: typeof TeacherDeskRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/updates': {
       id: '/updates'
       path: '/updates'
@@ -520,6 +540,7 @@ const rootRouteChildren: RootRouteChildren = {
   ProfileRoute: ProfileRoute,
   StatusRoute: StatusRoute,
   StudioRoute: StudioRoute,
+  TeacherDeskRoute: TeacherDeskRoute,
   UpdatesRoute: UpdatesRoute,
   VariablesRoute: VariablesRoute,
   ApiHealthRoute: ApiHealthRoute,
