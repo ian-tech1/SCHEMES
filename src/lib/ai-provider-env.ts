@@ -16,22 +16,22 @@
  */
 
 export const AI_PROVIDER_ENV_NAMES: Record<string, string[]> = {
-  manus: ["MANUS_API_KEY"],
-  grok: ["XAI_API_KEY", "GROK_API_KEY"],
-  gemini: ["GEMINI_API_KEY", "GOOGLE_GENERATIVE_AI_API_KEY"],
-  groq: ["GROQ_API_KEY"],
-  openrouter: ["OPENROUTER_API_KEY"],
+  manus: ["MANUS_API_KEY", "MANUS_API_KEY_2"],
+  grok: ["XAI_API_KEY", "XAI_API_KEY_2", "XAI_API_KEY_3", "GROK_API_KEY"],
+  gemini: ["GEMINI_API_KEY", "GEMINI_API_KEY_2", "GEMINI_API_KEY_3", "GOOGLE_GENERATIVE_AI_API_KEY"],
+  groq: ["GROQ_API_KEY", "GROQ_API_KEY_2", "GROQ_API_KEY_3"],
+  openrouter: ["OPENROUTER_API_KEY", "OPENROUTER_API_KEY_2"],
   claude: ["ANTHROPIC_API_KEY", "CLAUDE_API_KEY"],
   cloudflare: ["CLOUDFLARE_API_TOKEN", "CLOUDFLARE_API_KEY"],
-  deepseek: ["DEEPSEEK_API_KEY"],
-  together: ["TOGETHER_API_KEY"],
-  mistral: ["MISTRAL_API_KEY"],
-  fireworks: ["FIREWORKS_API_KEY"],
-  openai: ["OPENAI_API_KEY"],
-  perplexity: ["PERPLEXITY_API_KEY"],
+  deepseek: ["DEEPSEEK_API_KEY", "DEEPSEEK_API_KEY_2"],
+  together: ["TOGETHER_API_KEY", "TOGETHER_API_KEY_2"],
+  mistral: ["MISTRAL_API_KEY", "MISTRAL_API_KEY_2"],
+  fireworks: ["FIREWORKS_API_KEY", "FIREWORKS_API_KEY_2"],
+  openai: ["OPENAI_API_KEY", "OPENAI_API_KEY_2"],
+  perplexity: ["PERPLEXITY_API_KEY", "PERPLEXITY_API_KEY_2"],
   huggingface: ["HF_TOKEN", "HUGGINGFACE_API_KEY"],
-  sambanova: ["SAMBANOVA_API_KEY"],
-  cerebras: ["CEREBRAS_API_KEY"],
+  sambanova: ["SAMBANOVA_API_KEY", "SAMBANOVA_API_KEY_2"],
+  cerebras: ["CEREBRAS_API_KEY", "CEREBRAS_API_KEY_2"],
   hyperbolic: ["HYPERBOLIC_API_KEY"],
   novita: ["NOVITA_API_KEY"],
   siliconflow: ["SILICONFLOW_API_KEY"],
@@ -43,12 +43,12 @@ export const AI_PROVIDER_ENV_NAMES: Record<string, string[]> = {
   lepton: ["LEPTON_API_KEY"],
   ai21: ["AI21_API_KEY"],
   cohere: ["COHERE_API_KEY"],
-  replit: ["REPLIT_API_KEY"],
+  replit: ["REPLIT_API_KEY"], minimax: ["MINIMAX_API_KEY"], stepfun: ["STEPFUN_API_KEY"], ark: ["ARK_API_KEY"], qianfan: ["QIANFAN_API_KEY"], baichuan: ["BAICHUAN_API_KEY"], yi: ["YI_API_KEY"], voyage: ["VOYAGE_API_KEY"], jina: ["JINA_API_KEY"], tavily: ["TAVILY_API_KEY"], exa: ["EXA_API_KEY"], replicate: ["REPLICATE_API_TOKEN"], fal: ["FAL_KEY"], "azure-openai": ["AZURE_OPENAI_API_KEY"], bedrock: ["AWS_BEDROCK_API_KEY"], vertex: ["GOOGLE_VERTEX_API_KEY"],
 };
 
 /** Cloudflare additionally needs its account id (already used in code). */
 export const AI_PROVIDER_EXTRA_ENV: Record<string, string[]> = {
-  cloudflare: ["CLOUDFLARE_ACCOUNT_ID"],
+  cloudflare: ["CLOUDFLARE_ACCOUNT_ID"], }; export const AI_KEY_SLOT_COUNT = Object.values(AI_PROVIDER_ENV_NAMES).reduce((n, names) => n + names.length, 0); export const LOCAL_AI_FALLBACK_ENV = ["OLLAMA_BASE_URL", "LM_STUDIO_BASE_URL", "LLAMA_CPP_BASE_URL", "VLLM_BASE_URL"] as const; export const AI_PROVIDER_EXTRA_ENV_2 = { cloudflare: ["CLOUDFLARE_ACCOUNT_ID"],
 };
 
 export type EnvLike = Record<string, string | undefined>;
