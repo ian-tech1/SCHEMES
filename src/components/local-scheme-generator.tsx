@@ -52,7 +52,7 @@ export function LocalSchemeGenerator() {
   const [strand, setStrand] = useState("Measurement");
   const [substrand, setSubstrand] = useState("Area");
   const [coverage, setCoverage] = useState("Measurement: Area\nMeasurement: Volume and capacity");
-  const [term, setTerm] = useState("Term 3");
+  const [term, setTerm] = useState("Term 1");
   const [weeks, setWeeks] = useState("1-4");
   const [includeAnswers, setIncludeAnswers] = useState(true);
   const [kenyanContext, setKenyanContext] = useState(true);

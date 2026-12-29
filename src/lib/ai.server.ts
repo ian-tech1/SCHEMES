@@ -1,3 +1,5 @@
+import { hostEnvKeyRing, mergeKeyRings } from "./ai-provider-env";
+import { runWriterWithFailover } from "./ai-writer-router.server";
 import { AI_PROVIDERS, AI_PROVIDER_LABELS, MAX_API_KEYS_PER_PROVIDER, type AiProvider } from "./ai-provider-types.ts";
 import { createLocalDraft } from "./local-generator.server.ts";
 import type { AiProviderCredentials } from "./ai-secrets.server.ts";
@@ -763,7 +765,7 @@ export function hostAiProviderKey(provider: AiProvider, index: number): string {
 function writerAttempts(credentials: AiProviderCredentials, personalKey: string | undefined, hostKey: string | undefined): WriterAttempt[] {
   const attempts: WriterAttempt[] = [];
   const seen = new Set<string>();
-  const hostKeys = hostProviderKeyRing();
+  const savedRing = credentials.keys; const ring = mergeKeyRings(hostEnvKeyRing(process.env), hostProviderKeyRing(), savedRing); const hostKeys = ring;
   const push = (provider: AiProvider, key: string | undefined, label: string) => {
     const secret = key?.trim();
     if (!secret || seen.has(`${provider}:${secret}`)) return;
@@ -773,8 +775,8 @@ function writerAttempts(credentials: AiProviderCredentials, personalKey: string 
   push("manus", personalKey, "the teacher's own Manus AI key");
   push("manus", hostKey, "Manus AI on this site");
   const selected = AI_PROVIDERS.includes(credentials.preferred) ? credentials.preferred : "manus";
-  const preferred = selected === "grok" ? "manus" : selected;
-  const order = [preferred, ...AI_PROVIDERS.filter((provider) => provider !== preferred && provider !== "grok")];
+  const preferred = selected;
+  const order = [preferred, ...AI_PROVIDERS.filter((provider) => provider !== preferred)];
   for (const provider of order) {
     for (const key of hostKeys[provider] ?? []) push(provider, key, `${AI_PROVIDER_LABELS[provider]} on this site`);
     for (const key of credentials.keys[provider] ?? []) push(provider, key, AI_PROVIDER_LABELS[provider]);
@@ -809,22 +811,29 @@ export async function writeCbe(
   };
   const hostKey = process.env.MANUS_API_KEY?.trim();
   const attempts = writerAttempts(credentials, personalKey, hostKey);
-  const timeoutMs = documentTimeout(groundedBrief);
-  let lastProblem = "The writer did not finish.";
-  for (const attempt of attempts) {
-    try {
-      const text = await retryProviderOnce(() => callProvider(attempt.provider, attempt.key, groundedBrief, userPrompt(groundedBrief), timeoutMs));
-      const draft = parseModelJson(text);
-      requireAiDocumentQuality(groundedBrief, draft);
-      const writer = attempt.provider === "manus" ? "Manus AI" : AI_PROVIDER_LABELS[attempt.provider];
-      return { ...(draft as Record<string, unknown>), generationProvenance: provenance("ai", writer) };
-    } catch (error) {
-      lastProblem = safeWriterError(error);
-      const detail = error instanceof Error ? error.message : "request failed";
-      console.warn(`[ai] ${attempt.label} did not complete this document (${detail.slice(0, 140)}).`);
-    }
-  }
-  const local = createLocalDraft(groundedBrief);
+  const ring: Record<string, string[]> = {};
+  for (const a of attempts) (ring[a.provider] ??= []).push(a.key);
+  let lastProblem = "";
+  const result = await runWriterWithFailover({
+    ring,
+    preferred: attempts[0]?.provider,
+    budget: { maxAttempts: 6, maxTotalMs: 90000, perAttemptMs: documentTimeout(groundedBrief) },
+    attempt: async (slot, key, timeoutMs) => {
+      const attempt = attempts.find((a) => a.provider === slot.provider && a.key === key) ?? attempts[0];
+      try {
+        const raw = await retryProviderOnce(() => callProvider(attempt.provider, key, groundedBrief, userPrompt(groundedBrief), timeoutMs));
+        const draft = parseModelJson(raw);
+        if (!draft) throw new Error("The AI reply was not a usable document.");
+        requireAiDocumentQuality(groundedBrief, draft);
+        
+        return JSON.stringify({ ...draft, generationProvenance: provenance("ai", attempt.provider === "manus" ? "Manus AI" : AI_PROVIDER_LABELS[attempt.provider]) });
+      } catch (error) { lastProblem = error instanceof Error ? error.message : String(error); throw error; }
+    },
+    localFallback: () => JSON.stringify(createLocalDraft(groundedBrief)),
+  });
+  if (result.source === "ai") return JSON.parse(result.text) as Record<string, unknown>;
+  const localDraft = JSON.parse(result.text) as Record<string, unknown>;
+  const local = localDraft;
   const ready = provenance("web-assisted-local", "the site generator");
   return {
     ...local,

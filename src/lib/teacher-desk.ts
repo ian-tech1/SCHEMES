@@ -9,6 +9,8 @@ export const DOC_KINDS = [
   { id: "cat", label: "CAT", hint: "Short continuous assessment with marking guide" },
   { id: "exam", label: "Exam paper", hint: "Full paper with sections and mark allocation" },
   { id: "records", label: "Records of work", hint: "What was taught, when, and remarks" },
+  { id: "report-comments", label: "Report comments", hint: "Fair, specific learner report-card comments" },
+  { id: "professional", label: "Professional document", hint: "Letters, memos and meeting notes for school" },
 ] as const;
 export type DocKind = (typeof DOC_KINDS)[number]["id"];
 
@@ -21,7 +23,9 @@ export function docOutline(req: DocRequest): string[] {
     case "notes": return [...base, "Key ideas", "Worked examples", "Practice questions", "Summary"];
     case "cat": return [...base, "Instructions", "Questions (20 marks)", "Marking guide"];
     case "exam": return [...base, "Section A: structured questions", "Section B: extended questions", "Marking scheme"];
-    case "records": return [...base, "Date taught", "Topic covered", "Learner response", "Remarks"];
+    case "records": return [...base, "Date taught", "Topic covered", "Learner response", "Remarks", "Next lesson"];
+    case "report-comments": return [...base, "Strength shown this term", "Evidence from class work", "Area to improve", "Next step for learner and parent", "Class teacher comment", "Head teacher comment"];
+    case "professional": return [...base, "Purpose", "Background", "Key points", "Decision / request", "Action owners and dates", "Closing"];
   }
 }
 
@@ -83,4 +87,25 @@ export function outlineMarkdown(req: DocRequest, outline: string[]): string {
 }
 export function classMemoryKey(classId: string): string {
   return `ian-class-memory:${classId.trim().toLowerCase().replace(/\s+/g, "-") || "my-class"}`;
+}
+
+// --- Library + trial (original, device-local; server entitlement stays
+// authoritative for paid plans — this only remembers saved outlines and
+// whether the free taste was used on this device) ---
+export interface LibraryItem { id: string; title: string; kind: DocKind; grade: number; subject: string; savedAt: string; markdown: string }
+export function libraryKey(): string { return "ian-teacher-library"; }
+export function addToLibrary(items: LibraryItem[], item: LibraryItem, cap = 50): LibraryItem[] {
+  return [item, ...items.filter((i) => i.id !== item.id)].slice(0, cap);
+}
+export function searchLibrary(items: LibraryItem[], query: string): LibraryItem[] {
+  const q = query.trim().toLowerCase();
+  return q ? items.filter((i) => `${i.title} ${i.subject} grade ${i.grade}`.toLowerCase().includes(q)) : items;
+}
+export interface TrialState { freeDocumentsUsed: number; startedAt: string }
+export function trialStatus(state: TrialState, freeAllowance = 1): { remaining: number; exhausted: boolean } {
+  const remaining = Math.max(0, freeAllowance - state.freeDocumentsUsed);
+  return { remaining, exhausted: remaining === 0 };
+}
+export function consumeFreeDocument(state: TrialState): TrialState {
+  return { ...state, freeDocumentsUsed: state.freeDocumentsUsed + 1 };
 }

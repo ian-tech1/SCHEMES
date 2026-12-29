@@ -30,9 +30,9 @@ const UPDATES = [
 ];
 
 const TERM_DATES = [
-  { term: "Term 1 2026", dates: "5 January – 3 April", note: "About 13 teaching weeks before the break." },
-  { term: "Term 2 2026", dates: "4 May – 7 August", note: "Confirm the county opening circular before you print." },
-  { term: "Term 3 2026", dates: "31 August – 23 October", note: "KJSEA practice sits in this term for Grade 9." },
+  { term: "Term 1 2027", dates: "4 January – 9 April", note: "About 14 teaching weeks; senior schools close 2 April." },
+  { term: "Term 2 2027", dates: "3 May – 30 July", note: "Confirm the county opening circular before you print." },
+  { term: "Term 3 2027", dates: "30 August – 5 November", note: "KPSEA and KJSEA sit 1 – 5 November in this term." },
 ];
 
 function bandFor(score: number) {
@@ -72,7 +72,7 @@ function UpdatesBody() {
       </Panel>
       <div className="grid gap-3 sm:grid-cols-2">
         <Panel>
-          <h2 className="font-display text-2xl">2026 term guide</h2>
+          <h2 className="font-display text-2xl">2027 term guide</h2>
           <ul className="mt-3 space-y-2 text-sm">
             {TERM_DATES.map((item) => (
               <li key={item.term} className="rounded-lg bg-paper px-3 py-2">

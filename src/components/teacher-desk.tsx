@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { buttonClass, fieldClass, PageHeader, Panel } from "@/components/bits";
-import { classMemoryKey, coverage, DOC_KINDS, docOutline, normalizeKePhone, outlineMarkdown, paginate, PLANS, ROLES, searchTopics, tickTaught, type ClassMemory, type DocKind } from "@/lib/teacher-desk";
+import { addToLibrary, classMemoryKey, coverage, DOC_KINDS, docOutline, libraryKey, normalizeKePhone, outlineMarkdown, paginate, PLANS, ROLES, searchLibrary, searchTopics, tickTaught, trialStatus, consumeFreeDocument, type ClassMemory, type DocKind, type LibraryItem, type TrialState } from "@/lib/teacher-desk";
 
 const TOPICS = ["Fractions", "Decimals", "Ratio", "Algebra", "Geometry", "Data handling"];
 function loadMemory(): ClassMemory {
@@ -19,6 +19,15 @@ export function TeacherDeskPage() {
   const [page, setPage] = useState(1);
   const [topicQuery, setTopicQuery] = useState("");
   const [classId, setClassId] = useState("my-class");
+  const [library, setLibrary] = useState<LibraryItem[]>(() => { try { return JSON.parse(localStorage.getItem(libraryKey()) || "[]"); } catch { return []; } });
+  const [libraryQuery, setLibraryQuery] = useState("");
+  const [trial, setTrial] = useState<TrialState>(() => { try { return JSON.parse(localStorage.getItem("ian-teacher-trial") || "null") ?? { freeDocumentsUsed: 0, startedAt: new Date().toISOString() }; } catch { return { freeDocumentsUsed: 0, startedAt: "" }; } });
+  const saveToLibrary = () => {
+    const item: LibraryItem = { id: `${kind}-g${grade}-${Date.now()}`, title: `${DOC_KINDS.find((d) => d.id === kind)?.label} — ${subject}`, kind, grade, subject, savedAt: new Date().toISOString(), markdown: outlineMarkdown({ kind, grade, subject, strand, weeks }, outline) };
+    const next = addToLibrary(library, item); setLibrary(next);
+    try { localStorage.setItem(libraryKey(), JSON.stringify(next)); } catch { /* best-effort */ }
+    if (!trialStatus(trial).exhausted) { const t = consumeFreeDocument(trial); setTrial(t); try { localStorage.setItem("ian-teacher-trial", JSON.stringify(t)); } catch { /* best-effort */ } }
+  };
   const outline = useMemo(() => docOutline({ kind, grade, subject, strand, weeks }), [kind, grade, subject, strand, weeks]);
   const outlinePage = paginate(outline, page, 6);
   const visibleTopics = searchTopics(TOPICS, topicQuery);
@@ -50,6 +59,7 @@ export function TeacherDeskPage() {
           <label className="text-sm">Weeks <input type="number" min={1} max={20} className={fieldClass + " max-w-20"} value={weeks} onChange={(e) => { setWeeks(Number(e.target.value) || 12); setPage(1); }} aria-label="Weeks" /></label>
           <button type="button" className={buttonClass("leaf")} onClick={downloadOutline}>⬇ Download outline (offline)</button>
           <button type="button" className={buttonClass("ghost")} onClick={() => window.print()}>🖨 Print</button>
+          <button type="button" className={buttonClass("ghost")} onClick={saveToLibrary}>📚 Save to library</button>
         </div>
         <ol className="mt-3 list-decimal space-y-1 pl-5 text-sm" start={(outlinePage.page - 1) * 6 + 1}>{outlinePage.rows.map((line) => <li key={line}>{line}</li>)}</ol>
         {outlinePage.pages > 1 ? (
@@ -71,6 +81,15 @@ export function TeacherDeskPage() {
             <input type="checkbox" checked={mem.taught.includes(t)} onChange={() => tick(t)} /> {t}
           </label>))}
         </div>
+      </Panel>
+      <Panel>
+        <h2 className="font-display text-2xl">My library ({library.length})</h2>
+        <p className="text-sm">{trialStatus(trial).exhausted ? "Free trial document used on this device — choose a plan below to continue." : `Free trial: ${trialStatus(trial).remaining} document(s) remaining on this device.`} Saved outlines stay on this phone and work offline.</p>
+        <input className={fieldClass + " mt-2 max-w-60"} value={libraryQuery} onChange={(e) => setLibraryQuery(e.target.value)} placeholder="Search library…" aria-label="Search library" />
+        <ul className="mt-2 space-y-1 text-sm">{searchLibrary(library, libraryQuery).slice(0, 10).map((i) => (
+          <li key={i.id}><strong>{i.title}</strong> · Grade {i.grade} · {new Date(i.savedAt).toLocaleDateString()}</li>))}
+          {library.length === 0 ? <li>No saved documents yet — create one above and tap “Save to library”.</li> : null}
+        </ul>
       </Panel>
       <div className="grid gap-3 sm:grid-cols-4">{PLANS.map((p) => (
         <Panel key={p.id}><h3 className="font-display text-xl">{p.name}</h3>

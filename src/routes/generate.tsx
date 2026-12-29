@@ -16,8 +16,8 @@ import { secondarySummary, subjectsForPathway, pathwaySubjects } from "@/lib/sec
 
 export const Route = createFileRoute("/generate")({
   head: () => ({ meta: [{ name: "robots", content: "noindex, nofollow" }] }),
-  validateSearch: (search: Record<string, unknown>) => ({
-    from: typeof search.from === "string" ? search.from : "",
+  validateSearch: (search: Record<string, unknown>): { from: string; term?: string; year?: number } => ({
+    from: typeof search.from === "string" ? search.from : "", term: typeof search.term === "string" ? search.term : "", year: typeof search.year === "number" ? search.year : Number(search.year) || 0,
   }),
   component: GeneratePage,
 });
@@ -45,8 +45,8 @@ const EMPTY: FormState = {
   subject: "Mathematics",
   strand: "3.0 Measurement",
   substrand: "3.3 Area",
-  term: "Term 3",
-  year: 2026,
+  term: "Term 1",
+  year: 2027,
   weekFrom: 1,
   weekTo: 9,
   lessonsPerWeek: 5,
@@ -78,11 +78,11 @@ function GeneratePage() {
 }
 
 function GenerateBody() {
-  const { from } = Route.useSearch();
+  const { from, term: linkTerm, year: linkYear } = Route.useSearch();
   const { me } = useDesk();
   const navigate = useNavigate();
   const router = useRouter();
-  const [form, setForm] = useState<FormState>(EMPTY);
+  const [form, setForm] = useState<FormState>(() => ({ ...EMPTY, term: linkTerm && ["Term 1", "Term 2", "Term 3"].includes(linkTerm) ? linkTerm : EMPTY.term, year: linkYear && linkYear >= 2020 && linkYear <= 2100 ? linkYear : EMPTY.year }));
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("Waiting for the project worker…");
   const [error, setError] = useState("");
