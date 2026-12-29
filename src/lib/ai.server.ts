@@ -1,15 +1,6 @@
-import { hostEnvKeyRing, mergeKeyRings } from "./ai-provider-env";
-import { runWriterWithFailover } from "./ai-writer-router.server";
 import { AI_PROVIDERS, AI_PROVIDER_LABELS, MAX_API_KEYS_PER_PROVIDER, type AiProvider } from "./ai-provider-types.ts";
+import { MATHS_NOTATION_RULES } from "./math-format.ts";
 import { createLocalDraft } from "./local-generator.server.ts";
-import {
-  buildNotesPrompt,
-  createLocalNotes,
-  notesToMarkdown,
-  validateAiNotes,
-  type GeneratedNotes,
-  type NotesRequest,
-} from "./generated-notes";
 import type { AiProviderCredentials } from "./ai-secrets.server.ts";
 import { requireAiDocumentQuality } from "./ai-quality-gates.ts";
 import type { ResearchSource } from "./web-research.server.ts";
@@ -245,7 +236,7 @@ Write learner notes JSON that still teaches the subject, not study tips:
   return `Write concise, classroom-ready full learner notes for ${b.grade} ${b.subject}. Use Kenyan English and stay strictly within the selected scope. Finish each selected sub-strand before the next. This is an original teaching resource, not an official textbook; never invent source-book page references.
 Follow the uploaded school-note layout: identify grade and learning area, then print STRAND and SUB-STRAND clearly, give the topic heading, introduce and explain the idea in short connected teaching paragraphs, state definitions/rules/steps where they belong, show worked examples, and set EXERCISE and ASSIGNMENT sections. Keep learner-facing wording natural; do not force the same generic category labels into every subject.
 Required order: summary; contents; 3 measurable outcomes; prerequisite; 6–8 useful vocabulary terms; one numbered section for EACH selected sub-strand; 8 varied practice questions under EXERCISE; 3–5 distinct follow-up tasks under ASSIGNMENT; 8 matching worked exercise solutions; 4 common mistakes with corrections; 5 recap points. Keep explanations direct and age-appropriate. Do not pad with generic uses, repeat sections, or add unselected topics.
-In each section, include the exact strand and sub-strand, a concise introduction/meaning, relevant subject-specific rules or a numbered method, and at least 4 short labelled teaching blocks only when useful. Labels should read like the supplied notes (for example Introduction, Meaning, Rules, Steps, or Safety), not generic filler. Give exactly 2 distinct worked examples for each sub-strand, with clear steps and a final answer. For Mathematics, examples and practice must test the named mathematical idea, use correct rules and units, and show a check where suitable. For other subjects, use evidence and examples genuinely relevant to that sub-strand.
+In each section, include the exact strand and sub-strand, a concise introduction/meaning, relevant subject-specific rules or a numbered method, and at least 4 short labelled teaching blocks only when useful. Labels should read like the supplied notes (for example Introduction, Meaning, Rules, Steps, or Safety), not generic filler. Give exactly 2 distinct worked examples for each sub-strand, with clear steps and a final answer. For Mathematics, examples and practice must test the named mathematical idea, use correct rules and units, and show a check where suitable. ${MATHS_NOTATION_RULES} For other subjects, use evidence and examples genuinely relevant to that sub-strand.
 Return valid JSON only in this shape (empty paragraphs are permitted when categories are supplied):
 {
   "summary": "A concise paragraph naming the grade, strand and central idea.",
@@ -773,7 +764,7 @@ export function hostAiProviderKey(provider: AiProvider, index: number): string {
 function writerAttempts(credentials: AiProviderCredentials, personalKey: string | undefined, hostKey: string | undefined): WriterAttempt[] {
   const attempts: WriterAttempt[] = [];
   const seen = new Set<string>();
-  const savedRing = credentials.keys; const ring = mergeKeyRings(hostEnvKeyRing(process.env), hostProviderKeyRing(), savedRing); const hostKeys = ring;
+  const hostKeys = hostProviderKeyRing();
   const push = (provider: AiProvider, key: string | undefined, label: string) => {
     const secret = key?.trim();
     if (!secret || seen.has(`${provider}:${secret}`)) return;
@@ -783,38 +774,13 @@ function writerAttempts(credentials: AiProviderCredentials, personalKey: string 
   push("manus", personalKey, "the teacher's own Manus AI key");
   push("manus", hostKey, "Manus AI on this site");
   const selected = AI_PROVIDERS.includes(credentials.preferred) ? credentials.preferred : "manus";
-  const preferred = selected;
-  const order = [preferred, ...AI_PROVIDERS.filter((provider) => provider !== preferred)];
+  const preferred = selected === "grok" ? "manus" : selected;
+  const order = [preferred, ...AI_PROVIDERS.filter((provider) => provider !== preferred && provider !== "grok")];
   for (const provider of order) {
     for (const key of hostKeys[provider] ?? []) push(provider, key, `${AI_PROVIDER_LABELS[provider]} on this site`);
     for (const key of credentials.keys[provider] ?? []) push(provider, key, AI_PROVIDER_LABELS[provider]);
   }
   return attempts;
-}
-
-function notesRequestFromBrief(brief: Brief): NotesRequest {
-  const topics = (brief.selectedTopics ?? []).map((topic) => topic.topic).filter(Boolean);
-  return {
-    grade: Number(brief.grade.match(/\d+/)?.[0] ?? 0),
-    subject: brief.subject,
-    strand: brief.strand,
-    subStrand: brief.substrand || brief.startFrom || topics.join(", ") || brief.strand,
-    term: brief.term || "Term 1",
-    sourceMaterial:
-      [brief.teacherGuidance, brief.schemeExcerpt, brief.textbooks.join(", ")]
-        .filter(Boolean)
-        .join("\n\n") || undefined,
-    keyTerms: topics,
-  };
-}
-
-function notesDraft(brief: Brief, notes: GeneratedNotes): Record<string, unknown> {
-  return {
-    ...createLocalDraft(brief),
-    title: notes.title,
-    markdown: notesToMarkdown(notes),
-    notes,
-  };
 }
 
 export async function writeCbe(
@@ -844,56 +810,22 @@ export async function writeCbe(
   };
   const hostKey = process.env.MANUS_API_KEY?.trim();
   const attempts = writerAttempts(credentials, personalKey, hostKey);
-  const ring: Record<string, string[]> = {};
-  for (const a of attempts) (ring[a.provider] ??= []).push(a.key);
-  let lastProblem = "";
-  const result = await runWriterWithFailover({
-    ring,
-    preferred: attempts[0]?.provider,
-    budget: { maxAttempts: 6, maxTotalMs: 90000, perAttemptMs: documentTimeout(groundedBrief) },
-    attempt: async (slot, key, timeoutMs) => {
-      const attempt = attempts.find((a) => a.provider === slot.provider && a.key === key) ?? attempts[0];
-      try {
-        const notesRequest =
-          groundedBrief.kind === "notes" ? notesRequestFromBrief(groundedBrief) : null;
-        const raw = await retryProviderOnce(() =>
-          callProvider(
-            attempt.provider,
-            key,
-            groundedBrief,
-            notesRequest ? buildNotesPrompt(notesRequest) : userPrompt(groundedBrief),
-            timeoutMs,
-          ),
-        );
-        const parsed = parseModelJson(raw);
-        if (!parsed) throw new Error("The AI reply was not a usable document.");
-        let draft: Record<string, unknown> = parsed;
-        if (notesRequest) {
-          const validated = validateAiNotes(parsed, notesRequest);
-          if (!validated.ok || !validated.notes)
-            throw new Error(
-              `The AI notes did not pass validation: ${validated.errors.join("; ")}`,
-            );
-          draft = notesDraft(groundedBrief, validated.notes);
-        }
-        requireAiDocumentQuality(groundedBrief, draft);
-        
-        return JSON.stringify({ ...draft, generationProvenance: provenance("ai", attempt.provider === "manus" ? "Manus AI" : AI_PROVIDER_LABELS[attempt.provider]) });
-      } catch (error) { lastProblem = error instanceof Error ? error.message : String(error); throw error; }
-    },
-    localFallback: () =>
-      JSON.stringify(
-        groundedBrief.kind === "notes"
-          ? notesDraft(
-              groundedBrief,
-              createLocalNotes(notesRequestFromBrief(groundedBrief)),
-            )
-          : createLocalDraft(groundedBrief),
-      ),
-  });
-  if (result.source === "ai") return JSON.parse(result.text) as Record<string, unknown>;
-  const localDraft = JSON.parse(result.text) as Record<string, unknown>;
-  const local = localDraft;
+  const timeoutMs = documentTimeout(groundedBrief);
+  let lastProblem = "The writer did not finish.";
+  for (const attempt of attempts) {
+    try {
+      const text = await retryProviderOnce(() => callProvider(attempt.provider, attempt.key, groundedBrief, userPrompt(groundedBrief), timeoutMs));
+      const draft = parseModelJson(text);
+      requireAiDocumentQuality(groundedBrief, draft);
+      const writer = attempt.provider === "manus" ? "Manus AI" : AI_PROVIDER_LABELS[attempt.provider];
+      return { ...(draft as Record<string, unknown>), generationProvenance: provenance("ai", writer) };
+    } catch (error) {
+      lastProblem = safeWriterError(error);
+      const detail = error instanceof Error ? error.message : "request failed";
+      console.warn(`[ai] ${attempt.label} did not complete this document (${detail.slice(0, 140)}).`);
+    }
+  }
+  const local = createLocalDraft(groundedBrief);
   const ready = provenance("web-assisted-local", "the site generator");
   return {
     ...local,

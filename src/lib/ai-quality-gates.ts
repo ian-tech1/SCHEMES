@@ -77,6 +77,13 @@ function structureChecks(brief: Brief, output: Record<string, unknown>): string[
       if (noWorkedExamples.length) failures.push(`${noWorkedExamples.length} full-note section(s) need two worked examples.`);
       if (list(output, "mistakes").filter((item) => text(item)).length < 4) failures.push("Full notes need at least four topic-specific mistakes with corrections.");
       if (list(output, "remember").filter((item) => text(item)).length < 4) failures.push("Full notes need at least four recap points.");
+      if (/math/i.test(brief.subject)) {
+        const examples = sections.flatMap((s) => list(s, "examples").map(text).filter(Boolean));
+        if (examples.some((e) => !/step\s*1/i.test(e) || !/answer\s*:/i.test(e)))
+          failures.push("Mathematics worked examples need numbered steps (Step 1: ...) and a final Answer: line.");
+        if (examples.length && !examples.some((e) => /\\frac\{|\|[^|]+\|/.test(e)))
+          failures.push("Mathematics notes need proper fraction notation (\\frac{a}{b}) or a table in worked examples.");
+      }
     }
     return failures;
   }

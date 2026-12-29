@@ -3,6 +3,7 @@ import { toast } from "sonner";
 import type { GenerationProvenance, LessonBody, LessonPlanPackBody, NotesBody, RevisionBody, SchemeBody, SchemeLesson } from "@/lib/cbe-types";
 import { bookCoverLine, columnLabel, columnsOrDefault, lessonCell, SCHEME_COLUMN_WEIGHTS, strandTrail, termWeekLabel } from "@/lib/scheme-format";
 import { useLessonProgress } from "@/lib/progress";
+import { MathText } from "@/components/math-text";
 import { answerLabel, letteredOptions, orderByNumber, planSections } from "@/lib/question-plan";
 
 type ViewDoc = {
@@ -525,13 +526,13 @@ function NotesView({ body }: { body: NotesBody }) {
           {section.categories?.map((category) => (
             <div key={`${category.label}-${category.content.slice(0, 24)}`} className="mt-3 rounded-xl border border-line bg-card px-4 py-3">
               <h3 className="font-semibold text-ink">{category.label}</h3>
-              <p className="mt-1 leading-relaxed">{category.content}</p>
+              <div className="mt-1 leading-relaxed"><MathText text={category.content} /></div>
             </div>
           ))}
           {section.examples?.map((example, index) => (
             <div key={example} className="mt-4 rounded-xl border border-leaf/30 bg-leaf/5 px-4 py-3 text-sm leading-relaxed whitespace-pre-line">
               <p className="font-semibold uppercase tracking-wide text-leaf">{section.examples.length > 1 ? `Worked example ${index + 1}` : "Worked example"}</p>
-              <p className="mt-1">{example}</p>
+              <div className="mt-1"><MathText text={example} /></div>
             </div>
           ))}
           </div>
@@ -539,7 +540,7 @@ function NotesView({ body }: { body: NotesBody }) {
       ))}
       <section className="rounded-2xl border-2 border-ink bg-paper p-5">
         <AnchoredHeading id="notes-exercise">Exercise</AnchoredHeading>
-        <ol className="mt-3 list-decimal space-y-2 pl-5">{(body.tryThis ?? []).map((item) => <li key={item}>{item.replace(/^\d+\.\s*/, "")}</li>)}</ol>
+        <ol className="mt-3 list-decimal space-y-2 pl-5">{(body.tryThis ?? []).map((item) => <li key={item}><MathText text={item.replace(/^\d+\.\s*/, "")} /></li>)}</ol>
       </section>
       {body.assignment?.length ? <section className="rounded-2xl border-2 border-leaf bg-leaf/5 p-5">
         <AnchoredHeading id="notes-assignment">Assignment</AnchoredHeading>
@@ -549,7 +550,7 @@ function NotesView({ body }: { body: NotesBody }) {
       {body.answerKey?.length ? <details className="rounded-xl border border-line bg-paper p-4">
         <summary className="cursor-pointer font-semibold">Answers to the exercise</summary>
         <p className="mt-2 text-xs text-ink/70">{body.answerKeyNote || "Model solutions. Check every figure against the approved text before marking."}</p>
-        <ol className="mt-2 list-decimal space-y-2 pl-5">{body.answerKey.map((answer, index) => <li key={`${index}-${answer.slice(0, 24)}`} className="whitespace-pre-line">{answer}</li>)}</ol>
+        <ol className="mt-2 list-decimal space-y-2 pl-5">{body.answerKey.map((answer, index) => <li key={`${index}-${answer.slice(0, 24)}`} ><MathText text={answer} /></li>)}</ol>
       </details> : null}
       {body.mistakes?.length ? <Block title="Common mistakes" items={body.mistakes} /> : null}
       <section className="rounded-2xl border border-gold/70 bg-gold/10 p-5">
