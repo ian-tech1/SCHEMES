@@ -106,6 +106,7 @@ export function trialStatus(state: TrialState, freeAllowance = 1): { remaining: 
   const remaining = Math.max(0, freeAllowance - state.freeDocumentsUsed);
   return { remaining, exhausted: remaining === 0 };
 }
+export { useFreeDocument as consumeFreeDocument };
 export function useFreeDocument(state: TrialState): TrialState {
   return { ...state, freeDocumentsUsed: state.freeDocumentsUsed + 1 };
 }
