@@ -1,0 +1,38 @@
+name: Bootstrap extract advanced notes
+"on":
+  push:
+    branches: [feat/advanced-notes-maths]
+    paths: [schemes-advanced-notes.zip]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  extract:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feat/advanced-notes-maths
+      - name: Extract staged files
+        run: |
+          set -euo pipefail
+          test -f schemes-advanced-notes.zip
+          rm -rf /tmp/extract && mkdir -p /tmp/extract
+          unzip -o schemes-advanced-notes.zip -d /tmp/extract
+          root=/tmp/extract
+          if [ ! -d "$root/src" ]; then
+            inner=$(find /tmp/extract -mindepth 1 -maxdepth 2 -type d -name src | head -n 1)
+            test -n "$inner"
+            root=$(dirname "$inner")
+          fi
+          echo "Extract root: $root"
+          find "$root" -type f | sort
+          rsync -a --exclude '.github/workflows/' "$root"/ ./
+          rm -f schemes-advanced-notes.zip
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A
+          git status --short
+          if git diff --cached --quiet; then echo 'No changes'; exit 0; fi
+          git commit -m 'feat(notes): advanced notes and maths formatting'
+          git push origin HEAD:feat/advanced-notes-maths
