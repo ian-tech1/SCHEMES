@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { buttonClass, fieldClass, PageHeader, Panel } from "@/components/bits";
 import { createLocalNotes, notesExportData, notesToMarkdown } from "@/lib/generated-notes";
+import { createLocalExam, editedMarkdownToWordHtml, examBlueprintLines, examExportData, examToMarkdown, type Difficulty } from "@/lib/generated-exam";
 import { addToLibrary, classMemoryKey, coverage, DOC_KINDS, docOutline, libraryKey, normalizeKePhone, outlineMarkdown, paginate, PLANS, ROLES, searchLibrary, searchTopics, tickTaught, trialStatus, useFreeDocument, type ClassMemory, type DocKind, type LibraryItem, type TrialState } from "@/lib/teacher-desk";
 
 const TOPICS = ["Fractions", "Decimals", "Ratio", "Algebra", "Geometry", "Data handling"];
@@ -16,6 +17,11 @@ export function TeacherDeskPage() {
   const [subStrand, setSubStrand] = useState("Linear equations");
   const [sourceMaterial, setSourceMaterial] = useState("");
   const [editedNotes, setEditedNotes] = useState("");
+  const [editedExam, setEditedExam] = useState("");
+  const [examTerm, setExamTerm] = useState("Term 1 2027");
+  const [examMarks, setExamMarks] = useState(50);
+  const [examMinutes, setExamMinutes] = useState(90);
+  const [examDifficulty, setExamDifficulty] = useState<Difficulty>("mixed");
   const [mem, setMem] = useState<ClassMemory>(loadMemory);
   const [phone, setPhone] = useState("");
   const [grade, setGrade] = useState(7);
@@ -27,7 +33,7 @@ export function TeacherDeskPage() {
   const [libraryQuery, setLibraryQuery] = useState("");
   const [trial, setTrial] = useState<TrialState>(() => { try { return JSON.parse(localStorage.getItem("ian-teacher-trial") || "null") ?? { freeDocumentsUsed: 0, startedAt: new Date().toISOString() }; } catch { return { freeDocumentsUsed: 0, startedAt: "" }; } });
   const saveToLibrary = () => {
-    const item: LibraryItem = { id: `${kind}-g${grade}-${Date.now()}`, title: `${DOC_KINDS.find((d) => d.id === kind)?.label} — ${subject}`, kind, grade, subject, savedAt: new Date().toISOString(), markdown: kind === "notes" && editedNotes ? editedNotes : outlineMarkdown({ kind, grade, subject, strand, weeks }, outline) };
+    const item: LibraryItem = { id: `${kind}-g${grade}-${Date.now()}`, title: `${DOC_KINDS.find((d) => d.id === kind)?.label} — ${subject}`, kind, grade, subject, savedAt: new Date().toISOString(), markdown: kind === "notes" && editedNotes ? editedNotes : (kind === "exam" || kind === "cat") && editedExam ? editedExam : outlineMarkdown({ kind, grade, subject, strand, weeks }, outline) };
     const next = addToLibrary(library, item); setLibrary(next);
     try { localStorage.setItem(libraryKey(), JSON.stringify(next)); } catch { /* best-effort */ }
     if (!trialStatus(trial).exhausted) { const t = useFreeDocument(trial); setTrial(t); try { localStorage.setItem("ian-teacher-trial", JSON.stringify(t)); } catch { /* best-effort */ } }
@@ -36,7 +42,7 @@ export function TeacherDeskPage() {
   const outlinePage = paginate(outline, page, 6);
   const visibleTopics = searchTopics(TOPICS, topicQuery);
   const downloadOutline = () => {
-    const blob = new Blob([kind === "notes" && editedNotes ? editedNotes : outlineMarkdown({ kind, grade, subject, strand, weeks }, outline)], { type: "text/markdown" });
+    const blob = new Blob([kind === "notes" && editedNotes ? editedNotes : (kind === "exam" || kind === "cat") && editedExam ? editedExam : outlineMarkdown({ kind, grade, subject, strand, weeks }, outline)], { type: "text/markdown" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url; a.download = `teacher-desk-${kind}-grade${grade}.md`; a.click();
@@ -91,6 +97,36 @@ export function TeacherDeskPage() {
           </div>
           <textarea className={fieldClass + " mt-2 w-full"} rows={5} value={sourceMaterial} onChange={(e) => setSourceMaterial(e.target.value)} aria-label="Source material" placeholder="Paste textbook extract / your own material here (optional but recommended)…" />
           <textarea className={fieldClass + " mt-2 w-full font-mono text-sm"} rows={18} value={editedNotes} onChange={(e) => setEditedNotes(e.target.value)} aria-label="Editable notes preview" placeholder="Tap Generate notes — objectives, key vocabulary, key points, examples, activities, assessment, homework and summary appear here for editing." />
+        </Panel>
+      ) : null}
+      {kind === "exam" || kind === "cat" ? (
+        <Panel>
+          <h2 className="font-display text-2xl">Generated {kind === "cat" ? "CAT" : "exam paper"} — editable preview</h2>
+          <p className="text-sm">Paste your own source material (notes, Q:/A: pairs, “Term — meaning” lines); questions and answers are built from it only. Anything missing stays as [Teacher to complete: …] — nothing is invented. The learner paper comes first, the marking scheme after the break. Edit below, then download or save to library.</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <input className={fieldClass + " max-w-52"} value={subStrand} onChange={(e) => setSubStrand(e.target.value)} aria-label="Sub-strand" placeholder="Sub-strand" />
+            <input className={fieldClass + " max-w-40"} value={examTerm} onChange={(e) => setExamTerm(e.target.value)} aria-label="Term" placeholder="Term 1 2027" />
+            <label className="text-sm">Marks <input type="number" min={5} max={100} className={fieldClass + " max-w-20"} value={examMarks} onChange={(e) => setExamMarks(Number(e.target.value) || 50)} aria-label="Total marks" /></label>
+            <label className="text-sm">Minutes <input type="number" min={10} max={240} className={fieldClass + " max-w-20"} value={examMinutes} onChange={(e) => setExamMinutes(Number(e.target.value) || 90)} aria-label="Duration minutes" /></label>
+            <select className={fieldClass + " max-w-40"} value={examDifficulty} onChange={(e) => setExamDifficulty(e.target.value as Difficulty)} aria-label="Difficulty">
+              <option value="mixed">Mixed difficulty</option>
+              <option value="easy">Easy</option>
+              <option value="moderate">Moderate</option>
+              <option value="hard">Hard</option>
+            </select>
+            <button type="button" className={buttonClass("leaf")} onClick={() => setEditedExam(examToMarkdown(createLocalExam({ kind, grade, subject, strand, subStrand, term: examTerm, totalMarks: examMarks, durationMinutes: examMinutes, difficulty: examDifficulty, sourceMaterial })))}>Generate {kind === "cat" ? "CAT" : "exam paper"}</button>
+            <button type="button" className={buttonClass("ghost")} disabled={!editedExam} onClick={() => {
+              const data = examExportData(createLocalExam({ kind, grade, subject, strand, subStrand, term: examTerm, totalMarks: examMarks, durationMinutes: examMinutes, difficulty: examDifficulty, sourceMaterial }));
+              const blob = new Blob([editedMarkdownToWordHtml(editedExam, data.title)], { type: "application/msword" });
+              const url = URL.createObjectURL(blob); const a = document.createElement("a");
+              a.href = url; a.download = `${data.fileName}.doc`; a.click();
+              setTimeout(() => URL.revokeObjectURL(url), 1000);
+            }}>⬇ Word (.doc)</button>
+            <button type="button" className={buttonClass("ghost")} onClick={() => window.print()}>🖨 Print / PDF</button>
+          </div>
+          <ul className="mt-2 list-disc pl-5 text-sm">{examBlueprintLines({ kind, grade, subject, strand, subStrand, term: examTerm, totalMarks: examMarks, durationMinutes: examMinutes, difficulty: examDifficulty }).map((line) => <li key={line}>{line}</li>)}</ul>
+          <textarea className={fieldClass + " mt-2 w-full"} rows={5} value={sourceMaterial} onChange={(e) => setSourceMaterial(e.target.value)} aria-label="Source material" placeholder="Paste notes / Q: … A: … pairs / Term — meaning lines here (optional but recommended)…" />
+          <textarea className={fieldClass + " mt-2 w-full font-mono text-sm"} rows={22} value={editedExam} onChange={(e) => setEditedExam(e.target.value)} aria-label="Editable exam preview" placeholder="Tap Generate — sections, questions with marks, then the marking scheme appear here for editing." />
         </Panel>
       ) : null}
       <Panel>
