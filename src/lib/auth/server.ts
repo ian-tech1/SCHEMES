@@ -107,7 +107,7 @@ const explicitBaseURL =
   firstValidOrigin(env("BETTER_AUTH_URL")) ??
   (vercelHost ? `https://${vercelHost}` : undefined);
 const previewAllowedHosts: string[] = [...PREVIEW_ALLOWED_HOSTS];
-const siteOrigins = ["https://schemes.iantech1.eu.cc", "https://schemes.iantech.eu.cc", "https://schemes-amber.vercel.app", "https://ian-tech-schemes1.vercel.app"]; const vercelAllowedHosts = ["*.vercel.app", ...siteOrigins.map((o) => new URL(o).host)];
+const siteOrigins = ["https://schemes.iantech1.eu.cc", "https://schemes.iantech.eu.cc", "https://schemes-amber.vercel.app", "https://ian-tech-schemes1.vercel.app", "https://schemes-ian-s-projects.vercel.app", "https://schemes1.iantech.eu.cc", "https://ian-schemes1-ian-s-projects.vercel.app"]; const vercelAllowedHosts = ["*.vercel.app", ...siteOrigins.map((o) => new URL(o).host)];
 
 const LOCAL_DEV_ORIGINS: string[] = [
   "http://localhost:8080",
