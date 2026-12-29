@@ -2,6 +2,14 @@ import { hostEnvKeyRing, mergeKeyRings } from "./ai-provider-env";
 import { runWriterWithFailover } from "./ai-writer-router.server";
 import { AI_PROVIDERS, AI_PROVIDER_LABELS, MAX_API_KEYS_PER_PROVIDER, type AiProvider } from "./ai-provider-types.ts";
 import { createLocalDraft } from "./local-generator.server.ts";
+import {
+  buildNotesPrompt,
+  createLocalNotes,
+  notesToMarkdown,
+  validateAiNotes,
+  type GeneratedNotes,
+  type NotesRequest,
+} from "./generated-notes";
 import type { AiProviderCredentials } from "./ai-secrets.server.ts";
 import { requireAiDocumentQuality } from "./ai-quality-gates.ts";
 import type { ResearchSource } from "./web-research.server.ts";
@@ -784,6 +792,31 @@ function writerAttempts(credentials: AiProviderCredentials, personalKey: string 
   return attempts;
 }
 
+function notesRequestFromBrief(brief: Brief): NotesRequest {
+  const topics = (brief.selectedTopics ?? []).map((topic) => topic.topic).filter(Boolean);
+  return {
+    grade: Number(brief.grade.match(/\d+/)?.[0] ?? 0),
+    subject: brief.subject,
+    strand: brief.strand,
+    subStrand: brief.substrand || brief.startFrom || topics.join(", ") || brief.strand,
+    term: brief.term || "Term 1",
+    sourceMaterial:
+      [brief.teacherGuidance, brief.schemeExcerpt, brief.textbooks.join(", ")]
+        .filter(Boolean)
+        .join("\n\n") || undefined,
+    keyTerms: topics,
+  };
+}
+
+function notesDraft(brief: Brief, notes: GeneratedNotes): Record<string, unknown> {
+  return {
+    ...createLocalDraft(brief),
+    title: notes.title,
+    markdown: notesToMarkdown(notes),
+    notes,
+  };
+}
+
 export async function writeCbe(
   brief: Brief,
   credentials: AiProviderCredentials = { preferred: "manus", keys: {}, collaborativeReview: true },
@@ -821,15 +854,42 @@ export async function writeCbe(
     attempt: async (slot, key, timeoutMs) => {
       const attempt = attempts.find((a) => a.provider === slot.provider && a.key === key) ?? attempts[0];
       try {
-        const raw = await retryProviderOnce(() => callProvider(attempt.provider, key, groundedBrief, userPrompt(groundedBrief), timeoutMs));
-        const draft = parseModelJson(raw);
-        if (!draft) throw new Error("The AI reply was not a usable document.");
+        const notesRequest =
+          groundedBrief.kind === "notes" ? notesRequestFromBrief(groundedBrief) : null;
+        const raw = await retryProviderOnce(() =>
+          callProvider(
+            attempt.provider,
+            key,
+            groundedBrief,
+            notesRequest ? buildNotesPrompt(notesRequest) : userPrompt(groundedBrief),
+            timeoutMs,
+          ),
+        );
+        const parsed = parseModelJson(raw);
+        if (!parsed) throw new Error("The AI reply was not a usable document.");
+        let draft: Record<string, unknown> = parsed;
+        if (notesRequest) {
+          const validated = validateAiNotes(parsed, notesRequest);
+          if (!validated.ok || !validated.notes)
+            throw new Error(
+              `The AI notes did not pass validation: ${validated.errors.join("; ")}`,
+            );
+          draft = notesDraft(groundedBrief, validated.notes);
+        }
         requireAiDocumentQuality(groundedBrief, draft);
         
         return JSON.stringify({ ...draft, generationProvenance: provenance("ai", attempt.provider === "manus" ? "Manus AI" : AI_PROVIDER_LABELS[attempt.provider]) });
       } catch (error) { lastProblem = error instanceof Error ? error.message : String(error); throw error; }
     },
-    localFallback: () => JSON.stringify(createLocalDraft(groundedBrief)),
+    localFallback: () =>
+      JSON.stringify(
+        groundedBrief.kind === "notes"
+          ? notesDraft(
+              groundedBrief,
+              createLocalNotes(notesRequestFromBrief(groundedBrief)),
+            )
+          : createLocalDraft(groundedBrief),
+      ),
   });
   if (result.source === "ai") return JSON.parse(result.text) as Record<string, unknown>;
   const localDraft = JSON.parse(result.text) as Record<string, unknown>;

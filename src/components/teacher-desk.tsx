@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { buttonClass, fieldClass, PageHeader, Panel } from "@/components/bits";
-import { addToLibrary, classMemoryKey, coverage, DOC_KINDS, docOutline, libraryKey, normalizeKePhone, outlineMarkdown, paginate, PLANS, ROLES, searchLibrary, searchTopics, tickTaught, trialStatus, consumeFreeDocument, type ClassMemory, type DocKind, type LibraryItem, type TrialState } from "@/lib/teacher-desk";
+import { createLocalNotes, notesExportData, notesToMarkdown } from "@/lib/generated-notes";
+import { addToLibrary, classMemoryKey, coverage, DOC_KINDS, docOutline, libraryKey, normalizeKePhone, outlineMarkdown, paginate, PLANS, ROLES, searchLibrary, searchTopics, tickTaught, trialStatus, useFreeDocument, type ClassMemory, type DocKind, type LibraryItem, type TrialState } from "@/lib/teacher-desk";
 
 const TOPICS = ["Fractions", "Decimals", "Ratio", "Algebra", "Geometry", "Data handling"];
 function loadMemory(): ClassMemory {
@@ -12,6 +13,9 @@ export function TeacherDeskPage() {
   const [kind, setKind] = useState<DocKind>("scheme");
   const [subject, setSubject] = useState("Mathematics");
   const [strand, setStrand] = useState("Algebra");
+  const [subStrand, setSubStrand] = useState("Linear equations");
+  const [sourceMaterial, setSourceMaterial] = useState("");
+  const [editedNotes, setEditedNotes] = useState("");
   const [mem, setMem] = useState<ClassMemory>(loadMemory);
   const [phone, setPhone] = useState("");
   const [grade, setGrade] = useState(7);
@@ -23,16 +27,16 @@ export function TeacherDeskPage() {
   const [libraryQuery, setLibraryQuery] = useState("");
   const [trial, setTrial] = useState<TrialState>(() => { try { return JSON.parse(localStorage.getItem("ian-teacher-trial") || "null") ?? { freeDocumentsUsed: 0, startedAt: new Date().toISOString() }; } catch { return { freeDocumentsUsed: 0, startedAt: "" }; } });
   const saveToLibrary = () => {
-    const item: LibraryItem = { id: `${kind}-g${grade}-${Date.now()}`, title: `${DOC_KINDS.find((d) => d.id === kind)?.label} — ${subject}`, kind, grade, subject, savedAt: new Date().toISOString(), markdown: outlineMarkdown({ kind, grade, subject, strand, weeks }, outline) };
+    const item: LibraryItem = { id: `${kind}-g${grade}-${Date.now()}`, title: `${DOC_KINDS.find((d) => d.id === kind)?.label} — ${subject}`, kind, grade, subject, savedAt: new Date().toISOString(), markdown: kind === "notes" && editedNotes ? editedNotes : outlineMarkdown({ kind, grade, subject, strand, weeks }, outline) };
     const next = addToLibrary(library, item); setLibrary(next);
     try { localStorage.setItem(libraryKey(), JSON.stringify(next)); } catch { /* best-effort */ }
-    if (!trialStatus(trial).exhausted) { const t = consumeFreeDocument(trial); setTrial(t); try { localStorage.setItem("ian-teacher-trial", JSON.stringify(t)); } catch { /* best-effort */ } }
+    if (!trialStatus(trial).exhausted) { const t = useFreeDocument(trial); setTrial(t); try { localStorage.setItem("ian-teacher-trial", JSON.stringify(t)); } catch { /* best-effort */ } }
   };
   const outline = useMemo(() => docOutline({ kind, grade, subject, strand, weeks }), [kind, grade, subject, strand, weeks]);
   const outlinePage = paginate(outline, page, 6);
   const visibleTopics = searchTopics(TOPICS, topicQuery);
   const downloadOutline = () => {
-    const blob = new Blob([outlineMarkdown({ kind, grade, subject, strand, weeks }, outline)], { type: "text/markdown" });
+    const blob = new Blob([kind === "notes" && editedNotes ? editedNotes : outlineMarkdown({ kind, grade, subject, strand, weeks }, outline)], { type: "text/markdown" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url; a.download = `teacher-desk-${kind}-grade${grade}.md`; a.click();
@@ -69,6 +73,26 @@ export function TeacherDeskPage() {
             <button type="button" className={buttonClass("ghost")} disabled={outlinePage.page >= outlinePage.pages} onClick={() => setPage(outlinePage.page + 1)}>Next →</button>
           </div>) : null}
       </Panel>
+      {kind === "notes" ? (
+        <Panel>
+          <h2 className="font-display text-2xl">Generated notes — editable preview</h2>
+          <p className="text-sm">Paste your own source material first; notes are built from it only. Anything missing stays as [Teacher to complete: …] — nothing is invented. Edit below, then download or save to library.</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <input className={fieldClass + " max-w-52"} value={subStrand} onChange={(e) => setSubStrand(e.target.value)} aria-label="Sub-strand" placeholder="Sub-strand" />
+            <button type="button" className={buttonClass("leaf")} onClick={() => setEditedNotes(notesToMarkdown(createLocalNotes({ grade, subject, strand, subStrand, sourceMaterial })))}>Generate notes</button>
+            <button type="button" className={buttonClass("ghost")} disabled={!editedNotes} onClick={() => {
+              const data = notesExportData(createLocalNotes({ grade, subject, strand, subStrand, sourceMaterial }));
+              const blob = new Blob([data.wordHtml], { type: "application/msword" });
+              const url = URL.createObjectURL(blob); const a = document.createElement("a");
+              a.href = url; a.download = `${data.fileName}.doc`; a.click();
+              setTimeout(() => URL.revokeObjectURL(url), 1000);
+            }}>⬇ Word (.doc)</button>
+            <button type="button" className={buttonClass("ghost")} onClick={() => window.print()}>🖨 Print / PDF</button>
+          </div>
+          <textarea className={fieldClass + " mt-2 w-full"} rows={5} value={sourceMaterial} onChange={(e) => setSourceMaterial(e.target.value)} aria-label="Source material" placeholder="Paste textbook extract / your own material here (optional but recommended)…" />
+          <textarea className={fieldClass + " mt-2 w-full font-mono text-sm"} rows={18} value={editedNotes} onChange={(e) => setEditedNotes(e.target.value)} aria-label="Editable notes preview" placeholder="Tap Generate notes — objectives, key vocabulary, key points, examples, activities, assessment, homework and summary appear here for editing." />
+        </Panel>
+      ) : null}
       <Panel>
         <h2 className="font-display text-2xl">Class memory — {cov.done}/{cov.total} taught ({cov.percent}%)</h2>
         {cov.next ? <p className="text-sm">Next up: <strong>{cov.next}</strong></p> : <p className="text-sm">All topics taught ✓</p>}
