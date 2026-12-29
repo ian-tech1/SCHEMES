@@ -89,7 +89,7 @@ function firstValidOrigin(value: string | undefined): string | undefined {
   if (!value) return undefined;
   for (const piece of value.split(/[\s,]+/)) {
     const candidate = piece.trim().replace(/\/+$/, "");
-    if (!candidate || candidate.includes("your-app") || candidate.startsWith("://")) continue;
+    if (!candidate || /your[-_]?(app|domain)/i.test(candidate) || candidate.startsWith("://")) continue;
     try {
       const url = new URL(candidate);
       if (url.protocol === "https:" || url.protocol === "http:") return url.origin;
@@ -107,7 +107,7 @@ const explicitBaseURL =
   firstValidOrigin(env("BETTER_AUTH_URL")) ??
   (vercelHost ? `https://${vercelHost}` : undefined);
 const previewAllowedHosts: string[] = [...PREVIEW_ALLOWED_HOSTS];
-const vercelAllowedHosts = ["*.vercel.app"];
+const siteOrigins = ["https://schemes.iantech1.eu.cc", "https://schemes.iantech.eu.cc", "https://schemes-amber.vercel.app", "https://ian-tech-schemes1.vercel.app"]; const vercelAllowedHosts = ["*.vercel.app", ...siteOrigins.map((o) => new URL(o).host)];
 
 const LOCAL_DEV_ORIGINS: string[] = [
   "http://localhost:8080",
@@ -131,7 +131,7 @@ const trustedOrigins: string[] = [
   ...previewAllowedHosts,
   ...previewAllowedHosts.flatMap((host) => [`https://${host}`, `http://${host}`]),
   "*.vercel.app",
-  "https://*.vercel.app",
+  ...siteOrigins,      "https://*.vercel.app",
   ...(explicitBaseURL ? [explicitBaseURL] : []),
   ...LOCAL_DEV_ORIGINS,
 ];
