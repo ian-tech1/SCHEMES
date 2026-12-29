@@ -20,7 +20,7 @@ export function docOutline(req: DocRequest): string[] {
   switch (req.kind) {
     case "scheme": return [...base, ...Array.from({ length: req.weeks ?? 12 }, (_, i) => `Week ${i + 1}: sub-strand, learning outcomes, activities, resources, assessment, reflection`)];
     case "lesson": return [...base, "Learning outcomes", "Introduction", "Lesson development", "Assessment", "Reflection"];
-    case "notes": return [...base, "Key ideas", "Worked examples", "Practice questions", "Summary"];
+    case "notes": return [...base, "Learning objectives", "Key vocabulary", "Key points", "Worked examples", "Activities", "Assessment (with answer guide)", "Homework", "Summary"];
     case "cat": return [...base, "Instructions", "Questions (20 marks)", "Marking guide"];
     case "exam": return [...base, "Section A: structured questions", "Section B: extended questions", "Marking scheme"];
     case "records": return [...base, "Date taught", "Topic covered", "Learner response", "Remarks", "Next lesson"];
@@ -106,6 +106,6 @@ export function trialStatus(state: TrialState, freeAllowance = 1): { remaining: 
   const remaining = Math.max(0, freeAllowance - state.freeDocumentsUsed);
   return { remaining, exhausted: remaining === 0 };
 }
-export function consumeFreeDocument(state: TrialState): TrialState {
+export function useFreeDocument(state: TrialState): TrialState {
   return { ...state, freeDocumentsUsed: state.freeDocumentsUsed + 1 };
 }
