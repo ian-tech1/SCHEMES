@@ -10,6 +10,14 @@ import {
   type GeneratedNotes,
   type NotesRequest,
 } from "./generated-notes";
+import {
+  buildExamPrompt,
+  createLocalExam,
+  examToMarkdown,
+  validateAiExam,
+  type ExamRequest,
+  type GeneratedExam,
+} from "./generated-exam";
 import type { AiProviderCredentials } from "./ai-secrets.server.ts";
 import { requireAiDocumentQuality } from "./ai-quality-gates.ts";
 import type { ResearchSource } from "./web-research.server.ts";
@@ -19,7 +27,7 @@ import grade8NotesReference from "../../public/grade8-notes-reference.json" with
 import grade9NotesReference from "../../public/grade9-notes-reference.json" with { type: "json" };
 
 export type Brief = {
-  kind: "scheme" | "lesson" | "notes" | "revision";
+  kind: "scheme" | "lesson" | "notes" | "revision" | "exam" | "cat";
   levelLabel: string;
   grade: string;
   subject: string;
@@ -44,6 +52,8 @@ export type Brief = {
   assessmentMode?: "practice" | "cumulative" | "kjsea-format";
   /** School exam papers use the fuller setter standard. Revision quizzes stay lighter. */
   paperRole?: "exam" | "revision";
+  totalMarks?: number;
+  durationMinutes?: number;
   selectedTopics?: { sourceGrade?: string; strand: string; topic: string; pagesFrom: string; pagesTo: string; subtopics: { title: string; pagesFrom: string; pagesTo: string }[] }[];
   teacherGuidance?: string;
   collaborationFeedback?: string;
@@ -378,6 +388,7 @@ function userPrompt(b: Brief): string {
   if (b.kind === "scheme") lines.push(schemeSchema(b));
   else if (b.kind === "lesson") lines.push(lessonSchema(b));
   else if (b.kind === "notes") lines.push(notesSchema(b));
+  else if (b.kind === "exam" || b.kind === "cat") lines.push(buildExamPrompt(examRequestFromBrief(b)));
   else lines.push(revisionSchema(b));
   return lines.join("\n");
 }
@@ -420,6 +431,8 @@ const MAX: Record<Brief["kind"], number> = {
   lesson: 5000,
   notes: 9000,
   revision: 16000,
+  exam: 16000,
+  cat: 12000,
 };
 
 async function complete(apiKey: string, brief: Brief, model: string, withJsonMode: boolean, promptOverride?: string, endpoint = "https://api.x.ai/v1/chat/completions", extraHeaders: Record<string, string> = {}, timeoutMs = 55_000): Promise<Response> {
@@ -483,6 +496,7 @@ export function documentTimeout(brief: Brief): number {
   if (brief.compact || brief.depth === "summary") return 25_000;
   if (brief.kind === "notes") return 45_000;
   if (brief.kind === "revision") return 45_000;
+  if (brief.kind === "exam" || brief.kind === "cat") return 45_000;
   return 40_000;
 }
 
@@ -808,6 +822,38 @@ function notesRequestFromBrief(brief: Brief): NotesRequest {
   };
 }
 
+function examRequestFromBrief(brief: Brief): ExamRequest {
+  const topics = (brief.selectedTopics ?? []).map((topic) => topic.topic).filter(Boolean);
+  const kind = brief.kind === "cat" ? "cat" : "exam";
+  const difficulty = String(brief.questionDifficulty ?? "").toLowerCase();
+  return {
+    kind,
+    grade: Number(brief.grade.match(/[0-9]+/)?.[0] ?? 0),
+    subject: brief.subject,
+    strand: brief.strand,
+    subStrand: brief.substrand || brief.startFrom || topics.join(", ") || brief.strand,
+    term: brief.term || "Term 1",
+    durationMinutes: brief.durationMinutes ?? (kind === "cat" ? 30 : 90),
+    totalMarks: brief.totalMarks ?? (kind === "cat" ? 20 : 50),
+    difficulty: (["easy", "moderate", "hard", "mixed"].includes(difficulty)
+      ? difficulty
+      : "mixed") as ExamRequest["difficulty"],
+    topics: topics.length ? topics : brief.substrands,
+    sourceMaterial:
+      [brief.teacherGuidance, brief.schemeExcerpt, brief.textbooks].filter(Boolean).join(" ") ||
+      undefined,
+  };
+}
+
+function examDraft(brief: Brief, exam: GeneratedExam): Record<string, unknown> {
+  return {
+    kind: brief.kind,
+    title: exam.title,
+    markdown: examToMarkdown(exam),
+    exam,
+  };
+}
+
 function notesDraft(brief: Brief, notes: GeneratedNotes): Record<string, unknown> {
   return {
     ...createLocalDraft(brief),
@@ -825,7 +871,7 @@ export async function writeCbe(
   const researchDisabled = process.env.DISABLE_PUBLIC_RESEARCH?.trim().toLowerCase() === "true";
   // Notes follow the teacher-selected scope and supplied note indexes; fetching
   // public pages adds latency without improving the requested textbook-style format.
-  const researchSources = researchDisabled || brief.kind === "notes" ? [] : await collectPublicResearch(brief);
+  const researchSources = researchDisabled || brief.kind === "notes" || brief.kind === "exam" || brief.kind === "cat" ? [] : await collectPublicResearch(brief);
   const groundedBrief: Brief = { ...brief, researchSources };
   const provenance = (mode: GenerationProvenance["mode"], writer = "Manus AI"): GenerationProvenance => {
     const sources = researchSources.map(({ title, url, license, retrievedAt, retrieval }) => ({ title, url, license, retrievedAt, retrieval }));
@@ -856,19 +902,34 @@ export async function writeCbe(
       try {
         const notesRequest =
           groundedBrief.kind === "notes" ? notesRequestFromBrief(groundedBrief) : null;
+        const examRequest =
+          groundedBrief.kind === "exam" || groundedBrief.kind === "cat"
+            ? examRequestFromBrief(groundedBrief)
+            : null;
         const raw = await retryProviderOnce(() =>
           callProvider(
             attempt.provider,
             key,
             groundedBrief,
-            notesRequest ? buildNotesPrompt(notesRequest) : userPrompt(groundedBrief),
+            examRequest
+              ? buildExamPrompt(examRequest)
+              : notesRequest
+                ? buildNotesPrompt(notesRequest)
+                : userPrompt(groundedBrief),
             timeoutMs,
           ),
         );
         const parsed = parseModelJson(raw);
         if (!parsed) throw new Error("The AI reply was not a usable document.");
         let draft: Record<string, unknown> = parsed;
-        if (notesRequest) {
+        if (examRequest) {
+          const validated = validateAiExam(parsed, examRequest);
+          if (!validated.ok || !validated.exam)
+            throw new Error(
+              "The AI exam did not pass validation: " + validated.errors.join("; "),
+            );
+          draft = examDraft(groundedBrief, validated.exam);
+        } else if (notesRequest) {
           const validated = validateAiNotes(parsed, notesRequest);
           if (!validated.ok || !validated.notes)
             throw new Error(
@@ -876,12 +937,17 @@ export async function writeCbe(
             );
           draft = notesDraft(groundedBrief, validated.notes);
         }
-        requireAiDocumentQuality(groundedBrief, draft);
+        if (!examRequest) requireAiDocumentQuality(groundedBrief, draft);
         
         return JSON.stringify({ ...draft, generationProvenance: provenance("ai", attempt.provider === "manus" ? "Manus AI" : AI_PROVIDER_LABELS[attempt.provider]) });
       } catch (error) { lastProblem = error instanceof Error ? error.message : String(error); throw error; }
     },
     localFallback: () =>
+        groundedBrief.kind === "exam" || groundedBrief.kind === "cat"
+          ? JSON.stringify(
+              examDraft(groundedBrief, createLocalExam(examRequestFromBrief(groundedBrief))),
+            )
+          :
       JSON.stringify(
         groundedBrief.kind === "notes"
           ? notesDraft(
