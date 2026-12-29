@@ -23,9 +23,9 @@ jobs:
           from pathlib import Path
           p = Path('src/lib/ai.server.ts')
           s = p.read_text()
-          anchor = 'import type { AiProvider } from "./ai-provider-types";\n'
+          anchor = 'from "./ai-provider-types.ts";\n'
           assert anchor in s and 'MATHS_NOTATION_RULES' not in s
-          s = s.replace(anchor, anchor + 'import { MATHS_NOTATION_RULES } from "./math-format";\n', 1)
+          s = s.replace(anchor, anchor + 'import { MATHS_NOTATION_RULES } from "./math-format.ts";\n', 1)
           old = 'Return valid JSON only in this shape (empty paragraphs are permitted when categories are supplied):'
           assert old in s
           s = s.replace(old, '${/math/i.test(b.subject) ? MATHS_NOTATION_RULES : ""}\n' + old, 1)
