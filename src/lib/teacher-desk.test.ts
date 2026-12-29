@@ -3,7 +3,7 @@ import test from "node:test";
 import { can, coverage, docOutline, normalizeKePhone, PLANS, tickTaught } from "./teacher-desk.ts";
 
 test("all document kinds outline", () => {
-  for (const kind of ["scheme", "lesson", "notes", "cat", "exam", "records"] as const)
+  for (const kind of ["scheme", "lesson", "notes", "cat", "exam", "records", "report-comments", "professional"] as const)
     assert.ok(docOutline({ kind, grade: 7, subject: "Maths", strand: "Algebra" }).length > 2);
   assert.equal(docOutline({ kind: "scheme", grade: 7, subject: "Maths", strand: "Algebra", weeks: 10 }).length, 11);
 });
@@ -31,4 +31,16 @@ test("paginate + search + offline outline", () => {
   const md = outlineMarkdown({ kind: "lesson", grade: 7, subject: "Maths", strand: "Algebra" }, ["Outcomes"]);
   assert.match(md, /# Lesson plan — Grade 7 Maths/);
   assert.equal(classMemoryKey("Grade 7 North"), "ian-class-memory:grade-7-north");
+});
+
+import { addToLibrary, searchLibrary, trialStatus, consumeFreeDocument } from "./teacher-desk.ts";
+test("library + trial", () => {
+  const item = { id: "a", title: "Report comments — Maths", kind: "report-comments" as const, grade: 7, subject: "Maths", savedAt: "2026-12-29", markdown: "# x" };
+  const lib = addToLibrary([], item);
+  assert.equal(searchLibrary(lib, "maths").length, 1);
+  assert.equal(searchLibrary(lib, "english").length, 0);
+  let trial = { freeDocumentsUsed: 0, startedAt: "" };
+  assert.equal(trialStatus(trial).remaining, 1);
+  trial = consumeFreeDocument(trial);
+  assert.equal(trialStatus(trial).exhausted, true);
 });

@@ -350,7 +350,7 @@ function Home() {
               SCHEME OF WORK – CREATIVE ARTS GRADE 7 | TERM 3 | CHAMPIONS CREATIVE ARTS
             </p>
             <p className="mt-1 text-xs">
-              School: Mukuyu JSS · Teacher: — · Year: 2026 · Term 3 (9 Weeks)
+              School: Mukuyu JSS · Teacher: — · Year: 2027 · Term 1 (14 Weeks)
             </p>
           </div>
           <div className="overflow-x-auto">

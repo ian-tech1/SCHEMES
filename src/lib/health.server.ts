@@ -6,6 +6,8 @@ import { emailAndPasswordEnabled } from "./auth/email-password";
 import { dbBackendState, dbPooled, dbSource, ensureDbReady, getSql } from "./db";
 import { loadDarajaRuntime } from "./integration-vars.server";
 import { recentErrorCount } from "./error-log.server";
+import { diagnoseGoogleOAuth } from "./auth/google-oauth";
+import { writerRouterStatus } from "./ai-writer-router.server";
 
 export type HealthStatus = "ok" | "warn" | "fail";
 
@@ -215,15 +217,24 @@ export async function healthReport(): Promise<HealthReport> {
       : "No public sign-in address is configured; the browser address is used.",
   });
 
-  const manusReady = Boolean(process.env.MANUS_API_KEY?.trim());
+  const writer = writerRouterStatus();
   checks.push({
     id: "ai",
     label: "AI writer",
-    status: manusReady ? "ok" : "warn",
-    detail: manusReady
-      ? "The AI writer is configured on this host, with admin-desk keys as fallbacks."
-      : "No host AI writer key is set; admin-desk writer keys can still be used.",
+    status: writer.configuredProviders > 0 ? "ok" : "warn",
+    detail: writer.configuredProviders > 0
+      ? `${writer.configuredProviders} AI provider(s) configured on this host (${writer.readySlots} ready slot(s), ${writer.cooledSlots} cooling down); local generator fallback is on.`
+      : "No host AI provider variable is set; admin-desk writer keys and the local generator can still be used.",
   });
+  const googleDiag = diagnoseGoogleOAuth(process.env, publicUrl ?? "https://schemes.iantech1.eu.cc");
+  if (!googleDiag.configured) {
+    checks.push({
+      id: "google-oauth-vars",
+      label: "Google sign-in variables",
+      status: isProduction() ? "warn" : "ok",
+      detail: `Missing on this project/environment: ${googleDiag.missing.join(", ")}. ${googleDiag.ownerHint}`,
+    });
+  }
 
   let darajaKey = Boolean(process.env.DARAJA_CONSUMER_KEY?.trim() && process.env.DARAJA_CONSUMER_SECRET?.trim());
   let darajaShort = (process.env.DARAJA_SHORTCODE ?? "").trim();

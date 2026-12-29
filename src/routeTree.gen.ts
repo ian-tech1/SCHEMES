@@ -21,10 +21,12 @@ import { Route as LocalGenerateRouteImport } from './routes/local-generate'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as MarksRouteImport } from './routes/marks'
 import { Route as PastPapersRouteImport } from './routes/past-papers'
+import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as ProfileRouteImport } from './routes/profile'
 import { Route as StatusRouteImport } from './routes/status'
 import { Route as StudioRouteImport } from './routes/studio'
 import { Route as TeacherDeskRouteImport } from './routes/teacher-desk'
+import { Route as TermsRouteImport } from './routes/terms'
 import { Route as UpdatesRouteImport } from './routes/updates'
 import { Route as VariablesRouteImport } from './routes/variables'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
@@ -94,6 +96,11 @@ const PastPapersRoute = PastPapersRouteImport.update({
   path: '/past-papers',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PrivacyRoute = PrivacyRouteImport.update({
+  id: '/privacy',
+  path: '/privacy',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ProfileRoute = ProfileRouteImport.update({
   id: '/profile',
   path: '/profile',
@@ -112,6 +119,11 @@ const StudioRoute = StudioRouteImport.update({
 const TeacherDeskRoute = TeacherDeskRouteImport.update({
   id: '/teacher-desk',
   path: '/teacher-desk',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TermsRoute = TermsRouteImport.update({
+  id: '/terms',
+  path: '/terms',
   getParentRoute: () => rootRouteImport,
 } as any)
 const UpdatesRoute = UpdatesRouteImport.update({
@@ -168,10 +180,12 @@ export interface FileRoutesByFullPath {
   '/login': typeof LoginRoute
   '/marks': typeof MarksRoute
   '/past-papers': typeof PastPapersRoute
+  '/privacy': typeof PrivacyRoute
   '/profile': typeof ProfileRoute
   '/status': typeof StatusRoute
   '/studio': typeof StudioRoute
   '/teacher-desk': typeof TeacherDeskRoute
+  '/terms': typeof TermsRoute
   '/updates': typeof UpdatesRoute
   '/variables': typeof VariablesRoute
   '/api/health': typeof ApiHealthRoute
@@ -193,10 +207,12 @@ export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/marks': typeof MarksRoute
   '/past-papers': typeof PastPapersRoute
+  '/privacy': typeof PrivacyRoute
   '/profile': typeof ProfileRoute
   '/status': typeof StatusRoute
   '/studio': typeof StudioRoute
   '/teacher-desk': typeof TeacherDeskRoute
+  '/terms': typeof TermsRoute
   '/updates': typeof UpdatesRoute
   '/variables': typeof VariablesRoute
   '/api/health': typeof ApiHealthRoute
@@ -220,10 +236,12 @@ export interface FileRoutesById {
   '/login': typeof LoginRoute
   '/marks': typeof MarksRoute
   '/past-papers': typeof PastPapersRoute
+  '/privacy': typeof PrivacyRoute
   '/profile': typeof ProfileRoute
   '/status': typeof StatusRoute
   '/studio': typeof StudioRoute
   '/teacher-desk': typeof TeacherDeskRoute
+  '/terms': typeof TermsRoute
   '/updates': typeof UpdatesRoute
   '/variables': typeof VariablesRoute
   '/api/health': typeof ApiHealthRoute
@@ -248,10 +266,12 @@ export interface FileRouteTypes {
     | '/login'
     | '/marks'
     | '/past-papers'
+    | '/privacy'
     | '/profile'
     | '/status'
     | '/studio'
     | '/teacher-desk'
+    | '/terms'
     | '/updates'
     | '/variables'
     | '/api/health'
@@ -273,10 +293,12 @@ export interface FileRouteTypes {
     | '/login'
     | '/marks'
     | '/past-papers'
+    | '/privacy'
     | '/profile'
     | '/status'
     | '/studio'
     | '/teacher-desk'
+    | '/terms'
     | '/updates'
     | '/variables'
     | '/api/health'
@@ -299,10 +321,12 @@ export interface FileRouteTypes {
     | '/login'
     | '/marks'
     | '/past-papers'
+    | '/privacy'
     | '/profile'
     | '/status'
     | '/studio'
     | '/teacher-desk'
+    | '/terms'
     | '/updates'
     | '/variables'
     | '/api/health'
@@ -326,10 +350,12 @@ export interface RootRouteChildren {
   LoginRoute: typeof LoginRoute
   MarksRoute: typeof MarksRoute
   PastPapersRoute: typeof PastPapersRoute
+  PrivacyRoute: typeof PrivacyRoute
   ProfileRoute: typeof ProfileRoute
   StatusRoute: typeof StatusRoute
   StudioRoute: typeof StudioRoute
   TeacherDeskRoute: typeof TeacherDeskRoute
+  TermsRoute: typeof TermsRoute
   UpdatesRoute: typeof UpdatesRoute
   VariablesRoute: typeof VariablesRoute
   ApiHealthRoute: typeof ApiHealthRoute
@@ -424,6 +450,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PastPapersRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/privacy': {
+      id: '/privacy'
+      path: '/privacy'
+      fullPath: '/privacy'
+      preLoaderRoute: typeof PrivacyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/profile': {
       id: '/profile'
       path: '/profile'
@@ -450,6 +483,13 @@ declare module '@tanstack/react-router' {
       path: '/teacher-desk'
       fullPath: '/teacher-desk'
       preLoaderRoute: typeof TeacherDeskRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/terms': {
+      id: '/terms'
+      path: '/terms'
+      fullPath: '/terms'
+      preLoaderRoute: typeof TermsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/updates': {
@@ -537,10 +577,12 @@ const rootRouteChildren: RootRouteChildren = {
   LoginRoute: LoginRoute,
   MarksRoute: MarksRoute,
   PastPapersRoute: PastPapersRoute,
+  PrivacyRoute: PrivacyRoute,
   ProfileRoute: ProfileRoute,
   StatusRoute: StatusRoute,
   StudioRoute: StudioRoute,
   TeacherDeskRoute: TeacherDeskRoute,
+  TermsRoute: TermsRoute,
   UpdatesRoute: UpdatesRoute,
   VariablesRoute: VariablesRoute,
   ApiHealthRoute: ApiHealthRoute,

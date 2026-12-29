@@ -138,6 +138,12 @@ function VariablesBody() {
         </div>
         <div className="mt-4 grid gap-3 sm:grid-cols-2 text-sm"><div className="rounded-xl bg-card p-3"><span className="font-semibold">Redirect URI</span><code className="mt-1 block break-all text-xs text-ink/70">{status?.googleOAuthCallback || "https://your-domain/api/auth/callback/google"}</code></div><div className="rounded-xl bg-card p-3"><span className="font-semibold">What the owner adds</span><p className="mt-1 text-xs text-ink/70">GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in Vercel, then the redirect URI above in Google Cloud Console.</p></div></div>
         <p className="mt-3 text-xs text-ink/65">Status is read-only here. Saving an OAuth secret as an ordinary database variable would be unsafe and would not reconfigure the already-running auth server.</p>
+        <p className="mt-2 text-xs text-ink/70">{status?.googleOwnerHint}</p>
+        <ul className="mt-2 text-xs text-ink/70">
+          {(status?.providerEnvCounts ?? []).map((x) => (
+            <li key={x.provider}>{x.provider}: {x.keyCount} host key(s){x.configured ? "" : " — not configured"}</li>
+          ))}
+        </ul>
       </Panel>
       <Panel>
         <h2 className="font-display text-2xl">Daraja / M-Pesa</h2>

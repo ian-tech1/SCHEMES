@@ -1,3 +1,4 @@
+import { diagnoseGoogleOAuth } from "./google-oauth";
 import { genericOAuthClient } from "better-auth/client/plugins";
 import { createAuthClient } from "better-auth/react";
 import { runPreSignInSignOut, runSignOut } from "../../../scripts/sign-out-plan.mjs";
@@ -67,7 +68,7 @@ export async function signInWithGoogle(opts?: { callbackURL?: string }): Promise
   if (error) {
     throw new Error(
       error.message ||
-        "Google sign-in failed. Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in Vercel, and register https://YOUR_DOMAIN/api/auth/callback/google in Google Cloud Console.",
+          diagnoseGoogleOAuth({}, typeof window !== "undefined" ? window.location.origin : "").teacherMessage,
     );
   }
 }
