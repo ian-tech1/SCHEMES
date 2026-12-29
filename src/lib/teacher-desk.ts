@@ -63,3 +63,24 @@ export type Role = keyof typeof ROLES;
 export function can(role: Role, action: string): boolean {
   return (ROLES[role] as readonly string[]).includes(action);
 }
+
+// --- Improvements (original): pagination, search, offline download text ---
+export function paginate<T>(items: T[], page: number, perPage = 6): { rows: T[]; pages: number; page: number } {
+  const pages = Math.max(1, Math.ceil(items.length / perPage));
+  const safe = Math.min(Math.max(1, page), pages);
+  return { rows: items.slice((safe - 1) * perPage, safe * perPage), pages, page: safe };
+}
+export function searchTopics(topics: string[], query: string): string[] {
+  const q = query.trim().toLowerCase();
+  return q ? topics.filter((t) => t.toLowerCase().includes(q)) : topics;
+}
+/** Offline-downloadable outline (Markdown/text) — works with no network. */
+export function outlineMarkdown(req: DocRequest, outline: string[]): string {
+  const title = DOC_KINDS.find((d) => d.id === req.kind)?.label ?? req.kind;
+  return [`# ${title} — Grade ${req.grade} ${req.subject}`, `Strand: ${req.strand}`, "",
+    ...outline.map((line, i) => `${i + 1}. ${line}`), "",
+    "Generated offline in IAN TECH Schemes Teacher Desk. Check against the current KICD design before use."].join("\n");
+}
+export function classMemoryKey(classId: string): string {
+  return `ian-class-memory:${classId.trim().toLowerCase().replace(/\s+/g, "-") || "my-class"}`;
+}

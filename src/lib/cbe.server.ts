@@ -130,6 +130,9 @@ async function ensureSettings(sql: Sql): Promise<void> {
   await sql.query(`alter table settings add column if not exists teacher_may_edit_branding boolean not null default false`);
   await sql.query(`alter table settings add column if not exists teacher_may_hide_branding boolean not null default false`);
   await sql.query(`alter table settings add column if not exists desk_lock_minutes integer not null default 30`);
+  // Production settings predated 0002, so admin_pin was missing and both
+  // migration 0016 and desk-key claim/rotate (which write admin_pin) failed.
+  await sql.query(`alter table settings add column if not exists admin_pin text not null default ''`);
   await sql.query(`alter table settings add column if not exists admin_key_hash text not null default ''`);
   await sql.query(`alter table settings add column if not exists admin_key_updated_at timestamptz`);
   await sql.query(`alter table profiles add column if not exists header_mode text not null default 'default'`);

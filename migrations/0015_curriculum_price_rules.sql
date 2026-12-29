@@ -14,5 +14,8 @@ CREATE TABLE IF NOT EXISTS curriculum_price_rules (
 CREATE INDEX IF NOT EXISTS curriculum_price_rules_lookup_idx
   ON curriculum_price_rules (grade_key, subject_key);
 
+-- Drift guard: a settings table predating 0013 has no desk_lock_minutes
+-- (0015 already applied in production; this only helps fresh/partial DBs).
+ALTER TABLE settings ADD COLUMN IF NOT EXISTS desk_lock_minutes integer NOT NULL DEFAULT 30;
 ALTER TABLE settings ALTER COLUMN desk_lock_minutes SET DEFAULT 43200;
 UPDATE settings SET desk_lock_minutes = 43200 WHERE desk_lock_minutes = 30;

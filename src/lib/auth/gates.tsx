@@ -3,6 +3,8 @@ import { Navigate } from "@tanstack/react-router";
 import { GROK_PROVIDERS, authEnabled, signIn, signOut } from "./client";
 import { hasGateSessionMarker } from "./gate-session-marker";
 import { resolveSignInGateState } from "./sign-in-gate";
+import { clearGuardBounces, guardRedirectAllowed } from "./guard-loop";
+import { authAction, resolveAuthState } from "./auth-state";
 import { useCurrentUser, useCurrentUserState } from "./use-current-user";
 
 const subscribeToNothing = () => () => {};
@@ -24,6 +26,7 @@ export const SIGN_IN_PATH = "/login";
 /** Render children only when a user is present (real session, or the disabled-auth dev user). */
 export function SignedIn({ children }: { children: ReactNode }) {
   const { user } = useCurrentUserState();
+  if (user) clearGuardBounces();
   return user ? <>{children}</> : null;
 }
 
@@ -46,6 +49,18 @@ export function SignedOut({ children }: { children: ReactNode }) {
  * render this.
  */
 export function RedirectToSignIn({ to = SIGN_IN_PATH }: { to?: string }) {
+  // Loop-breaker: one guard decision; after repeated bounces land on a
+  // stable sign-in message instead of cycling (kiwanjandege lesson).
+  if (typeof window !== "undefined" && window.location.pathname === to) return null;
+  if (!guardRedirectAllowed()) {
+    return (
+      <main className="mx-auto max-w-md px-4 py-16 text-center">
+        <h1 className="text-xl font-semibold">Sign-in needs a fresh start</h1>
+        <p className="mt-2 text-sm">The sign-in check kept bouncing, so we stopped it here instead of looping.</p>
+        <a className="mt-4 inline-block underline" href={to}>Continue to sign in</a>
+      </main>
+    );
+  }
   return <Navigate to={to} />;
 }
 
@@ -56,9 +71,21 @@ export function SignInGate({
   children: ReactNode;
   fallback?: ReactNode;
 }) {
-  const { user, isPending } = useCurrentUserState();
+  const { user, isPending, error } = useCurrentUserState();
+  const authState = resolveAuthState({ isPending, hasUser: user !== null, error });
+  const action = authAction(authState, typeof window !== "undefined" ? window.location.pathname : "/");
+  if (action === "splash") return null; // unknown: splash, never navigate
+  if (action === "error-retry") {
+    // Backend 503/down is NOT signed-out: error + retry, never bounce.
+    return (
+      <main className="mx-auto max-w-md px-4 py-16 text-center">
+        <h1 className="text-xl font-semibold">Service temporarily unavailable</h1>
+        <p className="mt-2 text-sm">We could not reach the sign-in service. Your account is fine — please retry.</p>
+        <button type="button" className="mt-4 underline" onClick={() => window.location.reload()}>Retry</button>
+      </main>
+    );
+  }
   const state = resolveSignInGateState({ isPending, hasUser: user !== null });
-  if (state === "pending") return null;
   if (state === "signed_in") return <>{children}</>;
   return <>{fallback ?? <SignInButtons />}</>;
 }

@@ -32,6 +32,8 @@ export type CurrentUserState = {
   user: AppUser | null;
   /** True while the session is still resolving — don't treat `user: null` as signed out yet. */
   isPending: boolean;
+  /** Backend/session error (e.g. 503): NOT signed-out — show error+retry. */
+  error?: unknown;
 };
 
 const DEV_STATE: CurrentUserState = { user: DEV_USER, isPending: false };
@@ -64,7 +66,9 @@ export function useCurrentUserState(): CurrentUserState {
 }
 
 function useSessionUserState(): CurrentUserState {
-  const { data, isPending } = authClient.useSession();
+  const session = authClient.useSession();
+  const { data, isPending } = session;
+  const error = (session as { error?: unknown }).error;
   const id = data?.user.id;
   const displayName = data?.user.name ?? null;
   const primaryEmail = data?.user.email ?? null;
@@ -73,7 +77,7 @@ function useSessionUserState(): CurrentUserState {
     () => (id ? { id, displayName, primaryEmail, profileImageUrl, isDevFallback: false } : null),
     [id, displayName, primaryEmail, profileImageUrl],
   );
-  return useMemo(() => ({ user, isPending }), [user, isPending]);
+  return useMemo(() => ({ user, isPending, error }), [user, isPending, error]);
 }
 
 /**

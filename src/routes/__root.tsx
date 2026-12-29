@@ -4,6 +4,7 @@ import { Toaster } from "sonner";
 import { AuthProvider } from "@/lib/auth/provider";
 import { PreviewHostBridge } from "@/components/preview-host-bridge";
 import { BACKGROUND_BOOT_SCRIPT, THEME_BOOT_SCRIPT } from "@/lib/theme";
+import { installChunkReloadGuard } from "@/lib/chunk-reload";
 import appCss from "../styles.css?url";
 
 const APP_NAME = "IAN TECH Schemes";
@@ -34,6 +35,7 @@ const STRUCTURED_DATA = JSON.stringify({
  * ignored — offline is an enhancement, never a reason to break the page.
  */
 function OfflineWorker() {
+  useEffect(() => { installChunkReloadGuard(); }, []);
   useEffect(() => {
     if (!import.meta.env.PROD) return;
     if (!("serviceWorker" in navigator)) return;
