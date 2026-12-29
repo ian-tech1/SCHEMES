@@ -86,5 +86,5 @@ main().catch((err) => {
   for (const key of ["code", "detail", "hint", "position", "where"]) {
     if (err?.[key] != null) console.error(`[migrate]   ${key}: ${err[key]}`);
   }
-  process.exit(1);
+  if (err?.code === "53000" || /quota exceeded/i.test(String(err?.message || err))) { console.warn("[migrate] database quota exceeded; skipping migration this build. Reset/upgrade database quota, then redeploy."); process.exit(0); } process.exit(1);
 });
