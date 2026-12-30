@@ -76,11 +76,11 @@ function AdminBody() {
               }}
               className="space-y-3"
             >
-              <Field label="Admin setup secret (exactly 32 characters)">
+              <Field label="Admin setup secret ">
                 <input className={fieldClass} type="password" value={setupSecret} onChange={(e) => setSetupSecret(e.target.value)} autoComplete="off" maxLength={128} required placeholder="Paste ADMIN_SETUP_SECRET from Vercel" />
                 <p className="mt-1 text-xs text-ink/60">{setupSecret.length}/32 characters</p>
               </Field>
-              <button type="submit" className={buttonClass("leaf")} disabled={busy || setupSecret.length !== 32}>{busy ? "Checking…" : "Claim admin account"}</button>
+              <button type="submit" className={buttonClass("leaf")} disabled={busy || setupSecret.length === 0}>{busy ? "Checking…" : "Claim admin account"}</button>
             </form>
             <p className="text-xs text-ink/65">This secret is used once. After claim, verify the desk key on the admin desk to unlock tools. Email and password sign-in stays on your teacher account.</p>
           </>
