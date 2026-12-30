@@ -49,7 +49,7 @@ function AdminBody() {
           <>
             <p className="text-sm font-semibold">Signed in as {me.profile.displayName || me.profile.email || "this account"} · {me.profile.email}</p>
             <ol className="list-decimal space-y-1 pl-5 text-sm text-ink/80">
-              <li>Configure <span className="font-semibold">ADMIN_SETUP_SECRET</span> as exactly 32 random characters in Vercel and redeploy.</li>
+              <li>Configure <span className="font-semibold">ADMIN_SETUP_SECRET</span> in Vercel and redeploy.</li>
               <li>Enter that one-time secret here, then change the desk key on the admin desk.</li>
               <li>The first successful person is the owner and can appoint deputies.</li>
             </ol>
@@ -76,11 +76,11 @@ function AdminBody() {
               }}
               className="space-y-3"
             >
-              <Field label="Admin setup secret (exactly 32 characters)">
-                <input className={fieldClass} type="password" value={setupSecret} onChange={(e) => setSetupSecret(e.target.value)} autoComplete="off" minLength={32} maxLength={32} required placeholder="Paste ADMIN_SETUP_SECRET from Vercel" />
-                <p className="mt-1 text-xs text-ink/60">{setupSecret.length}/32 characters</p>
+              <Field label="Admin setup secret">
+                <input className={fieldClass} type="password" value={setupSecret} onChange={(e) => setSetupSecret(e.target.value)} autoComplete="off" required placeholder="Paste ADMIN_SETUP_SECRET from Vercel" />
+                <p className="mt-1 text-xs text-ink/60">{setupSecret.length} characters</p>
               </Field>
-              <button type="submit" className={buttonClass("leaf")} disabled={busy || setupSecret.length !== 32}>{busy ? "Checking…" : "Claim admin account"}</button>
+              <button type="submit" className={buttonClass("leaf")} disabled={busy || !setupSecret.trim()}>{busy ? "Checking…" : "Claim admin account"}</button>
             </form>
             <p className="text-xs text-ink/65">This secret is used once. After claim, verify the desk key on the admin desk to unlock tools. Email and password sign-in stays on your teacher account.</p>
           </>

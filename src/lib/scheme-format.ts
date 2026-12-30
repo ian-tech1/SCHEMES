@@ -1,4 +1,4 @@
-import type { SchemeLesson, SchemeTextbook, SchemeWeek, TopicSelection } from "@/lib/cbe-types";
+import { normalizeTextbooks, type SchemeLesson, type SchemeTextbook, type SchemeWeek, type TopicSelection } from "@/lib/cbe-types";
 import { flattenTopicSelections, lessonFocusAt } from "@/lib/curriculum-content";
 
 export type SchemeColumn = { id: string; label: string };
@@ -144,7 +144,8 @@ function safeJson(raw: string): unknown[] {
   }
 }
 
-export function bookBanner(books: SchemeTextbook[], subject: string): string {
+export function bookBanner(input: unknown, subject: string): string {
+  const books = normalizeTextbooks(input);
   if (!books.length) return subject.toUpperCase();
   return books
     .map((book) => bookShortName(book.title))
@@ -153,7 +154,8 @@ export function bookBanner(books: SchemeTextbook[], subject: string): string {
     .toUpperCase();
 }
 
-export function bookCoverLine(books: SchemeTextbook[]): string {
+export function bookCoverLine(input: unknown): string {
+  const books = normalizeTextbooks(input);
   if (!books.length) return "";
   return books
     .map((book) => {
@@ -186,7 +188,7 @@ function spreadPages(from: number, to: number, index: number, total: number): st
 }
 
 export function resourceCitation(
-  books: SchemeTextbook[],
+  input: unknown,
   index: number,
   total: number,
   grade: string,
@@ -194,6 +196,7 @@ export function resourceCitation(
   extra: string[],
   topicPages?: { pagesFrom: string; pagesTo: string },
 ): string[] {
+  const books = normalizeTextbooks(input);
   const gradeBit = grade.replace(/^Grade\s+/i, "G");
   const lines = books.map((book) => {
     const useTopicPages = Boolean(topicPages?.pagesFrom);
@@ -263,7 +266,7 @@ type BuildInput = {
   lessonMinutes: number;
   reflectionMode: "blank" | "prompt";
   assessmentMethods: string[];
-  textbooks: SchemeTextbook[];
+  textbooks: SchemeTextbook[] | string;
   termStart: string;
   weekFrom: number;
   doubleLesson: number;
