@@ -23,7 +23,7 @@ export const Route = createFileRoute("/past-papers")({
   component: PastPapersPage,
 });
 
-const PAPER_YEARS = [2026, 2025, 2024, 2023, 2022, 2021, 2020, 2019];
+const CURRENT_YEAR = new Date().getFullYear(); const PAPER_YEARS = Array.from({ length: CURRENT_YEAR - 1999 }, (_, index) => CURRENT_YEAR - index); const BRAIN_SKILLS = [   "Balanced brain skills — recall, understanding, application, analysis and evaluation",   "Recall and understanding",   "Application and problem solving",   "Analysis, reasoning and evaluation",   "Creative, practical and communication skills", ];
 
 const OFFICIAL = [
   { label: "KNEC KJSEA regulations", href: "https://www.knec.ac.ke/wp-content/uploads/2026/02/KJSEA-REGULATIONS.pdf" },
@@ -85,7 +85,7 @@ function PastPapersBody() {
   const [grade, setGrade] = useState(series.grades.at(-1) ?? "Grade 9");
   const [subject, setSubject] = useState("Mathematics");
   const [pathway, setPathway] = useState("STEM");
-  const [paperYear, setPaperYear] = useState(2026);
+  const [paperYear, setPaperYear] = useState(CURRENT_YEAR); const [brainSkill, setBrainSkill] = useState(BRAIN_SKILLS[0]!);
   const [busy, setBusy] = useState("");
   const subjects = useMemo(
     () => subjectsForPathway(series.level, grade, pathway),
@@ -133,7 +133,7 @@ function PastPapersBody() {
       questionDifficulty: "balanced",
       assessmentMode: kjsea ? "kjsea-format" : "practice",
       depth: "full",
-      teacherGuidance: `${series.guidance} Set this as a ${paperYear} ${series.label} practice paper. Use the paper habits of that year. Do not copy a live paper and do not claim KNEC issued it.`,
+      teacherGuidance: `${series.guidance} Set this as a ${paperYear} ${series.label} practice paper. Use the KNEC paper habits of that year. Brain skills focus: ${brainSkill}. Generate every question originally for this paper; do not copy, reproduce or closely paraphrase any KNEC or past-paper question, and do not claim KNEC issued it. Include a complete marking scheme that awards every mark, gives acceptable alternative answers and method marks, and maps each item to its brain skill in the table of specification.`,
       columns: DEFAULT_SCHEME_COLUMNS,
       textbooks: [],
       lessonMinutes: 40,
@@ -225,10 +225,10 @@ function PastPapersBody() {
           <label className="text-sm font-semibold">Learning area
             <select className={`${fieldClass} mt-1`} value={subject} onChange={(event) => setSubject(event.target.value)}>{subjects.map((item) => <option key={item}>{item}</option>)}</select>
           </label>
-          <label className="text-sm font-semibold">Year the series was done
+          <label className="text-sm font-semibold">KNEC paper year (current or any previous year)
             <select className={`${fieldClass} mt-1`} value={paperYear} onChange={(event) => setPaperYear(Number(event.target.value))}>{PAPER_YEARS.map((item) => <option key={item} value={item}>{item}{item === 2026 ? " — KJSEA / current" : ""}</option>)}</select>
           </label>
-          {series.level === "senior" ? <label className="text-sm font-semibold">Pathway
+          <label className="text-sm font-semibold">Brain skills focus<select className={`${fieldClass} mt-1`} value={brainSkill} onChange={(event) => setBrainSkill(event.target.value)}>{BRAIN_SKILLS.map((item) => <option key={item}>{item}</option>)}</select></label>{series.level === "senior" ? <label className="text-sm font-semibold">Pathway
             <select className={`${fieldClass} mt-1`} value={pathway} onChange={(event) => {
               const next = event.target.value;
               const nextSubjects = subjectsForPathway(series.level, grade, next);
