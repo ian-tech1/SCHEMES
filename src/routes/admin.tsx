@@ -77,7 +77,7 @@ function AdminBody() {
               className="space-y-3"
             >
               <Field label="Admin setup secret (exactly 32 characters)">
-                <input className={fieldClass} type="password" value={setupSecret} onChange={(e) => setSetupSecret(e.target.value)} autoComplete="off" minLength={32} maxLength={32} required placeholder="Paste ADMIN_SETUP_SECRET from Vercel" />
+                <input className={fieldClass} type="password" value={setupSecret} onChange={(e) => setSetupSecret(e.target.value)} autoComplete="off" maxLength={128} required placeholder="Paste ADMIN_SETUP_SECRET from Vercel" />
                 <p className="mt-1 text-xs text-ink/60">{setupSecret.length}/32 characters</p>
               </Field>
               <button type="submit" className={buttonClass("leaf")} disabled={busy || setupSecret.length !== 32}>{busy ? "Checking…" : "Claim admin account"}</button>
