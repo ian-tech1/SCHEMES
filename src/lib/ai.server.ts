@@ -1,6 +1,7 @@
 import { hostEnvKeyRing, mergeKeyRings } from "./ai-provider-env";
 import { runWriterWithFailover } from "./ai-writer-router.server";
 import { AI_PROVIDERS, AI_PROVIDER_LABELS, MAX_API_KEYS_PER_PROVIDER, type AiProvider } from "./ai-provider-types.ts";
+import { MATHS_NOTATION_RULES } from "./math-format.ts";
 import { createLocalDraft } from "./local-generator.server.ts";
 import {
   buildNotesPrompt,
@@ -256,6 +257,7 @@ Write learner notes JSON that still teaches the subject, not study tips:
 Follow the uploaded school-note layout: identify grade and learning area, then print STRAND and SUB-STRAND clearly, give the topic heading, introduce and explain the idea in short connected teaching paragraphs, state definitions/rules/steps where they belong, show worked examples, and set EXERCISE and ASSIGNMENT sections. Keep learner-facing wording natural; do not force the same generic category labels into every subject.
 Required order: summary; contents; 3 measurable outcomes; prerequisite; 6–8 useful vocabulary terms; one numbered section for EACH selected sub-strand; 8 varied practice questions under EXERCISE; 3–5 distinct follow-up tasks under ASSIGNMENT; 8 matching worked exercise solutions; 4 common mistakes with corrections; 5 recap points. Keep explanations direct and age-appropriate. Do not pad with generic uses, repeat sections, or add unselected topics.
 In each section, include the exact strand and sub-strand, a concise introduction/meaning, relevant subject-specific rules or a numbered method, and at least 4 short labelled teaching blocks only when useful. Labels should read like the supplied notes (for example Introduction, Meaning, Rules, Steps, or Safety), not generic filler. Give exactly 2 distinct worked examples for each sub-strand, with clear steps and a final answer. For Mathematics, examples and practice must test the named mathematical idea, use correct rules and units, and show a check where suitable. For other subjects, use evidence and examples genuinely relevant to that sub-strand.
+${/math/i.test(b.subject) ? MATHS_NOTATION_RULES : ""}
 Return valid JSON only in this shape (empty paragraphs are permitted when categories are supplied):
 {
   "summary": "A concise paragraph naming the grade, strand and central idea.",
@@ -914,8 +916,8 @@ export async function writeCbe(
             examRequest
               ? buildExamPrompt(examRequest)
               : notesRequest
-                ? buildNotesPrompt(notesRequest)
-                : userPrompt(groundedBrief),
+                ? buildNotesPrompt(notesRequest) + mathsNotationInstruction(groundedBrief.subject)
+                : userPrompt(groundedBrief) + mathsNotationInstruction(groundedBrief.subject),
             timeoutMs,
           ),
         );
