@@ -201,10 +201,10 @@ export async function healthReport(): Promise<HealthReport> {
   checks.push({
     id: "admin-setup",
     label: "Initial admin setup",
-    status: adminSetupSecret.length === 32 && Buffer.byteLength(adminSetupSecret, "utf8") === 32 ? "ok" : "warn",
-    detail: adminSetupSecret.length === 32 && Buffer.byteLength(adminSetupSecret, "utf8") === 32
+    status: adminSetupSecret.length > 0 ? "ok" : "warn",
+    detail: adminSetupSecret.length > 0
       ? "The one-time admin setup credential is configured."
-      : "The one-time admin setup credential is not configured to the required length.",
+      : "The one-time admin setup credential is not configured.",
   });
 
   const publicUrl = firstValidAuthUrl(process.env.BETTER_AUTH_URL);

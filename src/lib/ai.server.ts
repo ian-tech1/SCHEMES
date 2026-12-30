@@ -817,7 +817,7 @@ function notesRequestFromBrief(brief: Brief): NotesRequest {
     subStrand: brief.substrand || brief.startFrom || topics.join(", ") || brief.strand,
     term: brief.term || "Term 1",
     sourceMaterial:
-      [brief.teacherGuidance, brief.schemeExcerpt, brief.textbooks.join(", ")]
+      [brief.teacherGuidance, brief.schemeExcerpt, (Array.isArray(brief.textbooks) ? brief.textbooks.map((book: any) => typeof book === "string" ? book : book?.title ?? book?.name ?? "").filter(Boolean).join(", ") : brief.textbooks)]
         .filter(Boolean)
         .join("\n\n") || undefined,
     keyTerms: topics,
