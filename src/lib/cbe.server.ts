@@ -8,6 +8,7 @@ import { effectiveCurriculumPrice, normalizeCurriculumPriceRule, type Curriculum
 import { deskWindowMs, rollingDeskExpiry } from "@/lib/desk-access";
 import { loadDarajaRuntime, type DarajaRuntime } from "@/lib/integration-vars.server";
 import { loadTeacherWriterKey } from "@/lib/teacher-writer.server";
+import { normalizeTextbooks } from "@/lib/cbe-types";
 import { checkLessonCompleteness, checkSchemeCompleteness } from "@/lib/planning-quality";
 import { balanceSteps, polishAssessment, polishExperiences, polishInquiry, polishLinks, polishNotes, polishOutcomes, polishQuestions } from "@/lib/cbe-quality";
 import {
@@ -357,8 +358,8 @@ export async function claimAdmin(
   await ensureProfile(sql, userId);
   await ensureSettings(sql);
   const expected = process.env.ADMIN_SETUP_SECRET?.trim() ?? "";
-  if (expected.length !== 32 || Buffer.byteLength(expected, "utf8") !== 32) {
-    return { ok: false, error: "Initial admin setup is unavailable. Configure ADMIN_SETUP_SECRET as exactly 32 random characters." };
+  if (!expected) {
+    return { ok: false, error: "Initial admin setup is unavailable. Configure ADMIN_SETUP_SECRET, redeploy, then try again." };
   }
   const recent = await sql<Raw>`select locked_until from admin_claim_attempts where user_id = ${userId}`;
   const lockedUntil = recent[0]?.locked_until ? new Date(String(recent[0].locked_until)).getTime() : 0;
@@ -893,7 +894,7 @@ function normalizeScheme(raw: unknown, input: GenInput, columns: string[]): Sche
       assessment: text(line.assessment, 320),
     };
   }).filter((seed) => seed.substrand || seed.outcomes?.length);
-  const textbooks = input.textbooks;
+  const textbooks = normalizeTextbooks(input.textbooks);
   const lessons = buildLessonRows(weeks, seeds, {
     strand: input.strand,
     substrand: input.substrand,
@@ -1326,7 +1327,7 @@ export async function generateDocument(
           lesson: focusRow ?? lessonRows[0] ?? null,
           books: bookCoverLine(body.textbooks ?? []),
         }).slice(0, 2500);
-        if (!fields.textbooks.length && body.textbooks?.length) fields = { ...fields, textbooks: body.textbooks };
+        if (!normalizeTextbooks(fields.textbooks).length && body.textbooks?.length) fields = { ...fields, textbooks: normalizeTextbooks(body.textbooks) };
         if (!fields.assessmentMethods.length && lessonRows[0]?.assessment) {
           fields = { ...fields, assessmentMethods: lessonRows[0].assessment.split("/").map((part) => part.trim()).filter(Boolean).slice(0, 4) };
         }
@@ -2727,7 +2728,7 @@ async function deskKeyMatches(stored: string, secret: string): Promise<boolean> 
 export async function deskKeyConfigured(sql: Sql): Promise<boolean> {
   await ensureSettings(sql);
   const row = await settingsRow(sql);
-  return Boolean(String(row.admin_key_hash ?? "").trim() || String(row.admin_pin ?? "").trim());
+  return Boolean(String(row.admin_key_hash ?? "").trim() || String(row.admin_pin ?? "").trim() || adminSetupSecret());
 }
 
 export async function adminDeskStatus(sql: Sql, userId: string) {
@@ -2763,6 +2764,8 @@ export async function adminDeskStatus(sql: Sql, userId: string) {
   };
 }
 
+function adminSetupSecret(): string { return process.env.ADMIN_SETUP_SECRET?.trim() ?? ""; }
+
 /**
  * Verify the desk key for this account and open a short step-up window.
  * Deputies may verify to review payments; only administrators get a window that
@@ -2780,18 +2783,25 @@ export async function verifyDeskKey(
   const storedHash = String(row.admin_key_hash ?? "").trim();
   const legacy = String(row.admin_pin ?? "").trim();
   const supplied = String(secret ?? "").trim();
+  const setupSecret = adminSetupSecret();
+  const setupMatches = Boolean(setupSecret) && Buffer.byteLength(supplied) === Buffer.byteLength(setupSecret) && timingSafeEqual(Buffer.from(supplied), Buffer.from(setupSecret));
   if (!supplied) return { ok: false, error: "Type the desk key." };
-  if (!storedHash && !legacy) {
-    return { ok: false, error: "No desk key is set on this deployment yet. Use the initial setup credential on the Admin page to claim the desk." };
+  if (!storedHash && !legacy && !setupSecret) {
+    return { ok: false, error: "No desk key is set yet and ADMIN_SETUP_SECRET is not set. Set it, redeploy, then enter it here to claim the desk." };
   }
 
   const lockRow = await sql<Raw>`select locked_until from admin_key_attempts where user_id = ${userId}`;
   const lockedUntil = lockRow[0]?.locked_until ? new Date(String(lockRow[0].locked_until)).toISOString() : "";
-  if (lockedUntil && Date.parse(lockedUntil) > Date.now()) {
+  const locked = Boolean(lockedUntil) && Date.parse(lockedUntil) > Date.now();
+  if (locked && setupMatches) {
+    await sql`delete from admin_key_attempts where user_id = ${userId}`;
+  }
+  if (locked && !setupMatches) {
     return { ok: false, error: "Too many wrong desk keys. The desk is paused until the countdown ends.", lockedUntil };
   }
 
-  const matches = storedHash ? await deskKeyMatches(storedHash, supplied) : timingSafeEqual(Buffer.from(supplied), Buffer.from(legacy));
+  const deskMatches = storedHash ? await deskKeyMatches(storedHash, supplied) : legacy && Buffer.byteLength(supplied) === Buffer.byteLength(legacy) ? timingSafeEqual(Buffer.from(supplied), Buffer.from(legacy)) : false;
+  const matches = deskMatches || (setupMatches && ((!storedHash && !legacy) || locked));
   if (!matches) {
     await sql.query(
       `insert into admin_key_attempts (user_id, failed_attempts, window_started_at, locked_until)
