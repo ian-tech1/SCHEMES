@@ -21,8 +21,8 @@ export function docOutline(req: DocRequest): string[] {
     case "scheme": return [...base, ...Array.from({ length: req.weeks ?? 12 }, (_, i) => `Week ${i + 1}: sub-strand, learning outcomes, activities, resources, assessment, reflection`)];
     case "lesson": return [...base, "Learning outcomes", "Introduction", "Lesson development", "Assessment", "Reflection"];
     case "notes": return [...base, "Learning objectives", "Key vocabulary", "Key points", "Worked examples", "Activities", "Assessment (with answer guide)", "Homework", "Summary"];
-    case "cat": return [...base, "Instructions", "Questions (20 marks)", "Marking guide"];
-    case "exam": return [...base, "Section A: structured questions", "Section B: extended questions", "Marking scheme"];
+    case "cat": return [...base, "Instructions (time + total marks)", "Section A: objective questions (50%)", "Section B: short-answer questions (50%)", "Marking scheme with answer + award points for every question"];
+    case "exam": return [...base, "Instructions (time + total marks)", "Section A: objective questions (40%)", "Section B: structured questions (40%)", "Section C: extended questions (20%)", "Marking scheme with answer + award points for every question"];
     case "records": return [...base, "Date taught", "Topic covered", "Learner response", "Remarks", "Next lesson"];
     case "report-comments": return [...base, "Strength shown this term", "Evidence from class work", "Area to improve", "Next step for learner and parent", "Class teacher comment", "Head teacher comment"];
     case "professional": return [...base, "Purpose", "Background", "Key points", "Decision / request", "Action owners and dates", "Closing"];
@@ -106,6 +106,7 @@ export function trialStatus(state: TrialState, freeAllowance = 1): { remaining: 
   const remaining = Math.max(0, freeAllowance - state.freeDocumentsUsed);
   return { remaining, exhausted: remaining === 0 };
 }
-export { useFreeDocument as consumeFreeDocument };export function useFreeDocument(state: TrialState): TrialState {
+export { useFreeDocument as consumeFreeDocument };
+export function useFreeDocument(state: TrialState): TrialState {
   return { ...state, freeDocumentsUsed: state.freeDocumentsUsed + 1 };
 }
