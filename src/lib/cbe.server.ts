@@ -399,7 +399,7 @@ export async function claimAdmin(
     on conflict (slot) do nothing
     returning slot
   `;
-  if (!claim.length) return { ok: false, error: "Initial admin setup has already been claimed. Ask an existing administrator to manage access." };
+  // Owner recovery: a correct deployment setup secret promotes the signed-in account, even if an admin already exists.
   await sql`update settings set admin_key_hash = ${await hashDeskKey(expected)}, admin_pin = '', admin_key_updated_at = now() where id = 1`;
   await sql`update profiles set role = 'admin' where user_id = ${userId}`;
   await sql`delete from admin_claim_attempts where user_id = ${userId}`;
