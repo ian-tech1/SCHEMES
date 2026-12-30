@@ -358,8 +358,8 @@ export async function claimAdmin(
   await ensureProfile(sql, userId);
   await ensureSettings(sql);
   const expected = process.env.ADMIN_SETUP_SECRET?.trim() ?? "";
-  if (expected.length !== 32 || !expected) {
-    return { ok: false, error: "Initial admin setup is unavailable. Configure ADMIN_SETUP_SECRET as exactly 32 random characters." };
+  if (!expected) {
+    return { ok: false, error: "Initial admin setup is unavailable. Configure ADMIN_SETUP_SECRET, redeploy, then try again." };
   }
   const recent = await sql<Raw>`select locked_until from admin_claim_attempts where user_id = ${userId}`;
   const lockedUntil = recent[0]?.locked_until ? new Date(String(recent[0].locked_until)).getTime() : 0;

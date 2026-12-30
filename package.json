@@ -1,6 +1,6 @@
 {
   "name": "iantech-schemes",
-  "description": "IAN TECH Schemes \u2014 Kenyan CBC schemes, notes and exam papers for Junior School.",
+  "description": "IAN TECH Schemes — Kenyan CBC schemes, notes and exam papers for Junior School.",
   "private": true,
   "sideEffects": false,
   "type": "module",

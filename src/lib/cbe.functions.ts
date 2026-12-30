@@ -176,7 +176,7 @@ function clampCount(value: unknown, max: number): number {
 }
 
 function cleanBooks(value: unknown): SchemeTextbook[] {
-  return normalizeTextbooks(value).slice(0, 8);
+  return normalizeTextbooks(value).slice(0, 4).map((book) => ({ ...book, title: clip(book.title, 80), publisher: clip(book.publisher, 80), pagesFrom: clip(book.pagesFrom, 8).replace(/[^\d]/g, ""), pagesTo: clip(book.pagesTo, 8).replace(/[^\d]/g, "") })).filter((book) => book.title.length >= 2);
 }
 
 function cleanPhotos(value: unknown): TocPhoto[] {
