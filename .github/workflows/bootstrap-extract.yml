@@ -16,42 +16,42 @@ jobs:
       - name: Restore production files and re-apply full-notes additions only
         run: |
           set -euo pipefail
-          if grep -q FULL_NOTES_RULESnormalizeTextbooks src/lib/cbe-types.ts && grep -q FULL_NOTES_RULES src/lib/ai.server.ts; then echo "already applied"; exit 0; fi
           git fetch origin main
           git checkout origin/main -- src/components/doc-view.tsx src/lib/ai-quality-gates.ts src/lib/ai.server.ts src/lib/cbe-types.ts src/lib/generated-notes.ts package.json
           sed 's/^          //' <<'PY' | python3
-          import pathlib
+          import pathlib, re
           def rep(p, old, new, n=1):
               t = pathlib.Path(p).read_text()
-              assert old in t, (p, old[:80])
+              assert old in t, (p, old[:90])
               pathlib.Path(p).write_text(t.replace(old, new, n))
-          # cbe-types: additive types + fields
-          rep('src/lib/cbe-types.ts', 'export type NotesDoc', '''export type NoteDiagramSpec = {
+          rep('src/lib/cbe-types.ts', 'export interface NotesBody', '''export type NoteDiagramSpec = {
             kind: "bar" | "line" | "pie" | "flow" | "cycle" | "table" | "labelled";
             title: string;
             labels: string[];
             values?: number[];
           };
           export type NoteSubtopic = { title: string; content: string; example?: string };
-          export type NotesDoc''')
-          rep('src/lib/cbe-types.ts', '  examples: WorkedExample[];\n', '  examples: WorkedExample[];\n  subtopics?: NoteSubtopic[];\n  diagrams?: NoteDiagramSpec[];\n  exercise?: string[];\n  exerciseAnswers?: string[];\n  summary?: string;\n')
-          # quality gates: additive only, production gates kept
-          rep('src/lib/ai-quality-gates.ts', 'if (examples.length === 0) issues.push("noWorkedExamples");', '''if (examples.length === 0) issues.push("noWorkedExamples");
-              if (list(section, "subtopics").length < 6) issues.push("tooFewSubtopics");
-              if (list(section, "diagrams").length < 1) issues.push("noDiagram");
-              if (list(section, "exercise").length < 10) issues.push("tooFewExerciseQuestions");
-              if (list(section, "exerciseAnswers").length < list(section, "exercise").length) issues.push("missingExerciseAnswers");''')
-          # doc-view: import + render block
+          export interface NotesBody''')
+          rep('src/lib/cbe-types.ts', '    examples: string[];\n', '    examples: string[];\n    subtopics?: NoteSubtopic[];\n    diagrams?: NoteDiagramSpec[];\n    exercise?: string[];\n    exerciseAnswers?: string[];\n    summary?: string;\n')
+          rep('src/lib/ai-quality-gates.ts', 'if (examples.length === 0) failures.push("noWorkedExamples");', '''if (examples.length === 0) failures.push("noWorkedExamples");
+              for (const section of sections) {
+                const s = record(section);
+                if (list(s, "subtopics").length < 6) failures.push("tooFewSubtopics");
+                if (list(s, "diagrams").length < 1) failures.push("noDiagram");
+                if (list(s, "exercise").length < 10) failures.push("tooFewExerciseQuestions");
+                if (list(s, "exerciseAnswers").length < list(s, "exercise").length) failures.push("missingExerciseAnswers");
+              }''')
           rep('src/components/doc-view.tsx', 'import { MathText } from "@/components/math-text";', 'import { MathText } from "@/components/math-text";\nimport { NotesDiagram } from "@/components/notes-diagram";')
           p = pathlib.Path('src/components/doc-view.tsx'); t = p.read_text()
-          i = t.index('section.examples'); j = t.index('\n      </div>\n    </section>', i)
+          i = t.index('section.examples.map')
+          m = re.search(r'\n\s*</div>\s*\n\s*</section>', t[i:]); assert m
+          j = i + m.start()
           block = '''
           {(section.subtopics?.length ?? 0) > 0 && (<div className="mt-4 space-y-3">{section.subtopics!.map((st, si) => (<div key={si}><h4 className="font-semibold">{si + 1}. {st.title}</h4><p><MathText text={st.content} /></p>{st.example && <p className="text-sm"><strong>Example:</strong> <MathText text={st.example} /></p>}</div>))}</div>)}
           {(section.diagrams?.length ?? 0) > 0 && (<div className="mt-4 space-y-3">{section.diagrams!.map((d, di) => <NotesDiagram key={di} diagram={d} />)}</div>)}
           {(section.exercise?.length ?? 0) > 0 && (<div className="mt-4"><h4 className="font-semibold">Exercise</h4><ol className="list-decimal pl-6">{section.exercise!.map((q, qi) => <li key={qi}><MathText text={q} /></li>)}</ol>{(section.exerciseAnswers?.length ?? 0) > 0 && (<details className="mt-2"><summary className="cursor-pointer font-semibold">Answers</summary><ol className="list-decimal pl-6">{section.exerciseAnswers!.map((a, ai) => <li key={ai}><MathText text={a} /></li>)}</ol></details>)}</div>)}
           {section.summary && <p className="mt-4"><strong>Summary:</strong> <MathText text={section.summary} /></p>}'''
           p.write_text(t[:j] + block + t[j:])
-          # ai.server: import, prompt rules, schema fields, draft passthrough (production chunking/queue kept)
           p = pathlib.Path('src/lib/ai.server.ts'); lines = p.read_text().splitlines(True)
           for k, line in enumerate(lines):
               if 'import' in line and 'MATHS_NOTATION_RULES' in line:
@@ -59,19 +59,11 @@ jobs:
           else:
               raise AssertionError('maths import anchor')
           p.write_text(''.join(lines))
-          rep('src/lib/ai.server.ts', '    MATHS_NOTATION_RULES,\n', '    MATHS_NOTATION_RULES,\n    FULL_NOTES_RULES,\n')
-          rep('src/lib/ai.server.ts', 'examples: { type: "array", items: { $ref: "#/$defs/example" } },', '''examples: { type: "array", items: { $ref: "#/$defs/example" } },
-                subtopics: { type: "array", items: { type: "object", additionalProperties: false, required: ["title", "content"], properties: { title: { type: "string" }, content: { type: "string" }, example: { type: "string" } } } },
-                diagrams: { type: "array", items: { type: "object", additionalProperties: false, required: ["kind", "title", "labels"], properties: { kind: { type: "string", enum: ["bar", "line", "pie", "flow", "cycle", "table", "labelled"] }, title: { type: "string" }, labels: { type: "array", items: { type: "string" } }, values: { type: "array", items: { type: "number" } } } } },
-                exercise: { type: "array", items: { type: "string" } },
-                exerciseAnswers: { type: "array", items: { type: "string" } },
-                summary: { type: "string" },''')
-          rep('src/lib/ai.server.ts', 'workedExamples: section.workedExamples,', 'workedExamples: section.workedExamples,\n        subtopics: section.subtopics,\n        diagrams: section.diagrams,\n        exercise: section.exercise,\n        exerciseAnswers: section.exerciseAnswers,\n        summary: section.summary,')
-          # generated-notes: types + prompt rules (production prompt kept)
+          rep('src/lib/ai.server.ts', '/math/i.test(brief.subject) ? MATHS_NOTATION_RULES : "",', '/math/i.test(brief.subject) ? MATHS_NOTATION_RULES : "",\n    brief.kind === "notes" ? FULL_NOTES_RULES : "",')
+          rep('src/lib/ai.server.ts', '      examples: section.examples,', '      examples: section.examples,\n      subtopics: section.subtopics,\n      diagrams: section.diagrams,\n      exercise: section.exercise,\n      exerciseAnswers: section.exerciseAnswers,\n      summary: section.summary,')
           p = pathlib.Path('src/lib/generated-notes.ts'); p.write_text('import { FULL_NOTES_RULES } from "./full-notes";\n' + p.read_text())
-          rep('src/lib/generated-notes.ts', '  workedExamples: WorkedExample[];', '  workedExamples: WorkedExample[];\n  subtopics?: { title: string; content: string; example?: string }[];\n  diagrams?: { kind: "bar" | "line" | "pie" | "flow" | "cycle" | "table" | "labelled"; title: string; labels: string[]; values?: number[] }[];\n  exercise?: string[];\n  exerciseAnswers?: string[];\n  summary?: string;')
-          rep('src/lib/generated-notes.ts', '\n].join("\\n");', ',\n    FULL_NOTES_RULES,\n  ].join("\\n");')
-          # package.json: run full-notes tests
+          rep('src/lib/generated-notes.ts', '  paragraphs: string[];', '  paragraphs: string[];\n  subtopics?: { title: string; content: string; example?: string }[];\n  diagrams?: { kind: "bar" | "line" | "pie" | "flow" | "cycle" | "table" | "labelled"; title: string; labels: string[]; values?: number[] }[];\n  exercise?: string[];\n  exerciseAnswers?: string[];\n  summary?: string;')
+          rep('src/lib/generated-notes.ts', '].filter(Boolean).join("\\n");', 'FULL_NOTES_RULES].filter(Boolean).join("\\n");')
           rep('package.json', '--test src/lib/ai.server.test.ts ', '--test src/lib/full-notes.test.ts src/lib/ai.server.test.ts ')
           print('patched ok')
           PY
