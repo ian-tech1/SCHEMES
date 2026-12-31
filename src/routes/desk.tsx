@@ -31,6 +31,8 @@ const QUICK_TABS = [
   ["/curriculum", "Curriculum", "Browse grades, strands and topics."],
   ["/marks", "Marks", "Track class progress and results."],
   ["/calendar", "Calendar", "Keep terms, dates and tasks visible."],
+  ["/past-papers", "KNEC past papers", "Practice papers and official KNEC links."],
+  ["/updates", "Updates", "See what is new in Schemes."],
 ] as const;
 
 function documentTime(doc: DocMeta) {
@@ -135,8 +137,8 @@ function DeskBody() {
       </section>
 
       <section aria-labelledby="quick-tabs-heading">
-        <div className="flex flex-wrap items-end justify-between gap-2"><div><p className="eyebrow text-leaf">QUICK ACCESS</p><h2 id="quick-tabs-heading" className="font-display text-2xl">Everything important, one tap away</h2></div><Link to="/updates" className="text-sm font-semibold text-leaf">See updates →</Link></div>
-        <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{QUICK_TABS.map(([to, title, description]) => <QuickTab key={to} to={to} title={title} description={description} />)}</div>
+        <div className="flex flex-wrap items-end justify-between gap-2"><div><p className="eyebrow text-leaf">TEACHER PORTAL</p><h2 id="quick-tabs-heading" className="font-display text-2xl">Everything important, one tap away</h2></div><Link to="/updates" className="text-sm font-semibold text-leaf">See updates →</Link></div>
+        <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{QUICK_TABS.map(([to, title, description]) => <QuickTab key={to} to={to} title={title} description={description} />)}</div>
       </section>
 
       {incomplete ? (
