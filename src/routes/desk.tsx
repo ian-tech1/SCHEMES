@@ -33,7 +33,7 @@ const QUICK_TABS = [
   ["/calendar", "Calendar", "Keep terms, dates and tasks visible."],
   ["/past-papers", "KNEC past papers", "Practice papers and official KNEC links."],
   ["/updates", "Updates", "See what is new in Schemes."],
-  ["https://muse.ai", "Ask Muse free", "Plan with Muse."],
+  ["/muse-notes", "Ask Muse free", "Queue notes; Muse returns them here."],
 ] as const;
 
 function documentTime(doc: DocMeta) {
