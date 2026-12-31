@@ -17,18 +17,34 @@ export interface NotesRequest {
   sourceMaterial?: string;
   /** Optional teacher-supplied key terms; never auto-invented. */
   keyTerms?: string[];
+  /** Exact selected subtopics, kept in order. */
+  subtopics?: string[];
+  depth?: "full" | "summary";
 }
 
-export interface NotesSection { heading: string; keyPoints: string[]; examples: string[] }
+export interface NotesSection {
+  heading: string;
+  keyPoints: string[];
+  examples: string[];
+  categories?: { label: string; content: string }[];
+  paragraphs?: string[];
+}
 export interface GeneratedNotes {
   title: string;
   grade: number; subject: string; strand: string; subStrand: string; term: string;
   objectives: string[];
   keyVocabulary: { term: string; meaning: string }[];
   sections: NotesSection[];
+  prerequisite?: string;
   activities: string[];
   assessment: { question: string; answerGuide: string }[];
   homework: string[];
+  assignment?: string[];
+  tryThis?: string[];
+  answerKey?: string[];
+  mixedRevisionTest?: { question: string; answer: string; marking: string }[];
+  mistakes?: string[];
+  remember?: string[];
   summary: string[];
   source: "local" | "ai";
   /** True when any scaffold placeholder remains for the teacher to complete. */
@@ -147,16 +163,25 @@ export function createLocalNotes(req: NotesRequest): GeneratedNotes {
 
 /** Prompt for AI providers: structure + hard anti-hallucination rules. */
 export function buildNotesPrompt(req: NotesRequest): string {
+  const full = req.depth !== "summary";
+  const subtopics = [...new Set((req.subtopics?.length ? req.subtopics : [req.subStrand]).map((item) => clean(item, 160)).filter(Boolean))];
   return [
     `Write CBC learner notes as JSON only, for Grade ${req.grade} ${clean(req.subject, 80)}, strand "${clean(req.strand, 120)}", sub-strand "${clean(req.subStrand, 160)}", ${clean(req.term ?? "Term 1 2027", 40)}.`,
-    "Use ONLY the teacher source material below for facts. Do not invent KICD codes, page numbers, official curriculum wording, textbook references, or facts not in the source.",
-    "If the source does not cover a required part, write \"[Teacher to complete: …]\" instead of inventing content.",
-    'JSON shape: {"objectives":[3 strings starting "By the end of the lesson, the learner should be able to"],',
-    '"keyVocabulary":[{"term","meaning"}], "sections":[{"heading","keyPoints":[],"examples":[]}],',
-    '"activities":[], "assessment":[{"question","answerGuide"}], "homework":[], "summary":[]}',
-    "At least 2 sections, each with key points and at least 1 worked example; at least 3 assessment questions with answer guides.",
+    "Write original, accurate teaching material from established subject knowledge and any supplied source material. Never copy textbook wording. Do not invent KICD codes, page numbers, official curriculum wording, textbook references, or claim official approval. Use the exact selected subtopics below, in order, and do not add topics.",
+    `Selected subtopics: ${subtopics.join("; ") || clean(req.subStrand, 160)}.`,
+    ...(full ? [
+      "This is FULL textbook-depth teaching material, not a short outline. Create one complete section per selected subtopic.",
+      "For EACH subtopic include: measurable learning outcomes; prerequisite recap; precise definitions; why each method works; numbered step-by-step rules; a described number line/table/diagram where useful; at least FOUR distinct fully worked examples ordered easy to exam-style, with every step and a checked final answer; Kenyan real-life applications; common errors and their corrections; guided practice; at least TWELVE distinct mixed-difficulty exercise questions; a complete matching answer key with working; relevant vocabulary; and a concise formula/rule summary box.",
+      "Include ten developed labelled teaching blocks per subtopic: Learning outcomes, Prerequisite, Definitions, Why the method works, Rules and steps, Representations, Applications, Common errors, Guided practice, and Formula and rule summary.",
+      "Finish with a separate mixed revision test and a marking guide. Verify every calculation and answer by a reverse operation, substitution, estimate or independent recomputation. Do not repeat generic sentences, use filler, leave placeholders, or substitute a broad study tip for subject teaching.",
+      "Use readable plain text math notation (fractions like 3/4, superscripts where supported, and × ÷ −). Never output raw LaTeX. All required content must fit in this response; do not truncate any list or section.",
+      'JSON shape: {"summary":"...","objectives":["..."],"prerequisite":"...","vocabulary":[{"term":"...","meaning":"..."}],"sections":[{"heading":"...","strand":"...","substrand":"...","categories":[{"label":"Learning outcomes|Prerequisite|Definitions|Why it works|Rules and steps|Representations|Applications|Common errors|Guided practice|Formula and rule summary","content":"..."}],"paragraphs":["..."],"examples":["Worked example with every step and a checked Answer: ..."]}],"activities":["..."],"assessment":[{"question":"...","answerGuide":"..."}],"homework":["..."],"tryThis":["at least 12 questions per selected subtopic"],"assignment":["..."],"answerKey":["one complete worked solution for every tryThis question in the same order"],"answerKeyNote":"...","mistakes":["..."],"remember":["..."],"mixedRevisionTest":[{"question":"...","answer":"...","marking":"..."}]}',
+    ] : [
+      "The teacher requested a short summary, not a full chapter. Give two short, useful sections, clear definitions, examples, three practice prompts with matching answers, and avoid generic filler.",
+      'JSON shape: {"summary":"...","objectives":["..."],"vocabulary":[{"term":"...","meaning":"..."}],"sections":[{"heading":"...","paragraphs":["..."],"examples":["..."]}],"tryThis":["..."],"answerKey":["..."],"remember":["..."]}',
+    ]),
     "Teacher source material:",
-    (req.sourceMaterial ?? "").slice(0, 12000) || "(none supplied — scaffold with placeholders)",
+    (req.sourceMaterial ?? "").slice(0, 12000) || "(none supplied)",
   ].join("\n");
 }
 
@@ -177,11 +202,24 @@ export function validateAiNotes(raw: unknown, req: NotesRequest): NotesValidatio
   const objectives = list(rec.objectives, 6, 300);
   if (objectives.length < 3) errors.push("fewer than 3 objectives");
   const sectionsIn = Array.isArray(rec.sections) ? rec.sections : [];
-  const sections: NotesSection[] = sectionsIn.slice(0, 8).map((s) => {
+  const sections: NotesSection[] = sectionsIn.slice(0, 12).map((s) => {
     const r = (s && typeof s === "object" ? s : {}) as Record<string, unknown>;
-    return { heading: clean(r.heading, 160) || clean(req.subStrand, 160), keyPoints: list(r.keyPoints, 10, 800), examples: list(r.examples, 6, 1000) };
-  }).filter((s) => s.keyPoints.length);
-  if (sections.length < 2) errors.push("fewer than 2 sections with key points");
+    const categories = (Array.isArray(r.categories) ? r.categories : []).slice(0, 12).map((item) => {
+      const row = item && typeof item === "object" ? item as Record<string, unknown> : {};
+      return { label: clean(row.label, 80), content: clean(row.content, 1400) };
+    }).filter((item) => item.label && item.content);
+    const paragraphs = list(r.paragraphs, 12, 1400);
+    return {
+      heading: clean(r.heading, 160) || clean(req.subStrand, 160),
+      keyPoints: [...list(r.keyPoints, 12, 1400), ...paragraphs],
+      examples: list(r.examples, 8, 1600),
+      categories,
+      paragraphs,
+    };
+  }).filter((s) => s.keyPoints.length || s.categories?.length);
+  const full = req.depth === "full";
+  const expectedSections = Math.max(1, new Set((req.subtopics?.length ? req.subtopics : [req.subStrand]).map((item) => item.trim().toLowerCase()).filter(Boolean)).size);
+  if (sections.length < (full ? expectedSections : 2)) errors.push(`fewer than ${full ? expectedSections : 2} subtopic sections`);
   if (sections.some((s) => !s.examples.length)) errors.push("a section has no example");
   const assessmentIn = Array.isArray(rec.assessment) ? rec.assessment : [];
   const assessment = assessmentIn.slice(0, 10).map((a) => {
@@ -193,9 +231,34 @@ export function validateAiNotes(raw: unknown, req: NotesRequest): NotesValidatio
   const homework = list(rec.homework, 6, 600);
   if (!activities.length) errors.push("no activities");
   if (!homework.length) errors.push("no homework");
+  if (full) {
+    const practice = list(rec.tryThis, expectedSections * 12, 900);
+    const answerKey = list(rec.answerKey, expectedSections * 12, 1600);
+    const vocabulary = Array.isArray(rec.vocabulary) ? rec.vocabulary : Array.isArray(rec.keyVocabulary) ? rec.keyVocabulary : [];
+    const assignment = list(rec.assignment, 12, 700);
+    const mistakes = list(rec.mistakes, 24, 700);
+    const revision = Array.isArray(rec.mixedRevisionTest) ? rec.mixedRevisionTest : [];
+    if (!clean(rec.prerequisite, 1200)) errors.push("missing prerequisite recap");
+    if (sections.length < expectedSections) errors.push(`fewer than ${expectedSections} subtopic sections`);
+    if (vocabulary.length < 8) errors.push("fewer than eight relevant vocabulary terms");
+    if (sections.some((section) => section.examples.length < 4)) errors.push("a subtopic has fewer than four worked examples");
+    const requiredBlocks = ["learning outcomes", "prerequisite", "definitions", "why the method works", "rules and steps", "representations", "applications", "common errors", "guided practice", "formula and rule summary"];
+    if (sections.some((section) => {
+      const labels = new Set((section.categories ?? []).map((category) => category.label.toLowerCase()));
+      return requiredBlocks.some((label) => ![...labels].some((candidate) => candidate.includes(label)));
+    })) errors.push("a subtopic is missing one or more required labelled teaching sections");
+    if (practice.length < expectedSections * 12) errors.push("fewer than twelve exercise questions per subtopic");
+    if (answerKey.length !== practice.length) errors.push("exercise answer key does not match every question");
+    if (assignment.length < 3) errors.push("fewer than three distinct follow-up tasks");
+    if (mistakes.length < 4) errors.push("fewer than four common errors with corrections");
+    if (revision.length < 6 || revision.some((item) => {
+      const row = item && typeof item === "object" ? item as Record<string, unknown> : {};
+      return !clean(row.question, 500) || !clean(row.answer, 1000) || !clean(row.marking, 800);
+    })) errors.push("mixed revision test or marking guide is incomplete");
+  }
   if (errors.length) return { ok: false, errors };
   const local = createLocalNotes(req);
-  const vocabIn = Array.isArray(rec.keyVocabulary) ? rec.keyVocabulary : [];
+  const vocabIn = Array.isArray(rec.vocabulary) ? rec.vocabulary : Array.isArray(rec.keyVocabulary) ? rec.keyVocabulary : [];
   const keyVocabulary = vocabIn.slice(0, 16).map((v) => {
     const r = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
     return { term: clean(r.term, 80), meaning: clean(r.meaning, 500) };
@@ -203,8 +266,20 @@ export function validateAiNotes(raw: unknown, req: NotesRequest): NotesValidatio
   const notes: GeneratedNotes = {
     ...local,
     objectives, sections, assessment, activities, homework,
+    prerequisite: clean(rec.prerequisite, 1200),
     keyVocabulary: keyVocabulary.length ? keyVocabulary : local.keyVocabulary,
-    summary: list(rec.summary, 6, 500).length ? list(rec.summary, 6, 500) : local.summary,
+    summary: typeof rec.summary === "string" && clean(rec.summary, 1600)
+      ? [clean(rec.summary, 1600)]
+      : list(rec.summary, 6, 500).length ? list(rec.summary, 6, 500) : local.summary,
+    assignment: list(rec.assignment, 24, 700),
+    tryThis: list(rec.tryThis, 240, 900),
+    answerKey: list(rec.answerKey, 240, 1600),
+    mistakes: list(rec.mistakes, 24, 700),
+    mixedRevisionTest: (Array.isArray(rec.mixedRevisionTest) ? rec.mixedRevisionTest : []).slice(0, 40).map((item) => {
+      const row = item && typeof item === "object" ? item as Record<string, unknown> : {};
+      return { question: clean(row.question, 500), answer: clean(row.answer, 1000), marking: clean(row.marking, 800) };
+    }).filter((item) => item.question && item.answer && item.marking),
+    remember: list(rec.remember, 24, 700),
     source: "ai",
     needsTeacherCompletion: text.includes(PLACEHOLDER),
   };
@@ -217,14 +292,23 @@ export function notesToMarkdown(n: GeneratedNotes): string {
   return [
     `# ${n.title}`,
     `Grade ${n.grade} · ${n.subject} · Strand: ${n.strand} · Sub-strand: ${n.subStrand} · ${n.term}`,
+    ...(n.source === "local" ? ["", "> DRAFT FALLBACK — AI writing was unavailable. This structured template is not complete teaching content; check and complete it before use."] : []),
     "", "## Learning objectives", bullets(n.objectives),
     "", "## Key vocabulary", n.keyVocabulary.map((v) => `- **${v.term}** — ${v.meaning}`).join("\n"),
-    ...n.sections.flatMap((s) => ["", `## ${s.heading}`, bullets(s.keyPoints),
+    ...(n.prerequisite ? ["", "## Before you start", n.prerequisite] : []),
+    ...n.sections.flatMap((s) => ["", `## ${s.heading}`,
+      ...(s.categories?.length ? s.categories.map((category) => `**${category.label}**\n\n${category.content}`) : [bullets(s.keyPoints)]),
+      ...(s.paragraphs?.length ? [s.paragraphs.join("\n\n")] : []),
       ...(s.examples.length ? ["", "### Examples", bullets(s.examples)] : [])]),
     "", "## Activities", bullets(n.activities),
+    ...(n.tryThis?.length ? ["", "## Exercise", bullets(n.tryThis)] : []),
+    ...(n.assignment?.length ? ["", "## Assignment", bullets(n.assignment)] : []),
     "", "## Assessment", n.assessment.map((a, i) => `${i + 1}. ${a.question}\n   - Answer guide: ${a.answerGuide}`).join("\n"),
     "", "## Homework", bullets(n.homework),
     "", "## Summary", bullets(n.summary),
+    ...(n.mistakes?.length ? ["", "## Common errors and corrections", bullets(n.mistakes)] : []),
+    ...(n.answerKey?.length ? ["", "## Worked answer key", bullets(n.answerKey)] : []),
+    ...(n.mixedRevisionTest?.length ? ["", "## Mixed revision test", ...n.mixedRevisionTest.map((item, index) => `${index + 1}. ${item.question}\n   - Answer: ${item.answer}\n   - Marking: ${item.marking}`)] : []),
     "", n.needsTeacherCompletion
       ? "Teacher: complete every [Teacher to complete: …] part and check against the current KICD design before use."
       : "Check against the current KICD design before use.",
@@ -240,14 +324,23 @@ export function notesToWordHtml(n: GeneratedNotes): string {
   return [
     `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"><title>${esc(n.title)}</title></head><body>`,
     `<h1>${esc(n.title)}</h1>`,
+    ...(n.source === "local" ? [`<p><strong>DRAFT FALLBACK — AI writing was unavailable. This structured template is not complete teaching content; check and complete it before use.</strong></p>`] : []),
     `<p>Grade ${n.grade} · ${esc(n.subject)} · Strand: ${esc(n.strand)} · Sub-strand: ${esc(n.subStrand)} · ${esc(n.term)}</p>`,
     `<h2>Learning objectives</h2>${ul(n.objectives)}`,
     `<h2>Key vocabulary</h2>${ul(n.keyVocabulary.map((v) => `${v.term} — ${v.meaning}`))}`,
-    ...n.sections.map((s) => `<h2>${esc(s.heading)}</h2>${ul(s.keyPoints)}${s.examples.length ? `<h3>Examples</h3>${ul(s.examples)}` : ""}`),
+    ...(n.prerequisite ? [`<h2>Before you start</h2><p>${esc(n.prerequisite)}</p>`] : []),
+    ...n.sections.map((s) => `<h2>${esc(s.heading)}</h2>${s.categories?.length
+      ? s.categories.map((category) => `<h3>${esc(category.label)}</h3><p>${esc(category.content)}</p>`).join("")
+      : ul(s.keyPoints)}${s.paragraphs?.length ? `<p>${s.paragraphs.map(esc).join("</p><p>")}</p>` : ""}${s.examples.length ? `<h3>Examples</h3>${ul(s.examples)}` : ""}`),
     `<h2>Activities</h2>${ul(n.activities)}`,
+    ...(n.tryThis?.length ? [`<h2>Exercise</h2>${ul(n.tryThis)}`] : []),
+    ...(n.assignment?.length ? [`<h2>Assignment</h2>${ul(n.assignment)}`] : []),
     `<h2>Assessment</h2><ol>${n.assessment.map((a) => `<li>${esc(a.question)}<br><em>Answer guide: ${esc(a.answerGuide)}</em></li>`).join("")}</ol>`,
     `<h2>Homework</h2>${ul(n.homework)}`,
     `<h2>Summary</h2>${ul(n.summary)}`,
+    ...(n.mistakes?.length ? [`<h2>Common errors and corrections</h2>${ul(n.mistakes)}`] : []),
+    ...(n.answerKey?.length ? [`<h2>Worked answer key</h2>${ul(n.answerKey)}`] : []),
+    ...(n.mixedRevisionTest?.length ? [`<h2>Mixed revision test</h2><ol>${n.mixedRevisionTest.map((item) => `<li>${esc(item.question)}<br><strong>Answer:</strong> ${esc(item.answer)}<br><strong>Marking:</strong> ${esc(item.marking)}</li>`).join("")}</ol>`] : []),
     `</body></html>`,
   ].join("\n");
 }
@@ -264,12 +357,26 @@ export function notesExportData(n: GeneratedNotes): {
     meta: { grade: String(n.grade), subject: n.subject, strand: n.strand, subStrand: n.subStrand, term: n.term, source: n.source },
     blocks: [
       { heading: "Learning objectives", lines: n.objectives },
+      ...(n.prerequisite ? [{ heading: "Before you start", lines: [n.prerequisite] }] : []),
       { heading: "Key vocabulary", lines: n.keyVocabulary.map((v) => `${v.term} — ${v.meaning}`) },
-      ...n.sections.map((s) => ({ heading: s.heading, lines: [...s.keyPoints, ...s.examples.map((e) => `Example: ${e}`)] })),
+      ...n.sections.map((s) => ({ heading: s.heading, lines: [
+        ...(s.categories ?? []).map((item) => `${item.label}: ${item.content}`),
+        ...(s.categories?.length ? [] : s.keyPoints),
+        ...(s.paragraphs ?? []),
+        ...s.examples.map((e) => `Example: ${e}`),
+      ] })),
       { heading: "Activities", lines: n.activities },
+      ...(n.tryThis?.length ? [{ heading: "Exercise", lines: n.tryThis }] : []),
+      ...(n.assignment?.length ? [{ heading: "Assignment", lines: n.assignment }] : []),
       { heading: "Assessment", lines: n.assessment.map((a, i) => `${i + 1}. ${a.question} (Answer guide: ${a.answerGuide})`) },
       { heading: "Homework", lines: n.homework },
       { heading: "Summary", lines: n.summary },
+      ...(n.mistakes?.length ? [{ heading: "Common errors and corrections", lines: n.mistakes }] : []),
+      ...(n.answerKey?.length ? [{ heading: "Worked answer key", lines: n.answerKey }] : []),
+      ...(n.mixedRevisionTest?.length ? [{
+        heading: "Mixed revision test and marking guide",
+        lines: n.mixedRevisionTest.map((item, index) => `${index + 1}. ${item.question}\nAnswer: ${item.answer}\nMarking: ${item.marking}`),
+      }] : []),
     ],
     markdown: notesToMarkdown(n),
     wordHtml: notesToWordHtml(n),

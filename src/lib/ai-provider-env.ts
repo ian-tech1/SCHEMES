@@ -22,6 +22,7 @@ export const AI_PROVIDER_ENV_NAMES: Record<string, string[]> = {
   groq: ["GROQ_API_KEY", "GROQ_API_KEY_2", "GROQ_API_KEY_3"],
   openrouter: ["OPENROUTER_API_KEY", "OPENROUTER_API_KEY_2"],
   claude: ["ANTHROPIC_API_KEY", "CLAUDE_API_KEY"],
+  ollama: ["OLLAMA_API_KEY"],
   cloudflare: ["CLOUDFLARE_API_TOKEN", "CLOUDFLARE_API_KEY"],
   deepseek: ["DEEPSEEK_API_KEY", "DEEPSEEK_API_KEY_2"],
   together: ["TOGETHER_API_KEY", "TOGETHER_API_KEY_2"],
@@ -48,8 +49,11 @@ export const AI_PROVIDER_ENV_NAMES: Record<string, string[]> = {
 
 /** Cloudflare additionally needs its account id (already used in code). */
 export const AI_PROVIDER_EXTRA_ENV: Record<string, string[]> = {
-  cloudflare: ["CLOUDFLARE_ACCOUNT_ID"], }; export const AI_KEY_SLOT_COUNT = Object.values(AI_PROVIDER_ENV_NAMES).reduce((n, names) => n + names.length, 0); export const LOCAL_AI_FALLBACK_ENV = ["OLLAMA_BASE_URL", "LM_STUDIO_BASE_URL", "LLAMA_CPP_BASE_URL", "VLLM_BASE_URL"] as const; export const AI_PROVIDER_EXTRA_ENV_2 = { cloudflare: ["CLOUDFLARE_ACCOUNT_ID"],
+  cloudflare: ["CLOUDFLARE_ACCOUNT_ID"],
+  ollama: ["OLLAMA_BASE_URL"],
 };
+export const AI_KEY_SLOT_COUNT = Object.values(AI_PROVIDER_ENV_NAMES).reduce((n, names) => n + names.length, 0);
+export const LOCAL_AI_FALLBACK_ENV = ["OLLAMA_BASE_URL", "LM_STUDIO_BASE_URL", "LLAMA_CPP_BASE_URL", "VLLM_BASE_URL"] as const;
 
 export type EnvLike = Record<string, string | undefined>;
 
@@ -98,11 +102,14 @@ export function providerEnvStatus(env: EnvLike): Array<{
   missingExtra: string[];
 }> {
   const ring = hostEnvKeyRing(env);
-  return Object.entries(AI_PROVIDER_ENV_NAMES).map(([provider, names]) => ({
-    provider,
-    configured: Boolean(ring[provider]?.length),
-    keyCount: ring[provider]?.length ?? 0,
-    variableNames: names,
-    missingExtra: (AI_PROVIDER_EXTRA_ENV[provider] ?? []).filter((name) => !env[name]?.trim()),
-  }));
+  return Object.entries(AI_PROVIDER_ENV_NAMES).map(([provider, names]) => {
+    const localOllamaReady = provider === "ollama" && Boolean(env.OLLAMA_BASE_URL?.trim());
+    return {
+      provider,
+      configured: Boolean(ring[provider]?.length) || localOllamaReady,
+      keyCount: ring[provider]?.length ?? (localOllamaReady ? 1 : 0),
+      variableNames: names,
+      missingExtra: (AI_PROVIDER_EXTRA_ENV[provider] ?? []).filter((name) => !env[name]?.trim()),
+    };
+  });
 }

@@ -166,7 +166,7 @@ function DeskBody() {
         </Link>
         <Link to="/past-papers" className="rounded-2xl border border-line bg-card p-4">
           <p className="font-display text-xl">Practice papers</p>
-          <p className="mt-1 text-sm text-ink/70">Choose the year, including 2026.</p>
+          <p className="mt-1 text-sm text-ink/70">AI practice only — a year is a style reference, not an official paper.</p>
         </Link>
         <Link to="/updates" className="rounded-2xl border border-line bg-card p-4">
           <p className="font-display text-xl">Updates</p>

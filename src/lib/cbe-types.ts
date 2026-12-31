@@ -358,6 +358,8 @@ export type NotesBody = {
     paragraphs: string[];
     examples: string[];
   }[];
+  activities?: string[];
+  homework?: string[];
   tryThis: string[];
   /** Follow-up assignment tasks, distinct from the in-chapter exercise. */
   assignment?: string[];
@@ -365,6 +367,7 @@ export type NotesBody = {
   answerKeyNote?: string;
   remember: string[];
   mistakes?: string[];
+  mixedRevisionTest?: { question: string; answer: string; marking: string }[];
   generationProvenance?: GenerationProvenance;
 };
 

@@ -1,6 +1,6 @@
-import { hostEnvKeyRing, mergeKeyRings } from "./ai-provider-env";
-import { runWriterWithFailover } from "./ai-writer-router.server";
-import { AI_PROVIDERS, AI_PROVIDER_LABELS, MAX_API_KEYS_PER_PROVIDER, type AiProvider } from "./ai-provider-types.ts";
+import { hostEnvKeyRing, mergeKeyRings } from "./ai-provider-env.ts";
+import { recordProviderProbe, runWriterWithFailover } from "./ai-writer-router.server.ts";
+import { AI_PROVIDERS, AI_PROVIDER_LABELS, AI_PROVIDER_SETUP_INFO, MAX_API_KEYS_PER_PROVIDER, type AiProvider } from "./ai-provider-types.ts";
 import { MATHS_NOTATION_RULES } from "./math-format.ts";
 import { createLocalDraft } from "./local-generator.server.ts";
 import {
@@ -10,7 +10,7 @@ import {
   validateAiNotes,
   type GeneratedNotes,
   type NotesRequest,
-} from "./generated-notes";
+} from "./generated-notes.ts";
 import {
   buildExamPrompt,
   createLocalExam,
@@ -18,7 +18,7 @@ import {
   validateAiExam,
   type ExamRequest,
   type GeneratedExam,
-} from "./generated-exam";
+} from "./generated-exam.ts";
 import type { AiProviderCredentials } from "./ai-secrets.server.ts";
 import { requireAiDocumentQuality } from "./ai-quality-gates.ts";
 import type { ResearchSource } from "./web-research.server.ts";
@@ -83,6 +83,66 @@ type NotesReference = { grade: string; subjects: { name: string; strands: string
 
 function normalizedReferenceText(value: string): string {
   return value.toLowerCase().replace(/\([^)]*\)/g, "").replace(/[^a-z0-9]/g, "");
+}
+
+async function cohereText(apiKey: string, brief: Brief, promptOverride?: string, timeoutMs = 50_000, onModel?: (model: string) => void): Promise<string> {
+  const model = providerModel("cohere");
+  onModel?.(model);
+  const request = (withJsonMode: boolean) => fetch("https://api.cohere.com/v2/chat", {
+    method: "POST",
+    headers: { "content-type": "application/json", Authorization: `Bearer ${apiKey}` },
+    body: JSON.stringify({
+      model,
+      max_tokens: brief.compact ? 4200 : MAX[brief.kind],
+      temperature: 0.3,
+      messages: [
+        { role: "system", content: SYSTEM },
+        { role: "user", content: promptOverride ?? userPrompt(brief) },
+      ],
+      ...(withJsonMode ? { response_format: { type: "json_object" } } : {}),
+    }),
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  let response = await request(true);
+  if (response.status === 400) response = await request(false);
+  if (!response.ok) {
+    const detail = (await response.text().catch(() => "")).replace(/\s+/g, " ").slice(0, 180);
+    throw providerHttpError("Cohere", response, detail);
+  }
+  const payload = await response.json() as { message?: { content?: Array<{ type?: string; text?: string }> } };
+  const text = (payload.message?.content ?? []).filter((part) => part.type === "text").map((part) => part.text ?? "").join("\n");
+  if (!text.trim()) throw new Error("Cohere returned an empty document");
+  return text;
+}
+
+async function ollamaText(apiKey: string, brief: Brief, promptOverride?: string, timeoutMs = 50_000, onModel?: (model: string) => void): Promise<string> {
+  const baseUrl = process.env.OLLAMA_BASE_URL?.trim().replace(/\/+$/, "");
+  if (!baseUrl) throw new Error("OLLAMA_BASE_URL must point to an Ollama server.");
+  const model = providerModel("ollama");
+  onModel?.(model);
+  const response = await fetch(`${baseUrl}/api/chat`, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      ...(apiKey && apiKey !== "ollama-local" ? { Authorization: `Bearer ${apiKey}` } : {}),
+    },
+    body: JSON.stringify({
+      model,
+      stream: false,
+      format: "json",
+      messages: [
+        { role: "system", content: SYSTEM },
+        { role: "user", content: promptOverride ?? userPrompt(brief) },
+      ],
+      options: { temperature: 0.3, num_predict: brief.compact ? 4200 : MAX[brief.kind] },
+    }),
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  if (!response.ok) throw providerHttpError("Ollama", response);
+  const payload = await response.json() as { message?: { content?: string } };
+  const text = payload.message?.content ?? "";
+  if (!text.trim()) throw new Error("Ollama returned an empty document");
+  return text;
 }
 
 function gradeNotesReferenceContext(brief: Brief): string {
@@ -249,15 +309,14 @@ Write learner notes JSON that still teaches the subject, not study tips:
   const parentTopics = new Set(selectedTopics.map((row) => row.topic.trim().toLowerCase()).filter(Boolean));
   const legacy = [...b.substrands, b.substrand].filter((item) => !parentTopics.has(item.trim().toLowerCase()));
   const coverage = [...new Set([...selected, ...legacy.map((item) => `${b.strand}: ${item}`)].filter((item) => !item.endsWith(": ")))].slice(0, 12);
-  const contents = coverage.map((item, index) => {
+  const contents = coverage.map((item) => {
     const [strand, ...parts] = item.split(":");
-    return `{"strand":"${strand?.trim() || b.strand}","substrand":"${parts.join(":").trim() || b.substrand}","page":${index + 3}}`;
+    return `{"strand":"${strand?.trim() || b.strand}","substrand":"${parts.join(":").trim() || b.substrand}"}`;
   }).join(",\n    ");
-  return `Write concise, classroom-ready full learner notes for ${b.grade} ${b.subject}. Use Kenyan English and stay strictly within the selected scope. Finish each selected sub-strand before the next. This is an original teaching resource, not an official textbook; never invent source-book page references.
-Follow the uploaded school-note layout: identify grade and learning area, then print STRAND and SUB-STRAND clearly, give the topic heading, introduce and explain the idea in short connected teaching paragraphs, state definitions/rules/steps where they belong, show worked examples, and set EXERCISE and ASSIGNMENT sections. Keep learner-facing wording natural; do not force the same generic category labels into every subject.
-Required order: summary; contents; 3 measurable outcomes; prerequisite; 6–8 useful vocabulary terms; one numbered section for EACH selected sub-strand; 8 varied practice questions under EXERCISE; 3–5 distinct follow-up tasks under ASSIGNMENT; 8 matching worked exercise solutions; 4 common mistakes with corrections; 5 recap points. Keep explanations direct and age-appropriate. Do not pad with generic uses, repeat sections, or add unselected topics.
-In each section, include the exact strand and sub-strand, a concise introduction/meaning, relevant subject-specific rules or a numbered method, and at least 4 short labelled teaching blocks only when useful. Labels should read like the supplied notes (for example Introduction, Meaning, Rules, Steps, or Safety), not generic filler. Give exactly 2 distinct worked examples for each sub-strand, with clear steps and a final answer. For Mathematics, examples and practice must test the named mathematical idea, use correct rules and units, and show a check where suitable. For other subjects, use evidence and examples genuinely relevant to that sub-strand.
-${/math/i.test(b.subject) ? MATHS_NOTATION_RULES : ""}
+  return `Write full, textbook-depth learner notes for ${b.grade} ${b.subject}. Use Kenyan English and stay strictly within the selected scope. Finish each selected sub-strand before the next. This is an original teaching resource, not an official textbook; never invent source-book page references.
+Follow the uploaded school-note layout: identify grade and learning area, then print STRAND and SUB-STRAND clearly. Use original accurate subject knowledge and supplied sources; do not copy textbook wording or fabricate official curriculum claims.
+Required order: summary; contents; 3 measurable outcomes; prerequisite recap; at least 8 useful vocabulary terms; one section for EACH selected sub-strand; at least 12 mixed-difficulty practice questions per sub-strand; 3–5 distinct follow-up assignment tasks; a complete matching worked answer for every exercise; at least 4 common mistakes with corrections; 5 recap points; and a mixed revision test with answers and marking guide.
+Each section must include precise definitions, why methods work, numbered rules and steps, text-described representations, Kenyan real-life applications, guided practice, and all 10 labelled teaching blocks: Learning outcomes, Prerequisite, Definitions, Why the method works, Rules and steps, Representations, Applications, Common errors, Guided practice, Formula and rule summary. Include at least 4 distinct fully worked examples per sub-strand, easy through exam-style, with every step, checked calculations and a final Answer: line. End each section with a clear formula/rule summary box. For Mathematics, use correct units and plain readable notation; verify by substitution, reverse operation, estimate or independent calculation. Do not use generic filler, placeholders, repeated sentences, or unselected topics.
 Return valid JSON only in this shape (empty paragraphs are permitted when categories are supplied):
 {
   "summary": "A concise paragraph naming the grade, strand and central idea.",
@@ -265,15 +324,37 @@ Return valid JSON only in this shape (empty paragraphs are permitted when catego
   "prerequisite": "Prior knowledge needed.",
   "contents": [${contents}],
   "vocabulary": [{"term":"...","meaning":"clear learner-friendly definition"}],
-  "sections": [{"heading":"1. Sub-strand name","strand":"${b.strand}","substrand":"selected sub-strand","categories":[{"label":"Introduction","content":"..."},{"label":"Meaning","content":"..."},{"label":"Rules or steps","content":"..."},{"label":"Subject-specific teaching point","content":"..."}],"paragraphs":[],"examples":["Question; numbered working; answer.","Different question; numbered working; answer."]}],
-  "tryThis": ["Eight distinct questions, easy to harder, no answers alongside them"],
+  "sections": [{"heading":"1. Sub-strand name","strand":"${b.strand}","substrand":"selected sub-strand","categories":[{"label":"Learning outcomes","content":"..."},{"label":"Prerequisite","content":"..."},{"label":"Definitions","content":"..."},{"label":"Why the method works","content":"..."},{"label":"Rules and steps","content":"..."},{"label":"Representation","content":"..."},{"label":"Applications","content":"..."},{"label":"Common errors and correction","content":"..."},{"label":"Guided practice","content":"..."},{"label":"Formula and rule summary","content":"..."}],"paragraphs":[],"examples":["At least four full step-by-step examples, each with a checked Answer: ..."]}],
+  "activities": ["Guided practice ..."],
+  "assessment": [{"question":"...","answerGuide":"..."}],
+  "homework": ["..."],
+  "tryThis": ["At least twelve distinct questions per sub-strand, easy to harder, without answers beside them"],
   "assignment": ["Three to five original follow-up tasks, distinct from the exercise and scoped to the selected sub-strands"],
-  "answerKey": ["One fully worked answer per question, in matching order"],
+  "answerKey": ["One fully worked answer per exercise question, in matching order"],
   "answerKeyNote": "Model solutions for the teacher.",
   "remember": ["Five useful recap points"],
-  "mistakes": ["Four topic-specific mistakes and corrections"]
+  "mistakes": ["Four topic-specific mistakes and corrections"],
+  "mixedRevisionTest": [{"question":"...","answer":"...","marking":"..."}]
 }
-Use at least 6 vocabulary terms, 4 categories and 2 worked examples in every section, with one section per selected sub-strand. Keep practice between 8 and 10 items, each matched to one worked answer. Write original explanations; do not copy the supplied reference notes. Do not invent curriculum quotations, textbook citations, page references, or KICD/KNEC approval claims.`;
+Write original explanations and check all computations. Do not invent curriculum quotations, textbook citations, page references, or KICD/KNEC approval claims.`;
+}
+
+/** One tested prompt constructor shared by every configured provider adapter. */
+export function buildGenerationPrompt(brief: Brief): string {
+  const prompt = brief.kind === "exam" || brief.kind === "cat"
+    ? buildExamPrompt(examRequestFromBrief(brief))
+    : brief.kind === "notes"
+      ? buildNotesPrompt(notesRequestFromBrief(brief))
+      : userPrompt(brief);
+  const sharedDepth = brief.depth === "full"
+    ? "FULL DEPTH: Fully teach and cover every selected subtopic; do not summarize, omit sections, use placeholders, or repeat generic filler. Include precise definitions, prerequisite recall, why and how methods work, stepwise worked reasoning, locally relevant applications, misconceptions with corrections, practice and complete worked answers. Check all calculations independently. If the requested structure cannot fit, return a valid complete part only when the request explicitly defines chunks; otherwise do not silently truncate."
+    : "SUMMARY DEPTH: Keep the response concise while completing every required field and answer.";
+  return [
+    prompt,
+    sharedDepth,
+    /math/i.test(brief.subject) ? MATHS_NOTATION_RULES : "",
+    "Return one valid JSON object only. Omit fields that have no value; do not include markdown fences, placeholders, or claims of official KICD/KNEC issue or approval.",
+  ].filter(Boolean).join("\n\n");
 }
 
 function revisionSchema(b: Brief): string {
@@ -429,9 +510,9 @@ export function parseModelJson(text: string): unknown {
 }
 
 const MAX: Record<Brief["kind"], number> = {
-  scheme: 8000,
-  lesson: 5000,
-  notes: 9000,
+  scheme: 12000,
+  lesson: 8000,
+  notes: 24000,
   revision: 16000,
   exam: 16000,
   cat: 12000,
@@ -464,15 +545,21 @@ async function complete(apiKey: string, brief: Brief, model: string, withJsonMod
   });
 }
 
+function providerHttpError(provider: string, response: Response, detail = ""): Error {
+  const retryAfter = response.headers.get("retry-after");
+  const hint = retryAfter ? `; retry-after: ${retryAfter}` : "";
+  return new Error(`${provider} API returned ${response.status}${detail ? `: ${detail}` : ""}${hint}`);
+}
+
 const OPENAI_COMPATIBLE: Partial<Record<AiProvider, { endpoint: string; envModel: string; defaultModel: string; fallbackModel?: string; fallbackModels?: string[]; headers?: Record<string, string> }>> = {
-  grok: { endpoint: "https://api.x.ai/v1/chat/completions", envModel: "XAI_MODEL", defaultModel: "grok-4.5", fallbackModels: ["grok-4.7", "grok-4.6", "grok-4.20", "grok-4-fast-non-reasoning", "grok-3-mini", "grok-3"] },
-  groq: { endpoint: "https://api.groq.com/openai/v1/chat/completions", envModel: "GROQ_MODEL", defaultModel: "llama-3.3-70b-versatile", fallbackModels: ["llama-3.1-8b-instant", "gemma2-9b-it"] },
-  openrouter: { endpoint: "https://openrouter.ai/api/v1/chat/completions", envModel: "OPENROUTER_MODEL", defaultModel: "meta-llama/llama-3.3-70b-instruct:free", fallbackModel: "google/gemma-2-9b-it:free", headers: { "HTTP-Referer": "https://ian-tech-schemes.vercel.app", "X-Title": "IAN TECH Schemes" } },
+  grok: { endpoint: "https://api.x.ai/v1/chat/completions", envModel: "XAI_MODEL", defaultModel: "grok-4-1-fast-non-reasoning" },
+  groq: { endpoint: "https://api.groq.com/openai/v1/chat/completions", envModel: "GROQ_MODEL", defaultModel: "llama-3.3-70b-versatile", fallbackModel: "llama-3.1-8b-instant" },
+  openrouter: { endpoint: "https://openrouter.ai/api/v1/chat/completions", envModel: "OPENROUTER_MODEL", defaultModel: "openrouter/free", headers: { "HTTP-Referer": "https://schemes.iantech1.eu.cc", "X-Title": "IAN TECH Schemes" } },
   deepseek: { endpoint: "https://api.deepseek.com/chat/completions", envModel: "DEEPSEEK_MODEL", defaultModel: "deepseek-chat", fallbackModel: "deepseek-reasoner" },
   together: { endpoint: "https://api.together.xyz/v1/chat/completions", envModel: "TOGETHER_MODEL", defaultModel: "meta-llama/Llama-3.3-70B-Instruct-Turbo", fallbackModel: "meta-llama/Meta-Llama-3.1-8B-Instruct-Turbo" },
   mistral: { endpoint: "https://api.mistral.ai/v1/chat/completions", envModel: "MISTRAL_MODEL", defaultModel: "mistral-small-latest", fallbackModel: "open-mistral-nemo" },
   fireworks: { endpoint: "https://api.fireworks.ai/inference/v1/chat/completions", envModel: "FIREWORKS_MODEL", defaultModel: "accounts/fireworks/models/llama-v3p3-70b-instruct", fallbackModel: "accounts/fireworks/models/llama-v3p1-8b-instruct" },
-  openai: { endpoint: "https://api.openai.com/v1/chat/completions", envModel: "OPENAI_MODEL", defaultModel: "gpt-4o-mini", fallbackModel: "gpt-4o" },
+  openai: { endpoint: "https://api.openai.com/v1/chat/completions", envModel: "OPENAI_MODEL", defaultModel: "gpt-4.1-mini", fallbackModel: "gpt-4o-mini" },
   perplexity: { endpoint: "https://api.perplexity.ai/chat/completions", envModel: "PERPLEXITY_MODEL", defaultModel: "sonar", fallbackModel: "sonar-pro" },
   huggingface: { endpoint: "https://router.huggingface.co/v1/chat/completions", envModel: "HF_MODEL", defaultModel: "meta-llama/Llama-3.3-70B-Instruct", fallbackModel: "Qwen/Qwen2.5-7B-Instruct" },
   sambanova: { endpoint: "https://api.sambanova.ai/v1/chat/completions", envModel: "SAMBANOVA_MODEL", defaultModel: "Meta-Llama-3.3-70B-Instruct", fallbackModel: "Meta-Llama-3.1-8B-Instruct" },
@@ -487,36 +574,50 @@ const OPENAI_COMPATIBLE: Partial<Record<AiProvider, { endpoint: string; envModel
   zhipu: { endpoint: "https://open.bigmodel.cn/api/paas/v4/chat/completions", envModel: "ZHIPU_MODEL", defaultModel: "glm-4-flash", fallbackModel: "glm-4" },
   lepton: { endpoint: "https://api.lepton.ai/v1/chat/completions", envModel: "LEPTON_MODEL", defaultModel: "llama3-70b", fallbackModel: "llama3-8b" },
   ai21: { endpoint: "https://api.ai21.com/studio/v1/chat/completions", envModel: "AI21_MODEL", defaultModel: "jamba-mini", fallbackModel: "jamba-large" },
-  cohere: { endpoint: "https://api.cohere.ai/v1/chat", envModel: "COHERE_MODEL", defaultModel: "command-r", fallbackModel: "command-r-plus" },
   replit: { endpoint: "https://api.replit.com/v1/chat/completions", envModel: "REPLIT_MODEL", defaultModel: "replit-code-v1.5", fallbackModel: "replit-code" },
 };
+
+function providerModel(provider: AiProvider): string {
+  if (provider === "gemini") return process.env.GEMINI_MODEL?.trim() || AI_PROVIDER_SETUP_INFO.gemini?.defaultModel || "gemini-2.5-flash";
+  if (provider === "claude") return process.env.CLAUDE_MODEL?.trim() || AI_PROVIDER_SETUP_INFO.claude?.defaultModel || "claude-haiku-4-5-20251001";
+  if (provider === "cohere") return process.env.COHERE_MODEL?.trim() || AI_PROVIDER_SETUP_INFO.cohere?.defaultModel || "command-a-03-2025";
+  if (provider === "cloudflare") return process.env.CLOUDFLARE_MODEL?.trim() || AI_PROVIDER_SETUP_INFO.cloudflare?.defaultModel || "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
+  if (provider === "ollama") return process.env.OLLAMA_MODEL?.trim() || AI_PROVIDER_SETUP_INFO.ollama?.defaultModel || "llama3.3";
+  const config = OPENAI_COMPATIBLE[provider];
+  return config ? process.env[config.envModel]?.trim() || AI_PROVIDER_SETUP_INFO[provider]?.defaultModel || config.defaultModel : "provider-managed";
+}
+
+export function aiProviderConfiguredModel(provider: AiProvider): string {
+  return providerModel(provider);
+}
 
 export function documentTimeout(brief: Brief): number {
   // The queue tries configured keys in sequence. A long timeout on every key
   // multiplies into minutes, so bound each provider attempt; quality gates still
   // reject truncated output and the next configured key is tried as before.
   if (brief.compact || brief.depth === "summary") return 25_000;
-  if (brief.kind === "notes") return 45_000;
+  if (brief.kind === "notes") return 60_000;
   if (brief.kind === "revision") return 45_000;
   if (brief.kind === "exam" || brief.kind === "cat") return 45_000;
   return 40_000;
 }
 
-async function openAiCompatibleText(provider: AiProvider, apiKey: string, brief: Brief, promptOverride?: string, timeoutMs = 55_000): Promise<string> {
+async function openAiCompatibleText(provider: AiProvider, apiKey: string, brief: Brief, promptOverride?: string, timeoutMs = 55_000, onModel?: (model: string) => void, strictModel = false): Promise<string> {
   const config = OPENAI_COMPATIBLE[provider];
   if (!config) throw new Error(`No chat-completions adapter is configured for ${provider}`);
-  const primary = process.env[config.envModel]?.trim() || config.defaultModel;
-  const models = [primary, ...(config.fallbackModels ?? []), ...(config.fallbackModel ? [config.fallbackModel] : [])]
+  const primary = providerModel(provider);
+  const models = [primary, ...(strictModel ? [] : [...(config.fallbackModels ?? []), ...(config.fallbackModel ? [config.fallbackModel] : [])])]
     .filter((model, index, all) => model && all.indexOf(model) === index);
   let last: Error | null = null;
   for (const model of models) {
     try {
+      onModel?.(model);
       let res = await complete(apiKey, brief, model, true, promptOverride, config.endpoint, config.headers, timeoutMs);
       if (res.status === 400) res = await complete(apiKey, brief, model, false, promptOverride, config.endpoint, config.headers, timeoutMs);
       if (!res.ok) {
         const detail = await res.text().catch(() => "");
         const short = detail.replace(/\s+/g, " ").slice(0, 180);
-        throw new Error(`${provider} API returned ${res.status}${short ? `: ${short}` : ""}`);
+        throw providerHttpError(provider, res, short);
       }
       const payload = await res.json() as { choices?: { message?: { content?: unknown } }[] };
       const text = messageText(payload.choices?.[0]?.message?.content);
@@ -531,10 +632,11 @@ async function openAiCompatibleText(provider: AiProvider, apiKey: string, brief:
   throw last ?? new Error(`${provider} failed`);
 }
 
-async function cloudflareText(apiKey: string, brief: Brief, promptOverride?: string, timeoutMs = 50_000): Promise<string> {
+async function cloudflareText(apiKey: string, brief: Brief, promptOverride?: string, timeoutMs = 50_000, onModel?: (model: string) => void): Promise<string> {
   const accountId = process.env.CLOUDFLARE_ACCOUNT_ID?.trim();
   if (!accountId) throw new Error("CLOUDFLARE_ACCOUNT_ID must be set in the server environment for Workers AI.");
-  const model = process.env.CLOUDFLARE_MODEL?.trim() || "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
+  const model = providerModel("cloudflare");
+  onModel?.(model);
   const modelPath = model.split("/").map(encodeURIComponent).join("/");
   const endpoint = `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(accountId)}/ai/run/${modelPath}`;
   const body: Record<string, unknown> = {
@@ -561,16 +663,16 @@ async function cloudflareText(apiKey: string, brief: Brief, promptOverride?: str
       signal: AbortSignal.timeout(timeoutMs),
     });
   }
-  if (!response.ok) throw new Error(`Cloudflare Workers AI returned ${response.status}`);
+  if (!response.ok) throw providerHttpError("Cloudflare Workers AI", response);
   const payload = await response.json() as { result?: { response?: unknown; content?: unknown } };
   const text = messageText(payload.result?.response ?? payload.result?.content);
   if (!text.trim()) throw new Error("Cloudflare Workers AI returned an empty document");
   return text;
 }
 
-async function geminiText(apiKey: string, brief: Brief, promptOverride?: string, timeoutMs = 50_000): Promise<string> {
-  const primary = process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash";
-  const models = [primary, "gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash", "gemini-1.5-flash"]
+async function geminiText(apiKey: string, brief: Brief, promptOverride?: string, timeoutMs = 50_000, onModel?: (model: string) => void, strictModel = false): Promise<string> {
+  const primary = providerModel("gemini");
+  const models = [primary, ...(strictModel ? [] : ["gemini-2.5-flash-lite", "gemini-2.5-pro"])]
     .filter((model, index, all) => model && all.indexOf(model) === index);
   let last: Error | null = null;
   for (const model of models) {
@@ -585,7 +687,7 @@ async function geminiText(apiKey: string, brief: Brief, promptOverride?: string,
         }),
         signal: AbortSignal.timeout(timeoutMs),
       });
-      if (!response.ok) throw new Error(`Gemini API returned ${response.status}`);
+      if (!response.ok) throw providerHttpError("Gemini", response);
       const payload = await response.json() as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
       const text = (payload.candidates?.[0]?.content?.parts ?? []).map((part) => part.text ?? "").join("\n");
       if (!text.trim()) throw new Error("Gemini returned an empty document");
@@ -598,19 +700,21 @@ async function geminiText(apiKey: string, brief: Brief, promptOverride?: string,
   throw last ?? new Error("Gemini failed");
 }
 
-async function claudeText(apiKey: string, brief: Brief, promptOverride?: string, timeoutMs = 50_000): Promise<string> {
+async function claudeText(apiKey: string, brief: Brief, promptOverride?: string, timeoutMs = 50_000, onModel?: (model: string) => void): Promise<string> {
+  const model = providerModel("claude");
+  onModel?.(model);
   const response = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: { "content-type": "application/json", "x-api-key": apiKey, "anthropic-version": "2023-06-01" },
     body: JSON.stringify({
-      model: process.env.CLAUDE_MODEL?.trim() || "claude-3-5-haiku-latest",
+      model,
       max_tokens: brief.compact ? 4200 : MAX[brief.kind],
       system: SYSTEM,
       messages: [{ role: "user", content: promptOverride ?? userPrompt(brief) }],
     }),
     signal: AbortSignal.timeout(timeoutMs),
   });
-  if (!response.ok) throw new Error(`Claude API returned ${response.status}`);
+  if (!response.ok) throw providerHttpError("Claude", response);
   const payload = await response.json() as { content?: { type?: string; text?: string }[] };
   const text = (payload.content ?? []).filter((part) => part.type === "text").map((part) => part.text ?? "").join("\n");
   if (!text.trim()) throw new Error("Claude returned an empty document");
@@ -639,7 +743,7 @@ async function manusText(apiKey: string, brief: Brief, promptOverride?: string):
     }),
     signal: AbortSignal.timeout(15_000),
   });
-  if (!create.ok) throw new Error(`Manus API returned ${create.status}`);
+  if (!create.ok) throw providerHttpError("Manus", create);
   const created = await create.json() as { task?: { id?: string }; task_id?: string };
   const taskId = created.task?.id ?? created.task_id;
   if (!taskId) throw new Error("Manus did not return a task ID");
@@ -689,20 +793,27 @@ async function retryProviderOnce<T>(run: () => Promise<T>): Promise<T> {
 }
 
 
-async function callProvider(provider: AiProvider, key: string, brief: Brief, prompt: string, timeoutMs = 50_000): Promise<string> {
+async function callProvider(provider: AiProvider, key: string, brief: Brief, prompt: string, timeoutMs = 50_000, onModel?: (model: string) => void, strictModel = false): Promise<string> {
+  if (!key.trim()) throw new Error(`${provider} key is not configured`);
+  if (provider === "ollama") return ollamaText(key, brief, prompt, timeoutMs, onModel);
+  if (provider === "cohere") return cohereText(key, brief, prompt, timeoutMs, onModel);
   if (provider === "manus") return manusText(key, brief, prompt);
-  if (provider === "claude") return claudeText(key, brief, prompt, timeoutMs);
-  if (provider === "gemini") return geminiText(key, brief, prompt, timeoutMs);
-  if (provider === "cloudflare") return cloudflareText(key, brief, prompt, timeoutMs);
-  return openAiCompatibleText(provider, key, brief, prompt, timeoutMs);
+  if (provider === "claude") return claudeText(key, brief, prompt, timeoutMs, onModel);
+  if (provider === "gemini") return geminiText(key, brief, prompt, timeoutMs, onModel, strictModel);
+  if (provider === "cloudflare") return cloudflareText(key, brief, prompt, timeoutMs, onModel);
+  return openAiCompatibleText(provider, key, brief, prompt, timeoutMs, onModel, strictModel);
 }
 
 /** One explicit, minimal provider request. Never persists or returns the supplied key. */
-export async function probeAiProviderKey(provider: AiProvider, key: string): Promise<{ latencyMs: number }> {
+export async function probeAiProviderKey(provider: AiProvider, key: string): Promise<{ latencyMs: number; model: string }> {
   const secret = key.trim();
-  if (!AI_PROVIDERS.includes(provider) || secret.length < 8 || secret.length > 4096) {
+  if (!AI_PROVIDERS.includes(provider) || (provider !== "ollama" && (secret.length < 8 || secret.length > 4096))) {
     throw new Error("Select a supported provider and enter a plausible API key.");
   }
+  if (provider === "ollama" && !process.env.OLLAMA_BASE_URL?.trim()) {
+    throw new Error("OLLAMA_BASE_URL must point to an Ollama server.");
+  }
+  let model = providerModel(provider);
   const probeBrief: Brief = {
     kind: "notes", levelLabel: "Connectivity check", grade: "Grade 7", subject: "Mathematics",
     strand: "Connectivity", substrand: "JSON response", substrands: [], term: "Term 1", year: 2026,
@@ -710,19 +821,26 @@ export async function probeAiProviderKey(provider: AiProvider, key: string): Pro
     schoolName: "", depth: "summary", textbooks: "", assessmentMethods: [], lessonMinutes: 40, compact: true,
   };
   const started = Date.now();
-  const text = await callProvider(provider, secret, probeBrief,
-    'Reply with a short JSON object. Prefer exactly {"ok":true}. Any non-empty reply is enough.',
-    20_000);
-  if (!text.trim()) throw new Error("The provider returned an empty reply.");
   try {
-    const parsed = parseModelJson(text);
-    if (parsed && typeof parsed === "object" && !Array.isArray(parsed) && (parsed as { ok?: unknown }).ok === true) {
-      return { latencyMs: Math.max(0, Date.now() - started) };
+    const text = await callProvider(provider, secret, probeBrief,
+      'Reply with a short JSON object. Prefer exactly {"ok":true}. Any non-empty reply is enough.',
+      20_000, (actualModel) => { model = actualModel; }, true);
+    if (!text.trim()) throw new Error("The provider returned an empty reply.");
+    try {
+      const parsed = parseModelJson(text);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed) && (parsed as { ok?: unknown }).ok === true) {
+        recordProviderProbe(provider, secret);
+        return { latencyMs: Math.max(0, Date.now() - started), model };
+      }
+    } catch {
+      /* a non-JSON reply still proves the key works */
     }
-  } catch {
-    /* a non-JSON reply still proves the key works */
+    recordProviderProbe(provider, secret);
+    return { latencyMs: Math.max(0, Date.now() - started), model };
+  } catch (error) {
+    recordProviderProbe(provider, secret, error instanceof Error ? error.message : "Provider probe failed");
+    throw error;
   }
-  return { latencyMs: Math.max(0, Date.now() - started) };
 }
 
 function boundedJson(value: unknown, maximumCharacters: number): string {
@@ -736,7 +854,8 @@ function boundedJson(value: unknown, maximumCharacters: number): string {
 
 function safeWriterError(error: unknown): string {
   const message = error instanceof Error ? error.message : "";
-  if (/quality checks/i.test(message)) return "The reply was incomplete.";
+  if (/did not pass validation|quality checks/i.test(message)) return "the provider reply failed required completeness checks";
+  if (/not a usable document|not a readable document/i.test(message)) return "the provider reply was not a readable document";
   if (/spending-limit|out of credits|insufficient.?quota|billing/i.test(message)) return "The AI writer credits are finished.";
   if (/401|403/.test(message)) return "The key was rejected.";
   if (/429|quota|rate limit/i.test(message)) return "The free limit was reached.";
@@ -744,6 +863,7 @@ function safeWriterError(error: unknown): string {
   if (/returned (?:404|400|422)\b|model.?not.?found|does not exist|unknown model/i.test(message)) return "The model was rejected.";
   if (/empty document|readable document/i.test(message)) return "The reply could not be read.";
   if (/CLOUDFLARE_ACCOUNT_ID/i.test(message)) return "Cloudflare still needs an account id.";
+  if (/OLLAMA_BASE_URL/i.test(message)) return "Ollama still needs a reachable OLLAMA_BASE_URL.";
   return "The writer did not finish.";
 }
 
@@ -771,25 +891,29 @@ function hostProviderKeyRing(): Partial<Record<AiProvider, string[]>> {
 
 /** Safe admin summary: variable names and key counts only; never returns key material. */
 export function hostAiProviderKeyStatus() {
-  const ring = hostProviderKeyRing();
+  const ring = mergeKeyRings(hostEnvKeyRing(process.env), hostProviderKeyRing());
+  if (process.env.OLLAMA_BASE_URL?.trim() && !ring.ollama?.length) ring.ollama = ["ollama-local"];
   const keyCounts = Object.fromEntries(AI_PROVIDERS.map((provider) => [provider, ring[provider]?.length ?? 0])) as Record<AiProvider, number>;
   return {
     manusApiKeyConfigured: Boolean(process.env.MANUS_API_KEY?.trim()),
     providerKeysVariableConfigured: Boolean(process.env.AI_PROVIDER_KEYS_JSON?.trim()),
+    environmentKeyCounts: Object.fromEntries(AI_PROVIDERS.map((provider) => [provider, hostEnvKeyRing(process.env)[provider]?.length ?? 0])) as Record<AiProvider, number>,
     keyCounts,
   };
 }
 
 export function hostAiProviderKey(provider: AiProvider, index: number): string {
-  if (provider === "manus" && index === 0) return process.env.MANUS_API_KEY?.trim() ?? "";
-  const ringIndex = provider === "manus" ? index - 1 : index;
-  return hostProviderKeyRing()[provider]?.[ringIndex] ?? "";
+  const ring = mergeKeyRings(hostEnvKeyRing(process.env), hostProviderKeyRing());
+  if (provider === "ollama" && process.env.OLLAMA_BASE_URL?.trim() && !ring.ollama?.length) return index === 0 ? "ollama-local" : "";
+  return ring[provider]?.[index] ?? "";
 }
 
 function writerAttempts(credentials: AiProviderCredentials, personalKey: string | undefined, hostKey: string | undefined): WriterAttempt[] {
   const attempts: WriterAttempt[] = [];
   const seen = new Set<string>();
-  const savedRing = credentials.keys; const ring = mergeKeyRings(hostEnvKeyRing(process.env), hostProviderKeyRing(), savedRing); const hostKeys = ring;
+  const hostRing = mergeKeyRings(hostEnvKeyRing(process.env), hostProviderKeyRing());
+  if (process.env.OLLAMA_BASE_URL?.trim() && !hostRing.ollama?.length) hostRing.ollama = ["ollama-local"];
+  const savedRing = credentials.keys; const ring = mergeKeyRings(hostRing, savedRing); const hostKeys = hostRing;
   const push = (provider: AiProvider, key: string | undefined, label: string) => {
     const secret = key?.trim();
     if (!secret || seen.has(`${provider}:${secret}`)) return;
@@ -809,18 +933,20 @@ function writerAttempts(credentials: AiProviderCredentials, personalKey: string 
 }
 
 function notesRequestFromBrief(brief: Brief): NotesRequest {
-  const topics = (brief.selectedTopics ?? []).map((topic) => topic.topic).filter(Boolean);
+  const topics = (brief.selectedTopics ?? []).flatMap((topic) => topic.subtopics.length ? topic.subtopics.map((item) => item.title) : [topic.topic]).filter(Boolean);
   return {
     grade: Number(brief.grade.match(/\d+/)?.[0] ?? 0),
     subject: brief.subject,
     strand: brief.strand,
-    subStrand: brief.substrand || brief.startFrom || topics.join(", ") || brief.strand,
+    subStrand: topics[0] || brief.substrand || brief.startFrom || brief.strand,
     term: brief.term || "Term 1",
     sourceMaterial:
       [brief.teacherGuidance, brief.schemeExcerpt, (Array.isArray(brief.textbooks) ? brief.textbooks.map((book: any) => typeof book === "string" ? book : book?.title ?? book?.name ?? "").filter(Boolean).join(", ") : brief.textbooks)]
         .filter(Boolean)
         .join("\n\n") || undefined,
     keyTerms: topics,
+    subtopics: topics,
+    depth: brief.depth,
   };
 }
 
@@ -861,6 +987,27 @@ function notesDraft(brief: Brief, notes: GeneratedNotes): Record<string, unknown
     ...createLocalDraft(brief),
     title: notes.title,
     markdown: notesToMarkdown(notes),
+    summary: notes.summary.join(" "),
+    objectives: notes.objectives,
+    prerequisite: notes.prerequisite,
+    vocabulary: notes.keyVocabulary,
+    sections: notes.sections.map((section) => ({
+      heading: section.heading,
+      strand: brief.strand,
+      substrand: section.heading,
+      categories: section.categories ?? [],
+      paragraphs: section.paragraphs ?? section.keyPoints,
+      examples: section.examples,
+    })),
+    tryThis: notes.tryThis ?? [],
+    assignment: notes.assignment ?? [],
+    answerKey: notes.answerKey ?? [],
+    answerKeyNote: "Complete model solutions for teacher review.",
+    mistakes: notes.mistakes ?? [],
+    remember: notes.remember?.length ? notes.remember : notes.summary,
+    activities: notes.activities,
+    homework: notes.homework,
+    mixedRevisionTest: notes.mixedRevisionTest ?? [],
     notes,
   };
 }
@@ -878,10 +1025,10 @@ export async function writeCbe(
   const provenance = (mode: GenerationProvenance["mode"], writer = "Manus AI"): GenerationProvenance => {
     const sources = researchSources.map(({ title, url, license, retrievedAt, retrieval }) => ({ title, url, license, retrievedAt, retrieval }));
     const shareAlike = sources.some((source) => /CC BY-SA 4\.0/i.test(source.license));
-    const label = mode === "ai" ? `Written by ${writer}` : "Classroom outline";
+    const label = mode === "ai" ? `Written by ${writer}` : "AI unavailable — structured draft fallback";
     const notice = mode === "ai"
       ? `Written with ${writer} and checked for structure. It is not an official KICD textbook or a KNEC paper. A teacher must verify facts, worked examples and current curriculum alignment before teaching.`
-      : "This page is a classroom outline, not a finished textbook chapter.";
+      : "DRAFT FALLBACK: AI providers were tried first but did not return a quality-checked document. This structured template is not Full or AI-written teaching content. Review and complete it before printing or teaching.";
     return {
       mode,
       label,
@@ -898,7 +1045,7 @@ export async function writeCbe(
   const result = await runWriterWithFailover({
     ring,
     preferred: attempts[0]?.provider,
-    budget: { maxAttempts: 6, maxTotalMs: 90000, perAttemptMs: documentTimeout(groundedBrief) },
+    budget: { maxAttempts: Math.max(1, attempts.length * 2), maxTotalMs: 90_000, perAttemptMs: documentTimeout(groundedBrief) },
     attempt: async (slot, key, timeoutMs) => {
       const attempt = attempts.find((a) => a.provider === slot.provider && a.key === key) ?? attempts[0];
       try {
@@ -913,17 +1060,13 @@ export async function writeCbe(
             attempt.provider,
             key,
             groundedBrief,
-            examRequest
-              ? buildExamPrompt(examRequest)
-              : notesRequest
-                ? buildNotesPrompt(notesRequest) + mathsNotationInstruction(groundedBrief.subject)
-                : userPrompt(groundedBrief) + mathsNotationInstruction(groundedBrief.subject),
+            buildGenerationPrompt(groundedBrief),
             timeoutMs,
           ),
         );
         const parsed = parseModelJson(raw);
-        if (!parsed) throw new Error("The AI reply was not a usable document.");
-        let draft: Record<string, unknown> = parsed;
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("The AI reply was not a usable document.");
+        let draft: Record<string, unknown> = parsed as Record<string, unknown>;
         if (examRequest) {
           const validated = validateAiExam(parsed, examRequest);
           if (!validated.ok || !validated.exam)
@@ -939,7 +1082,14 @@ export async function writeCbe(
             );
           draft = notesDraft(groundedBrief, validated.notes);
         }
-        if (!examRequest) requireAiDocumentQuality(groundedBrief, draft);
+        if (!examRequest) {
+          let qualityInput = draft;
+          if (notesRequest) {
+            const { notes: _notes, markdown: _markdown, ...fields } = draft;
+            qualityInput = fields;
+          }
+          requireAiDocumentQuality(groundedBrief, qualityInput);
+        }
         
         return JSON.stringify({ ...draft, generationProvenance: provenance("ai", attempt.provider === "manus" ? "Manus AI" : AI_PROVIDER_LABELS[attempt.provider]) });
       } catch (error) { lastProblem = error instanceof Error ? error.message : String(error); throw error; }
@@ -962,13 +1112,13 @@ export async function writeCbe(
   if (result.source === "ai") return JSON.parse(result.text) as Record<string, unknown>;
   const localDraft = JSON.parse(result.text) as Record<string, unknown>;
   const local = localDraft;
-  const ready = provenance("web-assisted-local", "the site generator");
+  const ready = provenance("local-template", "the site generator");
   return {
     ...local,
     generationProvenance: {
       ...ready,
-      label: "Written by the site generator",
-      notice: `AI was tried first. Every connected key failed (${lastProblem}). The site generator wrote this copy so the teacher still has a file. Ask the site owner to add or test a Manus AI key under Writer keys, then write the document again. It is not an official KICD textbook or a KNEC paper.`,
+      label: "AI unavailable — structured draft fallback",
+      notice: `AI was tried first but no provider returned a quality-checked document${lastProblem ? ` (${safeWriterError(lastProblem)})` : ""}. The content is a structured draft fallback, not Full or AI-written teaching material. Complete and verify every section before use. It is not an official KICD textbook or a KNEC paper.`,
     },
   };
 }

@@ -141,7 +141,7 @@ function VariablesBody() {
         <p className="mt-2 text-xs text-ink/70">{status?.googleOwnerHint}</p>
         <ul className="mt-2 text-xs text-ink/70">
           {(status?.providerEnvCounts ?? []).map((x) => (
-            <li key={x.provider}>{x.provider}: {x.keyCount} host key(s){x.configured ? "" : " — not configured"}</li>
+            <li key={x.provider}>{x.provider === "ollama" ? `ollama: ${x.configured ? "endpoint configured" : "not configured"}` : `${x.provider}: ${x.keyCount} host key(s)${x.configured ? "" : " — not configured"}`}</li>
           ))}
         </ul>
       </Panel>

@@ -1,7 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import type { Sql } from "@/lib/db";
 import { TERMS, levelLabel } from "@/lib/curriculum";
-import { hostAiProviderKey, hostAiProviderKeyStatus, probeAiProviderKey, writeCbe, type Brief } from "@/lib/ai.server";
+import { aiProviderConfiguredModel, hostAiProviderKey, hostAiProviderKeyStatus, probeAiProviderKey, writeCbe, type Brief } from "@/lib/ai.server";
 import { aiProviderStatus, canReplaceUnreadableAiCredentials, decryptAiCredentials, encryptAiCredentials, normalizeAiCredentials, updateAiProviderKeyRings, type AiProvider, type AiProviderCredentials } from "@/lib/ai-secrets.server";
 import { AI_PROVIDERS, AI_PROVIDER_LABELS, MAX_API_KEYS_PER_PROVIDER } from "@/lib/ai-provider-types";
 import { effectiveCurriculumPrice, normalizeCurriculumPriceRule, type CurriculumPriceRule } from "@/lib/curriculum-pricing";
@@ -468,7 +468,10 @@ export async function saveAiProviderSettings(
   sql: Sql,
   userId: string,
   input: { preferred: AiProvider; keys: Partial<Record<AiProvider, string[]>>; remove: Partial<Record<AiProvider, number[]>>; collaborativeReview: boolean; clear: AiProvider[] },
-): Promise<{ ok: true; preferred: AiProvider; collaborativeReview: boolean; configured: Record<AiProvider, boolean>; keyCounts: Record<AiProvider, number> } | { ok: false; error: string }> {
+): Promise<
+  | { ok: true; preferred: AiProvider; collaborativeReview: boolean; configured: Record<AiProvider, boolean>; keyCounts: Record<AiProvider, number>; keyChecks: { provider: AiProvider; status: "working" | "rate-limited" | "invalid" | "model-not-found" | "empty" | "unavailable"; model: string }[] }
+  | { ok: false; error: string }
+> {
   if (!(await isAdmin(sql, userId))) return { ok: false, error: "Only the owner can manage AI provider access." };
   { const gate = await requireDeskSession(sql, userId); if (!gate.ok) return gate; }
   try {
@@ -487,29 +490,32 @@ export async function saveAiProviderSettings(
       { ...current, preferred: input.preferred, collaborativeReview: input.collaborativeReview },
       input,
     );
+    const keyChecks: { provider: AiProvider; status: "working" | "rate-limited" | "invalid" | "model-not-found" | "empty" | "unavailable"; model: string }[] = [];
     for (const provider of AI_PROVIDERS) {
       for (const key of input.keys[provider] ?? []) {
+        if (key.trim().length < 8 || key.trim().length > 4096) {
+          return { ok: false, error: `${AI_PROVIDER_LABELS[provider]} key is too short or too long to test safely.` };
+        }
         try {
-          await probeAiProviderKey(provider, key);
+          const result = await probeAiProviderKey(provider, key);
+          keyChecks.push({ provider, status: "working", model: result.model });
         } catch (error) {
           const detail = error instanceof Error ? error.message : "";
-          const safe = /401|403/.test(detail)
-            ? "The provider rejected this key."
-            : /429|quota|rate limit/i.test(detail)
-              ? "The free limit blocked the test. Wait and try again."
-              : /CLOUDFLARE_ACCOUNT_ID/i.test(detail)
-                ? "Add CLOUDFLARE_ACCOUNT_ID in the server environment before saving a Cloudflare key."
-                : /400|404|model/i.test(detail)
-                  ? "This key did not open a model for the writer you selected. Choose the matching provider and test again. Each provider requires its own key type."
-                  : "The provider did not pass the connection test.";
-          return { ok: false, error: `${AI_PROVIDER_LABELS[provider]} was not saved. ${safe}` };
+          const status = /429|quota|rate limit/i.test(detail)
+            ? "rate-limited" as const
+            : /401|403/.test(detail)
+              ? "invalid" as const
+              : /400|404|422|model/i.test(detail)
+                ? "model-not-found" as const
+                : "unavailable" as const;
+          keyChecks.push({ provider, status, model: aiProviderConfiguredModel(provider) });
         }
       }
     }
     await sql`update settings set ai_provider_credentials = ${encryptAiCredentials(next)}, ai_preferred_provider = ${next.preferred} where id = 1`;
     const enabled = Object.entries(aiProviderStatus(next).configured).filter(([, configured]) => configured).map(([provider]) => provider).join(", ") || "AI unavailable";
     await auditAdminAction(sql, userId, recoveredUnreadableKeys ? "ai.providers.recover" : "ai.providers.update", "", `${recoveredUnreadableKeys ? "Unreadable key ring replaced; " : ""}Preferred ${next.preferred}; configured: ${enabled}`);
-    return { ok: true, ...aiProviderStatus(next) };
+    return { ok: true, ...aiProviderStatus(next), keyChecks };
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : "AI provider settings could not be saved." };
   }
@@ -519,11 +525,15 @@ export async function probeAiProviderKeyForOwner(
   sql: Sql,
   userId: string,
   input: { provider: AiProvider; apiKey?: string; savedIndex?: number; source?: "saved" | "host" },
-): Promise<{ ok: true; provider: AiProvider; latencyMs: number } | { ok: false; error: string }> {
-  if (!(await isAdmin(sql, userId))) return { ok: false, error: "Only the owner can test AI provider keys." };
+): Promise<
+  | { ok: true; provider: AiProvider; status: "working"; latencyMs: number; model: string }
+  | { ok: false; status: "empty" | "rate-limited" | "invalid" | "model-not-found" | "unavailable"; error: string; model: string }
+> {
+  const model = aiProviderConfiguredModel(input.provider);
+  if (!(await isAdmin(sql, userId))) return { ok: false, status: "unavailable", error: "Only the owner can test AI provider keys.", model };
   const gate = await requireDeskSession(sql, userId);
-  if (!gate.ok) return gate;
-  if (!AI_PROVIDERS.includes(input.provider)) return { ok: false, error: "Choose a supported AI provider." };
+  if (!gate.ok) return { ok: false, status: "unavailable", error: gate.error, model };
+  if (!AI_PROVIDERS.includes(input.provider)) return { ok: false, status: "unavailable", error: "Choose a supported AI provider.", model };
   let key = input.apiKey?.trim() ?? "";
   if (input.source === "host" && input.savedIndex !== undefined) {
     key = hostAiProviderKey(input.provider, input.savedIndex);
@@ -531,14 +541,23 @@ export async function probeAiProviderKeyForOwner(
     const credentials = await storedAiCredentials(sql);
     key = credentials.keys[input.provider]?.[input.savedIndex] ?? "";
   }
-  if (!key) return { ok: false, error: "That key is not available. Save it first or enter a staged key." };
+  if (!key) return { ok: false, status: "empty", error: "Not configured. Add your own provider key first.", model };
   try {
     const result = await probeAiProviderKey(input.provider, key);
     await auditAdminAction(sql, userId, "ai.provider.test", input.provider, `Connectivity test passed in ${result.latencyMs} ms`);
-    return { ok: true, provider: input.provider, latencyMs: result.latencyMs };
+    return { ok: true, provider: input.provider, status: "working", latencyMs: result.latencyMs, model: result.model };
   } catch (error) {
     const detail = error instanceof Error ? error.message : "";
-    const safeMessage = /CLOUDFLARE_ACCOUNT_ID/i.test(detail)
+    const status = /429|quota|rate limit/i.test(detail)
+      ? "rate-limited" as const
+      : /(?:401|403)/.test(detail)
+        ? "invalid" as const
+        : /(?:400|404|422)|model/i.test(detail)
+          ? "model-not-found" as const
+          : "unavailable" as const;
+    const safeMessage = /OLLAMA_BASE_URL/i.test(detail)
+      ? "Ollama needs OLLAMA_BASE_URL set to a reachable, secured server endpoint."
+      : /CLOUDFLARE_ACCOUNT_ID/i.test(detail)
       ? "Cloudflare needs CLOUDFLARE_ACCOUNT_ID set in the server environment."
       : /(?:401|403)/.test(detail)
         ? "The provider rejected this key or its model permission (HTTP 401/403). Check the key, account and model access."
@@ -548,7 +567,7 @@ export async function probeAiProviderKeyForOwner(
             ? "The provider rejected the request or model. Verify that the current model is enabled for this account."
             : "The provider did not complete the check. Verify network access and the provider's current API/model availability.";
     await auditAdminAction(sql, userId, "ai.provider.test.failed", input.provider, safeMessage);
-    return { ok: false, error: safeMessage };
+    return { ok: false, status, error: safeMessage, model: aiProviderConfiguredModel(input.provider) };
   }
 }
 
@@ -1104,12 +1123,17 @@ function normalizeLesson(raw: unknown, input: GenInput): LessonBody {
 function normalizeNotes(raw: unknown, input: GenInput): NotesBody {
   const rec = asRecord(raw);
   const full = input.depth !== "summary";
+  const draftFallback = provenanceOf(raw)?.mode === "local-template" || provenanceOf(raw)?.mode === "web-assisted-local";
   const vocab = Array.isArray(rec.vocabulary) ? rec.vocabulary : [];
   const sections = Array.isArray(rec.sections) ? rec.sections : [];
-  const practice = blockList(rec.tryThis, full ? 10 : 4, full ? 700 : 420);
-  const assignment = blockList(rec.assignment, full ? 5 : 3, 700);
   const topic = flattenTopicSelections(input.selectedTopics ?? [])[0];
   const focus = topic ? `${topic.topic} — ${topic.subtopic}` : input.substrand || input.strand;
+  const parentNames = new Set((input.selectedTopics ?? []).map((row) => row.topic.trim().toLowerCase()).filter(Boolean));
+  const selectedNames = (input.selectedTopics ?? []).flatMap((row) => row.subtopics.length ? row.subtopics.map((item) => item.title) : [row.topic]);
+  const requestedNames = [...new Set([...selectedNames, ...input.substrands, input.substrand].filter((item) => item && !parentNames.has(item.trim().toLowerCase())))];
+  const exerciseCount = full ? Math.max(1, requestedNames.length) * 12 : 4;
+  const practice = blockList(rec.tryThis, exerciseCount, full ? 900 : 420);
+  const assignment = blockList(rec.assignment, full ? 5 : 3, 700);
   const notes: NotesBody = {
     summary: textBlock(rec.summary, full ? 2400 : 800),
     objectives: list(rec.objectives, full ? 6 : 3, 220),
@@ -1124,7 +1148,7 @@ function normalizeNotes(raw: unknown, input: GenInput): NotesBody {
         heading: text(s.heading, 160) || "Notes",
         strand: text(s.strand, 120) || input.strand,
         substrand: text(s.substrand, 160) || text(s.heading, 160) || input.substrand,
-        categories: (Array.isArray(s.categories) ? s.categories : []).slice(0, 8).map((category) => {
+        categories: (Array.isArray(s.categories) ? s.categories : []).slice(0, 12).map((category) => {
           const row = asRecord(category);
           return { label: text(row.label, 80), content: text(row.content, full ? 1200 : 500) };
         }).filter((category) => category.label && category.content),
@@ -1132,12 +1156,18 @@ function normalizeNotes(raw: unknown, input: GenInput): NotesBody {
         examples: blockList(s.examples, full ? 4 : 2, full ? 1200 : 500),
       };
     }),
+    activities: list(rec.activities, 16, 900),
+    homework: blockList(rec.homework, 12, 700),
     tryThis: practice,
     assignment: full ? assignment : [],
-    answerKey: blockList(rec.answerKey, full ? 10 : 4, full ? 1800 : 1000),
+    answerKey: blockList(rec.answerKey, full ? exerciseCount : 4, full ? 1800 : 1000),
     answerKeyNote: text(rec.answerKeyNote, 600) || "Model solutions for the teacher. Check every figure, unit and example against the approved text before marking.",
     remember: list(rec.remember, full ? 12 : 4, 280),
     mistakes: blockList(rec.mistakes, full ? 10 : 2, 360),
+    mixedRevisionTest: (Array.isArray(rec.mixedRevisionTest) ? rec.mixedRevisionTest : []).slice(0, 40).map((item) => {
+      const row = asRecord(item);
+      return { question: text(row.question, 800), answer: text(row.answer, 1600), marking: text(row.marking, 1200) };
+    }).filter((item) => item.question && item.answer && item.marking),
   };
   const contents = (Array.isArray(rec.contents) ? rec.contents : []).slice(0, 16).map((item) => {
     const row = asRecord(item);
@@ -1148,11 +1178,8 @@ function normalizeNotes(raw: unknown, input: GenInput): NotesBody {
       page: Number.isFinite(page) && page > 0 ? Math.round(page) : 3,
     };
   }).filter((row) => row.substrand);
-  const selectedNames = (input.selectedTopics ?? []).flatMap((row) => row.subtopics.length ? row.subtopics.map((item) => item.title) : [row.topic]);
-  const parentNames = new Set((input.selectedTopics ?? []).map((row) => row.topic.trim().toLowerCase()).filter(Boolean));
-  const requestedNames = [...new Set([...selectedNames, ...input.substrands, input.substrand].filter((item) => item && !parentNames.has(item.trim().toLowerCase())))];
   const minimumSections = full ? Math.max(1, Math.min(12, requestedNames.length || 1)) : 1;
-  const minimumPractice = full ? 8 : 3;
+  const minimumPractice = full ? exerciseCount : 3;
   if (!contents.length) {
     const selected = (input.selectedTopics ?? []).flatMap((row) => row.subtopics.length ? row.subtopics.map((item) => ({ strand: row.strand || input.strand, substrand: item.title })) : [{ strand: row.strand || input.strand, substrand: row.topic }]);
     const fallback = [...selected, ...input.substrands.filter((item) => !parentNames.has(item.trim().toLowerCase())).map((substrand) => ({ strand: input.strand, substrand })), { strand: input.strand, substrand: input.substrand }]
@@ -1162,13 +1189,13 @@ function normalizeNotes(raw: unknown, input: GenInput): NotesBody {
   if (notes.summary.length < 40 || notes.sections.length < minimumSections) {
     throw new Error(`The generated notes for ${focus} are incomplete (${notes.sections.length} sections). Retry generation or contact the site owner.`);
   }
-  if (full && (notes.vocabulary.filter((item) => item.term && item.meaning).length < 6 || practice.length < 8 || practice.length > 10 || (notes.answerKey?.length ?? 0) !== practice.length || (notes.mistakes?.length ?? 0) < 4 || (notes.remember?.length ?? 0) < 4)) {
-    throw new Error(`Full notes for ${focus} must include vocabulary, eight to ten practice questions with matching answers, a recap and common mistakes. Retry generation.`);
+  if (full && !draftFallback && (notes.vocabulary.filter((item) => item.term && item.meaning).length < 8 || practice.length !== exerciseCount || (notes.answerKey?.length ?? 0) !== practice.length || (notes.mistakes?.length ?? 0) < 4 || (notes.remember?.length ?? 0) < 5 || (notes.mixedRevisionTest?.length ?? 0) < 6)) {
+    throw new Error(`Full notes for ${focus} must include vocabulary, twelve exercise questions per subtopic with worked answers, a mixed revision test, a recap and common mistakes. Retry generation.`);
   }
   if (full && (assignment.length < 3 || assignment.some((item) => practice.some((exercise) => item.toLowerCase() === exercise.toLowerCase())))) {
     throw new Error(`Full notes for ${focus} need at least three separate assignment tasks, distinct from the exercise. Retry generation.`);
   }
-  if (practice.length < minimumPractice || (notes.answerKey?.length ?? 0) !== practice.length || notes.sections.some((section) => (full ? (section.categories?.length ?? 0) < 4 && section.paragraphs.length < 2 : (section.categories?.length ?? 0) < 1 && section.paragraphs.length < 1) || section.examples.length < (full ? 2 : 1))) {
+  if (!draftFallback && (practice.length < minimumPractice || (notes.answerKey?.length ?? 0) !== practice.length || notes.sections.some((section) => (full ? (section.categories?.length ?? 0) < 10 : (section.categories?.length ?? 0) < 1 && section.paragraphs.length < 1) || section.examples.length < (full ? 4 : 1)))) {
     throw new Error(`Notes for ${focus} are missing explanations, examples, practice, or matching answers. Retry generation.`);
   }
   const polished = polishNotes(notes, focus);

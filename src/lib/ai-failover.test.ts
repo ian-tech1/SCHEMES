@@ -44,6 +44,19 @@ test("env status exposes names/counts only and flags Cloudflare account id", () 
   assert.ok(!JSON.stringify(status).includes("secret-value"));
 });
 
+test("deployment health inventory includes free-tier providers and keyless Ollama endpoint", () => {
+  const status = providerEnvStatus({
+    GEMINI_API_KEY: "gemini-secret",
+    MISTRAL_API_KEY: "mistral-secret",
+    OLLAMA_BASE_URL: "http://ollama.internal:11434",
+  });
+  assert.equal(status.find((item) => item.provider === "gemini")?.keyCount, 1);
+  assert.equal(status.find((item) => item.provider === "mistral")?.keyCount, 1);
+  assert.equal(status.find((item) => item.provider === "ollama")?.configured, true);
+  assert.equal(status.find((item) => item.provider === "ollama")?.keyCount, 1);
+  assert.doesNotMatch(JSON.stringify(status), /gemini-secret|mistral-secret/);
+});
+
 test("failure classification drives cooldowns", () => {
   assert.equal(classifyAiFailure("HTTP 429 quota exceeded"), "quota");
   assert.equal(classifyAiFailure("401 invalid api key"), "auth");
@@ -68,7 +81,7 @@ test("preferred first, tail rotates, budget caps attempts then local fallback", 
   const ordered = orderSlots(slots, health, { preferred: "manus", rotation: 1 });
   assert.equal(ordered[0].provider, "manus");
   assert.notEqual(ordered[1].provider, "groq");
-  assert.equal(shouldUseLocalFallback(6, 0), true);
+  assert.equal(shouldUseLocalFallback(48, 0), true);
   assert.equal(shouldUseLocalFallback(1, 91_000), true);
   assert.equal(shouldUseLocalFallback(1, 1_000), false);
   assert.equal(attemptTimeout({ maxAttempts: 6, maxTotalMs: 90_000, perAttemptMs: 45_000 }, 80_000), 10_000);

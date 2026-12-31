@@ -11,6 +11,7 @@ import { strandsFor } from "@/lib/curriculum";
 import { designFor, subStrandTitle } from "@/lib/kicd";
 import { subjectsForPathway } from "@/lib/secondary-quality";
 import { DEFAULT_SCHEME_COLUMNS } from "@/lib/scheme-format";
+import { AI_PRACTICE_NOTICE, LICENSED_PAPERS, OFFICIAL_KNEC_RESOURCES, PRACTICE_YEAR_NOTICE } from "@/lib/past-paper-resources";
 
 export const Route = createFileRoute("/past-papers")({
   head: () => ({
@@ -25,16 +26,11 @@ export const Route = createFileRoute("/past-papers")({
 
 const CURRENT_YEAR = new Date().getFullYear(); const PAPER_YEARS = Array.from({ length: CURRENT_YEAR - 1999 }, (_, index) => CURRENT_YEAR - index); const BRAIN_SKILLS = [   "Balanced brain skills — recall, understanding, application, analysis and evaluation",   "Recall and understanding",   "Application and problem solving",   "Analysis, reasoning and evaluation",   "Creative, practical and communication skills", ];
 
-const OFFICIAL = [
-  { label: "KNEC KJSEA regulations", href: "https://www.knec.ac.ke/wp-content/uploads/2026/02/KJSEA-REGULATIONS.pdf" },
-  { label: "KNEC home", href: "https://www.knec.ac.ke/" },
-];
-
 function kjseaNote(seriesId: string, grade: string, subject: string, year: number) {
   if (seriesId === "junior" && grade === "Grade 9" && subject.toLowerCase().includes("math") && year >= 2025) {
-    return `${year} Grade 9 Mathematics uses the KJSEA layout: Section A has 20 multiple-choice items and Section B has questions 21–40 in five tasks. 100 marks, 2 hours. It is school practice, not an official paper.`;
+    return `AI practice layout reference only: the Grade 9 Mathematics template uses Section A (20 multiple-choice items) and Section B (20 structured items). Choosing ${year} does not select a real KNEC paper.`;
   }
-  return `A ${year} ${subject} practice paper, with a context, parts, marks and a marking guide. It follows the habits of that year's series. It is not an official KNEC paper.`;
+  return `AI-generated ${subject} practice. ${year} is a style reference only; it is not an official KNEC paper or a claim that a paper from that year is available.`;
 }
 
 function currentTerm() {
@@ -133,7 +129,7 @@ function PastPapersBody() {
       questionDifficulty: "balanced",
       assessmentMode: kjsea ? "kjsea-format" : "practice",
       depth: "full",
-      teacherGuidance: `${series.guidance} Set this as a ${paperYear} ${series.label} practice paper. Use the KNEC paper habits of that year. Brain skills focus: ${brainSkill}. Generate every question originally for this paper; do not copy, reproduce or closely paraphrase any KNEC or past-paper question, and do not claim KNEC issued it. Include a complete marking scheme that awards every mark, gives acceptable alternative answers and method marks, and maps each item to its brain skill in the table of specification.`,
+      teacherGuidance: `${series.guidance} Set this as an AI-written ${series.label} practice paper using ${paperYear} only as a style reference, not as a source paper. Brain skills focus: ${brainSkill}. Generate every question originally for this paper; do not copy, reproduce or closely paraphrase any KNEC or past-paper question, and do not claim KNEC issued it. Include a complete marking scheme that awards every mark, gives acceptable alternative answers and method marks, and maps each item to its brain skill in the table of specification.`,
       columns: DEFAULT_SCHEME_COLUMNS,
       textbooks: [],
       lessonMinutes: 40,
@@ -202,7 +198,7 @@ function PastPapersBody() {
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Practice papers" description="Manus AI writes a school practice paper in the shape teachers use for KPSEA, KJSEA and KCSE preparation, then saves the learner PDF and the teacher marking PDF on this phone. These are not official KNEC papers and they are not copies of a live paper." />
+      <PageHeader title={AI_PRACTICE_NOTICE} description={`Create original AI-written classroom practice for KPSEA, KJSEA and KCSE preparation. ${PRACTICE_YEAR_NOTICE} AI papers do not reproduce live papers.`} />
       <div className="grid gap-3 sm:grid-cols-2" role="group" aria-label="Practice paper series">
         {PRACTICE_SERIES.map((item) => (
           <button key={item.id} type="button" aria-pressed={seriesId === item.id} className={`rounded-2xl border p-4 text-left ${seriesId === item.id ? "border-leaf bg-leaf/10" : "border-line bg-card"}`} onClick={() => chooseSeries(item.id)}>
@@ -212,7 +208,7 @@ function PastPapersBody() {
         ))}
       </div>
       <Panel className="space-y-3">
-        <h2 className="font-display text-2xl">Write and save</h2>
+        <h2 className="font-display text-2xl">Write an AI practice paper</h2>
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="text-sm font-semibold">Grade
             <select className={`${fieldClass} mt-1`} value={grade} onChange={(event) => {
@@ -225,8 +221,9 @@ function PastPapersBody() {
           <label className="text-sm font-semibold">Learning area
             <select className={`${fieldClass} mt-1`} value={subject} onChange={(event) => setSubject(event.target.value)}>{subjects.map((item) => <option key={item}>{item}</option>)}</select>
           </label>
-          <label className="text-sm font-semibold">KNEC paper year (current or any previous year)
+          <label className="text-sm font-semibold">Practice style reference year (not an official paper)
             <select className={`${fieldClass} mt-1`} value={paperYear} onChange={(event) => setPaperYear(Number(event.target.value))}>{PAPER_YEARS.map((item) => <option key={item} value={item}>{item}{item === 2026 ? " — KJSEA / current" : ""}</option>)}</select>
+            <span className="mt-1 block max-w-md text-xs font-normal text-ink/65">{PRACTICE_YEAR_NOTICE}</span>
           </label>
           <label className="text-sm font-semibold">Brain skills focus<select className={`${fieldClass} mt-1`} value={brainSkill} onChange={(event) => setBrainSkill(event.target.value)}>{BRAIN_SKILLS.map((item) => <option key={item}>{item}</option>)}</select></label>{series.level === "senior" ? <label className="text-sm font-semibold">Pathway
             <select className={`${fieldClass} mt-1`} value={pathway} onChange={(event) => {
@@ -237,7 +234,7 @@ function PastPapersBody() {
             }}><option>STEM</option><option>Social Sciences</option><option>Arts and Sports Science</option></select>
           </label> : null}
         </div>
-        <p className="text-sm text-ink/70">{kjseaNote(series.id, grade, subject, paperYear)}</p>
+        <p className="rounded-lg bg-gold/15 p-3 text-sm text-ink/80">{kjseaNote(series.id, grade, subject, paperYear)}</p>
         {!ready ? <p className="rounded-lg bg-gold/15 p-3 text-sm">Add your name, school and phone on your profile before the first paper. <Link to="/profile" className="font-semibold text-leaf underline">Open profile</Link></p> : null}
         <button type="button" className={buttonClass("leaf")} disabled={!!busy || !ready} aria-busy={Boolean(busy)} onClick={() => void writeAndSave().catch((error: unknown) => { toast.error(error instanceof Error ? error.message : "The paper could not be saved."); setBusy(""); })}>{busy || "Write and save both PDFs"}</button>
         <p className="text-xs text-ink/65">The files land in your phone’s downloads. The same paper stays in your library if you need it again. A teacher still checks every mark against the current KICD design.</p>
@@ -254,8 +251,31 @@ function PastPapersBody() {
             "A clear line that the paper was not issued by KNEC.",
           ].map((item) => <li key={item} className="rounded-lg bg-paper px-3 py-2">{item}</li>)}
         </ul>
-        <p className="text-xs text-ink/65">Official rules stay on KNEC. {OFFICIAL.map((item) => item.label).join(" · ")} can be opened if you need the current regulations. This site does not sell or redistribute a live KNEC paper.</p>
       </Panel>
+      <Panel className="space-y-3">
+        <h2 className="font-display text-2xl">Official KNEC resources</h2>
+        <p className="text-sm text-ink/75">These links go only to KNEC’s official downloads hub. KNEC does not publicly list real past papers there; no year selector on this page provides one.</p>
+        <ul className="grid gap-3 sm:grid-cols-2">
+          {OFFICIAL_KNEC_RESOURCES.map((resource) => (
+            <li key={resource.id} className="rounded-xl border border-line bg-paper p-4">
+              <a className="font-semibold text-leaf underline" href={resource.href} target="_blank" rel="noreferrer">{resource.label}</a>
+              <p className="mt-1 text-sm text-ink/75">{resource.description}</p>
+              <p className="mt-2 text-xs text-ink/60">Source: {resource.source}</p>
+            </li>
+          ))}
+        </ul>
+      </Panel>
+      {LICENSED_PAPERS.length ? <Panel className="space-y-3">
+        <h2 className="font-display text-2xl">Licensed papers</h2>
+        <p className="text-sm text-ink/75">Only verified licensed copies appear here, with the source and licence shown on each resource.</p>
+        <ul className="grid gap-3 sm:grid-cols-2">{LICENSED_PAPERS.map((paper) => (
+          <li key={paper.id} className="rounded-xl border border-line bg-paper p-4">
+            <a className="font-semibold text-leaf underline" href={paper.href} target="_blank" rel="noreferrer">{paper.title}</a>
+            <p className="mt-1 text-sm">{paper.exam} {paper.year} · {paper.subject}</p>
+            <p className="mt-2 text-xs text-ink/60">Source: {paper.source} · Licence: {paper.license}</p>
+          </li>
+        ))}</ul>
+      </Panel> : null}
     </div>
   );
 }

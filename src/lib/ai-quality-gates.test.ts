@@ -45,6 +45,36 @@ test("full-note gate rejects outlines and incomplete answers", () => {
   assert.equal(audit.gates.find((gate) => gate.name === "Worked practice and answer key")?.passed, false);
 });
 
+test("full-note gate accepts textbook-depth subtopic coverage with worked examples and complete keys", () => {
+  const categories = [
+    { label: "Learning outcomes", content: "Learners compare and calculate equivalent fractions." },
+    { label: "Prerequisite", content: "Recall numerator, denominator, multiplication facts and equivalent fractions." },
+    { label: "Definitions", content: "Equivalent fractions name the same part of a whole." },
+    { label: "Why the method works", content: "Multiplying numerator and denominator by the same non-zero value preserves the ratio." },
+    { label: "Rules and steps", content: "Find a common denominator, convert both fractions, then add numerators." },
+    { label: "Representations", content: "Draw two equal-length bars divided into eighths to compare the parts." },
+    { label: "Applications", content: "A market trader combines measured quantities of flour." },
+    { label: "Common errors", content: "Do not add denominators; explain why their common unit must be retained." },
+    { label: "Guided practice", content: "Model one problem, then let pairs solve a similar one and compare steps." },
+    { label: "Formula and rule summary", content: "For equal denominators, add numerators and retain the denominator." },
+  ];
+  const answer = (index: number, context: string) => `Step 1: Rewrite ${context} ${index + 1} with denominator 8. Step 2: Add numerators for ${context} ${index + 1}. Answer: ${index + 2}/8. Check: simplify ${context} result ${index + 1} and compare with its original fractions.`;
+  const value = {
+    summary: "Equivalent fractions represent the same amount using different numerator and denominator pairs.",
+    prerequisite: "Learners can identify numerator and denominator and recall multiplication facts.",
+    vocabulary: Array.from({ length: 8 }, (_, index) => ({ term: `term ${index + 1}`, meaning: `A clear mathematical definition number ${index + 1}.` })),
+    sections: [{ heading: "Adding fractions", categories, paragraphs: [], examples: Array.from({ length: 4 }, (_, index) => answer(index, "worked example")) }],
+    tryThis: Array.from({ length: 12 }, (_, index) => `Add the fraction pair in practice item ${index + 1}.`),
+    answerKey: Array.from({ length: 12 }, (_, index) => answer(index, "exercise item")),
+    assignment: ["Compare two fractions with a diagram.", "Create a market quantity addition problem.", "Explain why denominators are not added."],
+    mistakes: ["Adding denominators; use a common unit.", "Skipping conversion; convert before adding.", "Ignoring simplification; reduce the result.", "Dropping units; state the whole being divided."],
+    remember: ["Find a common denominator.", "Convert each numerator.", "Add numerators only.", "Check the result.", "Simplify where possible."],
+    mixedRevisionTest: Array.from({ length: 6 }, (_, index) => ({ question: `Revision item ${index + 1}`, answer: `Worked response ${index + 1}`, marking: `Award one mark for method in revision item ${index + 1} and one for its result.` })),
+  };
+  const audit = auditAiDocument(brief({ depth: "full" }), value);
+  assert.equal(audit.passed, true, audit.gates.filter((gate) => !gate.passed).map((gate) => `${gate.name}: ${gate.detail}`).join("; "));
+});
+
 test("KJSEA-format practice is checked for the 2026 paper layout and 100 marks, not official status", () => {
   const sectionB = [4, 4, 4, 4, 4, 4, 3, 3, 5, 5, 5, 4, 4, 4, 4, 4, 4, 3, 4, 4];
   const questions = [
@@ -59,7 +89,7 @@ test("quality gates reject invented official approval and unfinished templates",
   const bad = { ...shortNotes, answerKey: ["A", "B", "C"], summary: "This is an official KNEC paper. Insert answer here." };
   const audit = auditAiDocument(brief({}), bad);
   assert.equal(audit.gates.find((gate) => gate.name === "Official-source honesty")?.passed, false);
-  assert.equal(audit.gates.find((gate) => gate.name === "No template placeholders")?.passed, false);
+  assert.equal(audit.gates.find((gate) => gate.name === "No template placeholders or filler")?.passed, false);
 });
 
 test("truthful non-official disclaimers pass while positive approval claims remain blocked", () => {

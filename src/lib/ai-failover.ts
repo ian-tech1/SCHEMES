@@ -123,8 +123,8 @@ export type GenerationBudget = {
 };
 
 export const DEFAULT_BUDGET: GenerationBudget = {
-  // 28 providers x up to 12 keys must never mean hundreds of 50s calls.
-  maxAttempts: 6,
+  // Every configured provider can be tried; the wall-clock budget remains the hard cap.
+  maxAttempts: 48,
   maxTotalMs: 90_000,
   perAttemptMs: 45_000,
 };

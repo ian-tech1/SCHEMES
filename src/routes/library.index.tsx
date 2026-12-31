@@ -15,7 +15,7 @@ import {
 } from "@/lib/cbe.functions";
 import type { DocKind, DocMeta, ProgressSummary, SavedFilter } from "@/lib/cbe-types";
 import { ALL_BANDS, LEVELS, TERMS, bandOf, gradesFor, subjectsFor } from "@/lib/curriculum";
-import { downloadPack, toExportDoc, type PackFormat } from "@/lib/export-docs";
+import { downloadDocument, downloadPack, toExportDoc, type PackFormat } from "@/lib/export-docs";
 
 export const Route = createFileRoute("/library/")({ component: LibraryBody });
 
@@ -166,6 +166,8 @@ function LibraryBody() {
     });
     return rows;
   }, [ascending, band, grade, kind, level, normalizedDocs, onlyFavorite, onlyLocked, onlyUnlocked, query, sort, subject, term, year]);
+  const selectedDocs = useMemo(() => (docs ?? []).filter((doc) => selected.has(doc.id)), [docs, selected]);
+  const selectedDownloadable = useMemo(() => selectedDocs.filter((doc) => doc.unlocked), [selectedDocs]);
 
   const groups = useMemo<Group[]>(() => {
     const map = new Map<string, Group>();
@@ -216,6 +218,46 @@ function LibraryBody() {
     setPacking(`0 / ${ready.length}`);
     try { const loaded = []; for (const meta of ready) { const result = await getDocument({ data: meta.id }); if (result.ok) loaded.push(toExportDoc(result.doc)); } if (!loaded.length) throw new Error("Those files could not be opened."); await downloadPack(loaded, packFormat, `${packTerm}-${packYear}-IAN-TECH`, (done, total) => setPacking(`${done} / ${total}`)); toast.success(`${loaded.length} file(s) zipped for ${packTerm} ${packYear}.`); } catch (err) { toast.error(err instanceof Error ? err.message : "The pack could not be built."); } setPacking("");
   }
+  async function downloadSelected() {
+    if (!selectedDownloadable.length) {
+      toast.error("No selected files are unlocked for download.");
+      return;
+    }
+    setPacking(`0 / ${selectedDownloadable.length}`);
+    try {
+      const loaded = [];
+      for (const meta of selectedDownloadable) {
+        const result = await getDocument({ data: meta.id });
+        if (!result.ok) throw new Error(result.error);
+        if (result.doc.redacted) continue;
+        loaded.push(toExportDoc(result.doc));
+        setPacking(`${loaded.length} / ${selectedDownloadable.length}`);
+      }
+      if (!loaded.length) throw new Error("The selected files could not be opened.");
+      await downloadPack(loaded, packFormat, "selected-IAN-TECH-files", (done, total) => setPacking(`${done} / ${total}`));
+      const skipped = selectedDocs.length - loaded.length;
+      toast.success(`${loaded.length} selected file(s) downloaded${skipped ? `; ${skipped} locked file(s) skipped` : ""}.`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "The selected files could not be downloaded.");
+    } finally {
+      setPacking("");
+    }
+  }
+  async function downloadOne(doc: DocMeta, format: "pdf" | "docx") {
+    if (!doc.unlocked) {
+      toast.error("Unlock this file before downloading it.");
+      return;
+    }
+    try {
+      const result = await getDocument({ data: doc.id });
+      if (!result.ok) throw new Error(result.error);
+      if (result.doc.redacted) throw new Error("Unlock this file before downloading it.");
+      await downloadDocument(toExportDoc(result.doc), format);
+      toast.success(`${format === "pdf" ? "PDF" : "Word"} downloaded.`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "This file could not be downloaded.");
+    }
+  }
   async function saveSearch() {
     const label = window.prompt("Give this search a short name");
     if (!label?.trim()) return;
@@ -229,7 +271,7 @@ function LibraryBody() {
       <input type="checkbox" className="mt-4 size-5 shrink-0 accent-[var(--color-leaf)]" checked={selected.has(doc.id)} onChange={() => setSelected((old) => { const next = new Set(old); if (next.has(doc.id)) next.delete(doc.id); else next.add(doc.id); return next; })} aria-label={`Select ${doc.title}`} />
       <div className="min-w-0 flex-1 rounded-xl border border-line bg-card p-3 hover:border-leaf">
         <div className="flex flex-wrap items-start justify-between gap-2"><Link to="/library/$id" params={{ id: String(doc.id) }} onClick={() => recordOpen(doc)} className="min-w-0 flex-1"><p className="flex flex-wrap items-center gap-2 font-semibold text-ink"><span className={`rounded-full px-2 py-1 text-xs ${KIND_STYLE[doc.kind]}`}>{KIND_LABEL[doc.kind]}</span>{doc.title}</p><p className="mt-1 text-sm text-ink/70">{doc.grade} · {doc.subject} · {doc.term} · Weeks {doc.weekFrom}–{doc.weekTo}</p></Link><button type="button" className="grid min-h-11 min-w-11 place-items-center rounded-xl text-ink/70 hover:bg-paper" onClick={() => void toggleStar(doc)} aria-label={doc.favorite ? `Remove ${doc.title} from favourites` : `Add ${doc.title} to favourites`}><Star className={`size-5 ${doc.favorite ? "fill-gold text-gold" : ""}`} /></button></div>
-        <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-ink/70"><span>{dateLabel(doc.createdAt)}</span><span className={doc.unlocked ? "font-semibold text-leaf" : "font-semibold text-clay"}>{doc.unlocked ? "Unlocked" : "Pay to download"}</span>{summary?.total ? <span>{summary.taught} of {summary.total} taught</span> : null}<span className="ml-auto flex flex-wrap gap-1"><Link to="/library/$id" params={{ id: String(doc.id) }} onClick={() => recordOpen(doc)} className="rounded-lg px-2 py-1 font-semibold text-leaf hover:bg-paper">Open</Link><Link to="/generate" search={{ from: String(doc.id) }} className="rounded-lg px-2 py-1 font-semibold text-leaf hover:bg-paper">Duplicate / again</Link><button type="button" className="rounded-lg px-2 py-1 font-semibold text-clay hover:bg-paper" onClick={() => setConfirming({ ids: [doc.id], label: doc.title })}>Delete</button></span></div>
+        <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-ink/70"><span>{dateLabel(doc.createdAt)}</span><span className={doc.unlocked ? "font-semibold text-leaf" : "font-semibold text-clay"}>{doc.unlocked ? "Unlocked" : "Pay to download"}</span>{summary?.total ? <span>{summary.taught} of {summary.total} taught</span> : null}<span className="ml-auto flex flex-wrap gap-1"><Link to="/library/$id" params={{ id: String(doc.id) }} onClick={() => recordOpen(doc)} className="rounded-lg px-2 py-1 font-semibold text-leaf hover:bg-paper">Open</Link><button type="button" className="min-h-11 rounded-lg px-2 py-1 font-semibold text-leaf hover:bg-paper disabled:opacity-50" disabled={!doc.unlocked} onClick={() => void downloadOne(doc, "docx")} aria-label={`Download ${doc.title} as Word`}>Word</button><button type="button" className="min-h-11 rounded-lg px-2 py-1 font-semibold text-leaf hover:bg-paper disabled:opacity-50" disabled={!doc.unlocked} onClick={() => void downloadOne(doc, "pdf")} aria-label={`Download ${doc.title} as PDF`}>PDF</button><Link to="/generate" search={{ from: String(doc.id) }} className="min-h-11 rounded-lg px-2 py-1 font-semibold text-leaf hover:bg-paper">Duplicate / again</Link><button type="button" className="min-h-11 rounded-lg px-2 py-1 font-semibold text-clay hover:bg-paper" onClick={() => setConfirming({ ids: [doc.id], label: doc.title })}>Delete</button></span></div>
       </div>
     </li>;
   };
@@ -243,7 +285,19 @@ function LibraryBody() {
     <div className="flex flex-wrap items-center justify-between gap-2"><div className="flex items-center gap-1 rounded-xl border border-line bg-card p-1" aria-label="Library view mode"><button className={`${view === "folders" ? "bg-leaf text-paper" : "text-ink"} min-h-11 rounded-xl px-3`} onClick={() => setView("folders")} aria-pressed={view === "folders"}><Folder className="inline size-4" /> Folders</button><button className={`${view === "list" ? "bg-leaf text-paper" : "text-ink"} min-h-11 rounded-xl px-3`} onClick={() => setView("list")} aria-pressed={view === "list"}><List className="inline size-4" /> List</button><button className={`${view === "grid" ? "bg-leaf text-paper" : "text-ink"} min-h-11 rounded-xl px-3`} onClick={() => setView("grid")} aria-pressed={view === "grid"}><Grid2X2 className="inline size-4" /> Grid</button></div><button type="button" className={buttonClass("ghost")} onClick={() => setMobileFilters((open) => !open)} aria-expanded={mobileFilters} aria-controls="library-filters">{mobileFilters ? "Hide filters" : "Show filters"}</button></div>
     <div id="library-filters" className={`${mobileFilters ? "block" : "hidden md:block"}`}><Panel className="space-y-3 md:sticky md:top-3"><div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4"><label className="relative sm:col-span-2"><span className="sr-only">Search the library</span><Search className="absolute left-3 top-3.5 size-5 text-ink/70" /><input ref={searchRef} className={`${fieldClass} pl-10`} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search title, learning area, strand, term or grade" aria-label="Search the library" /><span className="absolute right-3 top-3 text-xs text-ink/60">/</span></label><select className={fieldClass} value={sort} onChange={(event) => setSort(event.target.value as Sort)} aria-label="Sort">{SORTS.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select><button type="button" className={buttonClass("ghost")} onClick={() => setAscending((value) => !value)} aria-label="Toggle sort direction">{ascending ? "Ascending ↑" : "Descending ↓"}</button></div><div className="flex flex-wrap gap-1">{KINDS.map((item) => <button key={item.id} type="button" className={`min-h-11 rounded-full px-3 ${kind === item.id ? "bg-leaf text-paper" : "border border-line text-ink/80"}`} onClick={() => setKind(item.id)} aria-pressed={kind === item.id}>{item.label} <span className="opacity-70">{(docs ?? []).filter((doc) => item.id === "all" || doc.kind === item.id).length}</span></button>)}</div><div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4"><select className={fieldClass} value={level} onChange={(event) => { setLevel(event.target.value); setBand("all"); setGrade("all"); setSubject("all"); }} aria-label="Level"><option value="all">All levels</option>{levels.map((item) => <option key={item} value={item}>{labelForLevel(item)}</option>)}</select><select className={fieldClass} value={band} onChange={(event) => { setBand(event.target.value); setGrade("all"); }} aria-label="School band"><option value="all">All bands</option>{ALL_BANDS.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select><select className={fieldClass} value={grade} onChange={(event) => setGrade(event.target.value)} aria-label="Grade"><option value="all">All grades</option>{grades.map((item) => <option key={item}>{item}</option>)}</select><select className={fieldClass} value={subject} onChange={(event) => setSubject(event.target.value)} aria-label="Learning area"><option value="all">All learning areas</option>{subjects.map((item) => <option key={item}>{item}</option>)}</select><select className={fieldClass} value={term} onChange={(event) => setTerm(event.target.value)} aria-label="Term"><option value="all">All terms</option>{TERMS.map((item) => <option key={item}>{item}</option>)}</select><select className={fieldClass} value={year} onChange={(event) => setYear(event.target.value)} aria-label="Year"><option value="all">All years</option>{years.map((item) => <option key={item}>{item}</option>)}</select></div><div className="flex flex-wrap gap-2"><button type="button" className={buttonClass(onlyFavorite ? "ink" : "ghost")} onClick={() => setOnlyFavorite((value) => !value)} aria-pressed={onlyFavorite}><Star className="size-4" />Only favourites</button><button type="button" className={buttonClass(onlyLocked ? "ink" : "ghost")} onClick={() => setOnlyLocked((value) => !value)} aria-pressed={onlyLocked}>Only needing payment</button><button type="button" className={buttonClass(onlyUnlocked ? "ink" : "ghost")} onClick={() => setOnlyUnlocked((value) => !value)} aria-pressed={onlyUnlocked}>Only unlocked</button><button type="button" className={buttonClass("ghost")} onClick={clearFilters}>Clear filters</button><button type="button" className={buttonClass("leaf")} onClick={() => void saveSearch()}>Save this search</button><span className="self-center text-sm text-ink/70">{filtered.length} of {(docs ?? []).length} files</span><span className="text-sm text-ink/70">{activeChips.length ? `Filters: ${filterSummary}` : "No active filters"}</span><span className="sr-only" role="status" aria-live="polite">Showing {filtered.length} of {(docs ?? []).length} files. {filterSummary}.</span></div>{activeChips.length ? <div className="flex flex-wrap gap-1">{activeChips.map(([name, value, remove]) => <button key={`${name}-${value}`} type="button" className="inline-flex min-h-11 items-center gap-1 rounded-full border border-line bg-paper px-3 text-sm" onClick={remove}>{name}: {value}<X className="size-4" /></button>)}</div> : null}</Panel></div>
     {saved.length ? <div className="flex flex-wrap items-center gap-2"><span className="text-sm font-semibold">Saved searches:</span>{saved.map((item) => <span key={item.id} className="inline-flex items-center rounded-full border border-line bg-card"><button type="button" className="min-h-11 px-3 text-sm font-semibold" onClick={() => applySaved(item)}>{item.label}</button><button type="button" className="grid min-h-11 min-w-11 place-items-center text-ink/70" onClick={() => void removeSavedFilter({ data: item.id }).then(() => setSaved((items) => items.filter((entry) => entry.id !== item.id))).catch(() => toast.error("That saved search could not be removed."))} aria-label={`Remove saved search ${item.label}`}><X className="size-4" /></button></span>)}</div> : null}
-    {selected.size ? <Panel className="flex flex-wrap items-center gap-2 border-leaf"><strong>{selected.size} selected</strong><button type="button" className={buttonClass("leaf")} onClick={() => setPackOpen(true)}>Download pack</button><button type="button" className={buttonClass("ghost")} onClick={async () => { for (const id of selected) await setFavorite({ data: { id, favorite: true } }); setDocs((items) => items?.map((doc) => selected.has(doc.id) ? { ...doc, favorite: true } : doc) ?? null); setSelected(new Set()); toast.success("Selected files marked favourite."); }}>Mark favourite</button><button type="button" className={buttonClass("clay")} onClick={() => setConfirming({ ids: [...selected], label: `${selected.size} selected files` })}>Delete selected</button><button type="button" className={buttonClass("ghost")} onClick={() => setSelected(new Set())}>Clear selection</button></Panel> : null}
+    {filtered.length ? <div className="flex flex-wrap items-center gap-2">
+      <button type="button" className={buttonClass("ghost")} onClick={() => setSelected((items) => new Set([...items, ...filtered.map((doc) => doc.id)]))}>Select all {filtered.length} shown</button>
+      <button type="button" className={buttonClass("ghost")} onClick={() => setSelected(new Set())}>Select none</button>
+    </div> : null}
+    {selected.size ? <Panel className="flex flex-wrap items-center gap-2 border-leaf" aria-label="Selected library downloads">
+      <strong>{selected.size} selected</strong>
+      <span className="text-sm text-ink/70">{selectedDownloadable.length} unlocked · {selected.size - selectedDownloadable.length} locked</span>
+      <label className="text-sm font-semibold">Format<select className={`${fieldClass} mt-1`} value={packFormat} onChange={(event) => setPackFormat(event.target.value as PackFormat)} aria-label="Selected download format"><option value="pdf">PDF</option><option value="docx">Word</option><option value="both">PDF and Word</option></select></label>
+      <button type="button" className={buttonClass("leaf")} disabled={Boolean(packing) || !selectedDownloadable.length} onClick={() => void downloadSelected()}>{packing ? `Preparing ${packing}…` : `Download ${selectedDownloadable.length} selected`}</button>
+      <button type="button" className={buttonClass("ghost")} onClick={async () => { for (const id of selected) await setFavorite({ data: { id, favorite: true } }); setDocs((items) => items?.map((doc) => selected.has(doc.id) ? { ...doc, favorite: true } : doc) ?? null); setSelected(new Set()); toast.success("Selected files marked favourite."); }}>Mark favourite</button>
+      <button type="button" className={buttonClass("clay")} onClick={() => setConfirming({ ids: [...selected], label: `${selected.size} selected files` })}>Delete selected</button>
+      <button type="button" className={buttonClass("ghost")} onClick={() => setSelected(new Set())}>Clear selection</button>
+    </Panel> : null}
     {docs === null ? <LoadingState label="Opening your library…" /> : null}{docs && !filtered.length ? <EmptyState>{onlyFavorite ? "No favourite files yet. Open a file and tap the star." : "Nothing matches these filters. Clear a filter or write a new resource."}</EmptyState> : null}
     {view === "folders" ? <div className="space-y-2">{groups.map((group) => { const open = expanded.has(group.key); const payment = group.docs.filter((doc) => !doc.unlocked).length; return <section key={group.key} className="rounded-xl border border-line bg-card"><button type="button" className="flex min-h-14 w-full items-center gap-2 px-4 text-left" onClick={() => setExpanded((old) => { const next = new Set(old); if (open) next.delete(group.key); else next.add(group.key); return next; })} aria-expanded={open}><span>{open ? <ChevronDown className="size-5" /> : <ChevronRight className="size-5" />}</span><span className="min-w-0 flex-1"><span className="block text-sm text-ink/70">{labelForLevel(group.level)}{group.band ? ` · ${group.band}` : ""} · {group.grade}</span><span className="block font-semibold">{group.subject}</span></span><span className="text-right text-sm text-ink/70">{group.docs.length} files{payment ? `, ${payment} need payment` : ""}</span></button>{open ? <ul className="space-y-2 border-t border-line p-3">{group.docs.map(row)}</ul> : null}</section>; })}</div> : <ul className={view === "grid" ? "grid gap-2 sm:grid-cols-2" : "space-y-2"}>{filtered.map(row)}</ul>}
     {view === "folders" && groups.length ? <div className="flex gap-2"><button type="button" className={buttonClass("ghost")} onClick={() => setExpanded(new Set(groups.map((group) => group.key)))}>Expand all</button><button type="button" className={buttonClass("ghost")} onClick={() => setExpanded(new Set())}>Collapse all</button></div> : null}

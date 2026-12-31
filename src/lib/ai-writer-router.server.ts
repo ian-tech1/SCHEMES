@@ -15,17 +15,30 @@
  *   return result.text; // result.source: "ai" | "local", result.provider?
  */
 import {
-  attemptTimeout, DEFAULT_BUDGET, failoverSummary, orderSlots, recordFailure,
+  attemptTimeout, classifyAiFailure, COOLDOWN_MS, DEFAULT_BUDGET, failoverSummary, orderSlots, recordFailure,
   recordSuccess, shouldUseLocalFallback,
   type GenerationBudget, type ProviderSlot, type SlotHealth,
 } from "./ai-failover.ts";
 import { hostEnvKeyRing, mergeKeyRings, providerEnvStatus } from "./ai-provider-env.ts";
+import { createHash } from "node:crypto";
 
-// Per-instance health: a cooled slot is skipped on this instance until its
-// cooldown ends. DB persistence is optional later; correctness (budget +
-// local fallback) does not depend on it.
+// These hashes let health checks and generation share per-key cooldowns
+// without retaining or exposing credential values.
 const health = new Map<string, SlotHealth>();
-let rotationCounter = 0;
+const keyCooldowns = new Map<string, number>();
+
+function keyHealthId(provider: string, key: string): string {
+  return `${provider}:${createHash("sha256").update(key).digest("hex")}`;
+}
+
+export function recordProviderProbe(provider: string, key: string, error?: string, now = Date.now()): void {
+  const id = keyHealthId(provider, key);
+  if (!error) {
+    keyCooldowns.delete(id);
+    return;
+  }
+  keyCooldowns.set(id, now + COOLDOWN_MS[classifyAiFailure(error)]);
+}
 
 export type WriterAttempt = (slot: ProviderSlot, key: string, timeoutMs: number) => Promise<string>;
 
@@ -57,11 +70,12 @@ export async function runWriterWithFailover(options: {
   const budget = options.budget ?? DEFAULT_BUDGET;
   const now = options.now ?? Date.now;
   const started = now();
-  const entries = slotsFromRing(options.ring);
+  const entries = slotsFromRing(options.ring)
+    .filter(({ slot, key }) => (keyCooldowns.get(keyHealthId(slot.provider, key)) ?? 0) <= started);
   const byId = new Map(entries.map((e) => [`${e.slot.provider}:${e.slot.source}:${e.slot.keyIndex}`, e]));
   const ordered = orderSlots(entries.map((e) => e.slot), health, {
     preferred: options.preferred,
-    rotation: rotationCounter++,
+    rotation: 0,
     now: started,
   });
   const failureKinds: string[] = [];
@@ -71,15 +85,25 @@ export async function runWriterWithFailover(options: {
     if (shouldUseLocalFallback(attempts, elapsed, budget)) break;
     const entry = byId.get(`${slot.provider}:${slot.source}:${slot.keyIndex}`);
     if (!entry) continue;
-    attempts++;
-    try {
-      const text = await options.attempt(slot, entry.key, attemptTimeout(budget, elapsed));
-      if (!text?.trim()) throw new Error("empty document");
-      recordSuccess(health, slot);
-      return { text, source: "ai", provider: slot.provider, attempts, failureKinds };
-    } catch (err) {
-      failureKinds.push(recordFailure(health, slot, err instanceof Error ? err.message : String(err), now()));
+    let lastError: unknown;
+    for (let retry = 0; retry < 2; retry++) {
+      if (shouldUseLocalFallback(attempts, now() - started, budget)) break;
+      attempts++;
+      try {
+        const text = await options.attempt(slot, entry.key, attemptTimeout(budget, now() - started));
+        if (!text?.trim()) throw new Error("empty document");
+        recordSuccess(health, slot);
+        recordProviderProbe(slot.provider, entry.key);
+        return { text, source: "ai", provider: slot.provider, attempts, failureKinds };
+      } catch (err) {
+        lastError = err;
+        const message = err instanceof Error ? err.message : String(err);
+        recordProviderProbe(slot.provider, entry.key, message, now());
+        if (retry > 0 || !/network|fetch failed|ECONNRESET|ECONNREFUSED|EAI_AGAIN|socket hang up/i.test(message)) break;
+        await new Promise((resolve) => setTimeout(resolve, 250));
+      }
     }
+    if (lastError !== undefined) failureKinds.push(recordFailure(health, slot, lastError instanceof Error ? lastError.message : String(lastError), now()));
   }
   // Never-empty path: local/template generator, labelled by caller for
   // teacher review. Also reached when no provider is configured at all.
@@ -89,6 +113,7 @@ export async function runWriterWithFailover(options: {
 /** Admin/health-safe summary: names, counts, cooldowns — never values. */
 export function writerRouterStatus(env: Record<string, string | undefined> = process.env) {
   const ring = mergeKeyRings(hostEnvKeyRing(env));
+  if (env.OLLAMA_BASE_URL?.trim() && !ring.ollama?.length) ring.ollama = ["ollama-local"];
   const slots = slotsFromRing(ring).map((e) => e.slot);
   return {
     configuredProviders: Object.keys(ring).length,
