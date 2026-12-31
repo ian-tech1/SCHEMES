@@ -2,6 +2,7 @@ import { hostEnvKeyRing, mergeKeyRings } from "./ai-provider-env.ts";
 import { recordProviderProbe, runWriterWithFailover } from "./ai-writer-router.server.ts";
 import { AI_PROVIDERS, AI_PROVIDER_LABELS, AI_PROVIDER_SETUP_INFO, MAX_API_KEYS_PER_PROVIDER, type AiProvider } from "./ai-provider-types.ts";
 import { MATHS_NOTATION_RULES } from "./math-format.ts";
+import { FULL_NOTES_RULES } from "./full-notes.ts";
 import { joinTextbooks } from "./cbe-types";
 import { createLocalDraft } from "./local-generator.server.ts";
 import {
@@ -354,6 +355,7 @@ export function buildGenerationPrompt(brief: Brief): string {
     prompt,
     sharedDepth,
     /math/i.test(brief.subject) ? MATHS_NOTATION_RULES : "",
+    brief.kind === "notes" ? FULL_NOTES_RULES : "",
     "Return one valid JSON object only. Omit fields that have no value; do not include markdown fences, placeholders, or claims of official KICD/KNEC issue or approval.",
   ].filter(Boolean).join("\n\n");
 }
@@ -1019,6 +1021,11 @@ function notesDraft(brief: Brief, notes: GeneratedNotes): Record<string, unknown
       categories: section.categories ?? [],
       paragraphs: section.paragraphs ?? section.keyPoints,
       examples: section.examples,
+      subtopics: section.subtopics,
+      diagrams: section.diagrams,
+      exercise: section.exercise,
+      exerciseAnswers: section.exerciseAnswers,
+      summary: section.summary,
     })),
     tryThis: notes.tryThis ?? [],
     assignment: notes.assignment ?? [],

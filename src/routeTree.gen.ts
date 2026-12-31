@@ -20,6 +20,7 @@ import { Route as LibraryRouteImport } from './routes/library'
 import { Route as LocalGenerateRouteImport } from './routes/local-generate'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as MarksRouteImport } from './routes/marks'
+import { Route as MuseNotesRouteImport } from './routes/muse-notes'
 import { Route as PastPapersRouteImport } from './routes/past-papers'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as ProfileRouteImport } from './routes/profile'
@@ -30,11 +31,13 @@ import { Route as TermsRouteImport } from './routes/terms'
 import { Route as UpdatesRouteImport } from './routes/updates'
 import { Route as VariablesRouteImport } from './routes/variables'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
+import { Route as ApiMuseNotesRouteImport } from './routes/api/muse-notes'
 import { Route as LibraryIndexRouteImport } from './routes/library.index'
 import { Route as LibraryIdRouteImport } from './routes/library.$id'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiGenerationWorkerRouteImport } from './routes/api/generation/worker'
 import { Route as ApiMpesaCallbackRouteImport } from './routes/api/mpesa/callback'
+import { Route as ApiMuseNotesWebhookRouteImport } from './routes/api/muse-notes.webhook'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -91,6 +94,11 @@ const MarksRoute = MarksRouteImport.update({
   path: '/marks',
   getParentRoute: () => rootRouteImport,
 } as any)
+const MuseNotesRoute = MuseNotesRouteImport.update({
+  id: '/muse-notes',
+  path: '/muse-notes',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const PastPapersRoute = PastPapersRouteImport.update({
   id: '/past-papers',
   path: '/past-papers',
@@ -141,6 +149,11 @@ const ApiHealthRoute = ApiHealthRouteImport.update({
   path: '/api/health',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiMuseNotesRoute = ApiMuseNotesRouteImport.update({
+  id: '/api/muse-notes',
+  path: '/api/muse-notes',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const LibraryIndexRoute = LibraryIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -166,6 +179,11 @@ const ApiMpesaCallbackRoute = ApiMpesaCallbackRouteImport.update({
   path: '/api/mpesa/callback',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiMuseNotesWebhookRoute = ApiMuseNotesWebhookRouteImport.update({
+  id: '/webhook',
+  path: '/webhook',
+  getParentRoute: () => ApiMuseNotesRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -179,6 +197,7 @@ export interface FileRoutesByFullPath {
   '/local-generate': typeof LocalGenerateRoute
   '/login': typeof LoginRoute
   '/marks': typeof MarksRoute
+  '/muse-notes': typeof MuseNotesRoute
   '/past-papers': typeof PastPapersRoute
   '/privacy': typeof PrivacyRoute
   '/profile': typeof ProfileRoute
@@ -189,11 +208,13 @@ export interface FileRoutesByFullPath {
   '/updates': typeof UpdatesRoute
   '/variables': typeof VariablesRoute
   '/api/health': typeof ApiHealthRoute
+  '/api/muse-notes': typeof ApiMuseNotesRouteWithChildren
   '/library/$id': typeof LibraryIdRoute
   '/library/': typeof LibraryIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/generation/worker': typeof ApiGenerationWorkerRoute
   '/api/mpesa/callback': typeof ApiMpesaCallbackRoute
+  '/api/muse-notes/webhook': typeof ApiMuseNotesWebhookRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -206,6 +227,7 @@ export interface FileRoutesByTo {
   '/local-generate': typeof LocalGenerateRoute
   '/login': typeof LoginRoute
   '/marks': typeof MarksRoute
+  '/muse-notes': typeof MuseNotesRoute
   '/past-papers': typeof PastPapersRoute
   '/privacy': typeof PrivacyRoute
   '/profile': typeof ProfileRoute
@@ -216,11 +238,13 @@ export interface FileRoutesByTo {
   '/updates': typeof UpdatesRoute
   '/variables': typeof VariablesRoute
   '/api/health': typeof ApiHealthRoute
+  '/api/muse-notes': typeof ApiMuseNotesRouteWithChildren
   '/library/$id': typeof LibraryIdRoute
   '/library': typeof LibraryIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/generation/worker': typeof ApiGenerationWorkerRoute
   '/api/mpesa/callback': typeof ApiMpesaCallbackRoute
+  '/api/muse-notes/webhook': typeof ApiMuseNotesWebhookRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -235,6 +259,7 @@ export interface FileRoutesById {
   '/local-generate': typeof LocalGenerateRoute
   '/login': typeof LoginRoute
   '/marks': typeof MarksRoute
+  '/muse-notes': typeof MuseNotesRoute
   '/past-papers': typeof PastPapersRoute
   '/privacy': typeof PrivacyRoute
   '/profile': typeof ProfileRoute
@@ -245,11 +270,13 @@ export interface FileRoutesById {
   '/updates': typeof UpdatesRoute
   '/variables': typeof VariablesRoute
   '/api/health': typeof ApiHealthRoute
+  '/api/muse-notes': typeof ApiMuseNotesRouteWithChildren
   '/library/$id': typeof LibraryIdRoute
   '/library/': typeof LibraryIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/generation/worker': typeof ApiGenerationWorkerRoute
   '/api/mpesa/callback': typeof ApiMpesaCallbackRoute
+  '/api/muse-notes/webhook': typeof ApiMuseNotesWebhookRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -265,6 +292,7 @@ export interface FileRouteTypes {
     | '/local-generate'
     | '/login'
     | '/marks'
+    | '/muse-notes'
     | '/past-papers'
     | '/privacy'
     | '/profile'
@@ -275,11 +303,13 @@ export interface FileRouteTypes {
     | '/updates'
     | '/variables'
     | '/api/health'
+    | '/api/muse-notes'
     | '/library/$id'
     | '/library/'
     | '/api/auth/$'
     | '/api/generation/worker'
     | '/api/mpesa/callback'
+    | '/api/muse-notes/webhook'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -292,6 +322,7 @@ export interface FileRouteTypes {
     | '/local-generate'
     | '/login'
     | '/marks'
+    | '/muse-notes'
     | '/past-papers'
     | '/privacy'
     | '/profile'
@@ -302,11 +333,13 @@ export interface FileRouteTypes {
     | '/updates'
     | '/variables'
     | '/api/health'
+    | '/api/muse-notes'
     | '/library/$id'
     | '/library'
     | '/api/auth/$'
     | '/api/generation/worker'
     | '/api/mpesa/callback'
+    | '/api/muse-notes/webhook'
   id:
     | '__root__'
     | '/'
@@ -320,6 +353,7 @@ export interface FileRouteTypes {
     | '/local-generate'
     | '/login'
     | '/marks'
+    | '/muse-notes'
     | '/past-papers'
     | '/privacy'
     | '/profile'
@@ -330,11 +364,13 @@ export interface FileRouteTypes {
     | '/updates'
     | '/variables'
     | '/api/health'
+    | '/api/muse-notes'
     | '/library/$id'
     | '/library/'
     | '/api/auth/$'
     | '/api/generation/worker'
     | '/api/mpesa/callback'
+    | '/api/muse-notes/webhook'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -349,6 +385,7 @@ export interface RootRouteChildren {
   LocalGenerateRoute: typeof LocalGenerateRoute
   LoginRoute: typeof LoginRoute
   MarksRoute: typeof MarksRoute
+  MuseNotesRoute: typeof MuseNotesRoute
   PastPapersRoute: typeof PastPapersRoute
   PrivacyRoute: typeof PrivacyRoute
   ProfileRoute: typeof ProfileRoute
@@ -359,6 +396,7 @@ export interface RootRouteChildren {
   UpdatesRoute: typeof UpdatesRoute
   VariablesRoute: typeof VariablesRoute
   ApiHealthRoute: typeof ApiHealthRoute
+  ApiMuseNotesRoute: typeof ApiMuseNotesRouteWithChildren
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiGenerationWorkerRoute: typeof ApiGenerationWorkerRoute
   ApiMpesaCallbackRoute: typeof ApiMpesaCallbackRoute
@@ -443,6 +481,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof MarksRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/muse-notes': {
+      id: '/muse-notes'
+      path: '/muse-notes'
+      fullPath: '/muse-notes'
+      preLoaderRoute: typeof MuseNotesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/past-papers': {
       id: '/past-papers'
       path: '/past-papers'
@@ -513,6 +558,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiHealthRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/muse-notes': {
+      id: '/api/muse-notes'
+      path: '/api/muse-notes'
+      fullPath: '/api/muse-notes'
+      preLoaderRoute: typeof ApiMuseNotesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/library/': {
       id: '/library/'
       path: '/'
@@ -548,6 +600,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiMpesaCallbackRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/muse-notes/webhook': {
+      id: '/api/muse-notes/webhook'
+      path: '/webhook'
+      fullPath: '/api/muse-notes/webhook'
+      preLoaderRoute: typeof ApiMuseNotesWebhookRouteImport
+      parentRoute: typeof ApiMuseNotesRoute
+    }
   }
 }
 
@@ -564,6 +623,18 @@ const LibraryRouteChildren: LibraryRouteChildren = {
 const LibraryRouteWithChildren =
   LibraryRoute._addFileChildren(LibraryRouteChildren)
 
+interface ApiMuseNotesRouteChildren {
+  ApiMuseNotesWebhookRoute: typeof ApiMuseNotesWebhookRoute
+}
+
+const ApiMuseNotesRouteChildren: ApiMuseNotesRouteChildren = {
+  ApiMuseNotesWebhookRoute: ApiMuseNotesWebhookRoute,
+}
+
+const ApiMuseNotesRouteWithChildren = ApiMuseNotesRoute._addFileChildren(
+  ApiMuseNotesRouteChildren,
+)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AdminRoute: AdminRoute,
@@ -576,6 +647,7 @@ const rootRouteChildren: RootRouteChildren = {
   LocalGenerateRoute: LocalGenerateRoute,
   LoginRoute: LoginRoute,
   MarksRoute: MarksRoute,
+  MuseNotesRoute: MuseNotesRoute,
   PastPapersRoute: PastPapersRoute,
   PrivacyRoute: PrivacyRoute,
   ProfileRoute: ProfileRoute,
@@ -586,6 +658,7 @@ const rootRouteChildren: RootRouteChildren = {
   UpdatesRoute: UpdatesRoute,
   VariablesRoute: VariablesRoute,
   ApiHealthRoute: ApiHealthRoute,
+  ApiMuseNotesRoute: ApiMuseNotesRouteWithChildren,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiGenerationWorkerRoute: ApiGenerationWorkerRoute,
   ApiMpesaCallbackRoute: ApiMpesaCallbackRoute,
@@ -593,12 +666,3 @@ const rootRouteChildren: RootRouteChildren = {
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
-
-import type { getRouter } from './router.tsx'
-import type { createStart } from '@tanstack/react-start'
-declare module '@tanstack/react-start' {
-  interface Register {
-    ssr: true
-    router: Awaited<ReturnType<typeof getRouter>>
-  }
-}

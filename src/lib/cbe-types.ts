@@ -1,3 +1,5 @@
+export type NoteDiagramSpec = { kind: "bar" | "line" | "pie" | "number-line" | "shape" | "table"; title: string; caption?: string; labels?: string[]; values?: number[]; shape?: "triangle" | "rectangle" | "circle" | "cuboid"; annotations?: string[] };
+export type NoteSubtopic = { title: string; content: string; example?: string };
 export type Json =
   | string
   | number
@@ -357,6 +359,11 @@ export type NotesBody = {
     /** Legacy-compatible prose; new generators should use categories. */
     paragraphs: string[];
     examples: string[];
+    subtopics?: NoteSubtopic[];
+    diagrams?: NoteDiagramSpec[];
+    exercise?: string[];
+    exerciseAnswers?: string[];
+    summary?: string;
   }[];
   activities?: string[];
   homework?: string[];
