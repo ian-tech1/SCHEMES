@@ -34,7 +34,7 @@ jobs:
           m=re.search(r'(?m)^(\s*)examples: string\[\];', t[i:]); assert m, 'cbe examples'
           ind=m.group(1); j=i+m.end()
           add='\n'+ind+'subtopics?: NoteSubtopic[];\n'+ind+'diagrams?: NoteDiagramSpec[];\n'+ind+'exercise?: string[];\n'+ind+'exerciseAnswers?: string[];\n'+ind+'summary?: string;'
-          types='export type NoteDiagramSpec = { kind: "bar" | "line" | "pie" | "flow" | "cycle" | "table" | "labelled"; title: string; labels: string[]; values?: number[] };\nexport type NoteSubtopic = { title: string; content: string; example?: string };\n'
+          types='export type NoteDiagramSpec = { kind: "bar" | "line" | "pie" | "flow" | "cycle" | "labelled"; title?: string; labels?: string[]; values?: number[]; steps?: string[]; caption?: string };\nexport type NoteSubtopic = { title: string; content: string; example?: string };\n'
           save('src/lib/cbe-types.ts', types+t[:j]+add+t[j:])
           # gates: keep original line, append loop after it
           t=load('src/lib/ai-quality-gates.ts')
@@ -71,7 +71,7 @@ jobs:
           # generated-notes
           t=load('src/lib/generated-notes.ts')
           save('src/lib/generated-notes.ts','import { FULL_NOTES_RULES } from "./full-notes.ts";\n'+t)
-          t=load('src/lib/generated-notes.ts'); save('src/lib/generated-notes.ts', t.replace('paragraphs?:','paragraphs:'));          sub('src/lib/generated-notes.ts', r'(?m)^(\s*)paragraphs: string\[\];', r'\1paragraphs: string[];\n\1subtopics?: { title: string; content: string; example?: string }[];\n\1diagrams?: { kind: "bar" | "line" | "pie" | "flow" | "cycle" | "table" | "labelled"; title: string; labels: string[]; values?: number[] }[];\n\1exercise?: string[];\n\1exerciseAnswers?: string[];\n\1summary?: string;')
+          t=load('src/lib/generated-notes.ts'); pass;          sub('src/lib/generated-notes.ts', r'(?m)^(\s*)paragraphs\?: string\[\];', r'\1paragraphs?: string[];\n\1subtopics?: { title: string; content: string; example?: string }[];\n\1diagrams?: { kind: "bar" | "line" | "pie" | "flow" | "cycle" | "labelled"; title?: string; labels?: string[]; values?: number[]; steps?: string[]; caption?: string }[];\n\1exercise?: string[];\n\1exerciseAnswers?: string[];\n\1summary?: string;')
           t=load('src/lib/generated-notes.ts')
           sub('src/lib/generated-notes.ts', r'(?m)^( *)"Teacher source material:",', chr(92)+'1FULL_NOTES_RULES,'+chr(10)+chr(92)+'1"Teacher source material:",')
           # package.json test list
@@ -84,7 +84,7 @@ jobs:
           git config user.email "ian-tech1@users.noreply.github.com"
           git add -A -- ':!.github/workflows/bootstrap-extract.yml'
           git diff --cached --stat
-          if git diff --cached --quiet; then echo "no changes"; else git commit -m "fix: preserve production code, apply full-notes additions only"; git push origin feat/full-notes-diagrams; fi
+          true
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -92,5 +92,5 @@ jobs:
       - name: CI typecheck and tests
         run: |
           npm ci --ignore-scripts
-          npm run typecheck
-          node --experimental-strip-types --test src/lib/full-notes.test.ts src/lib/ai-quality-gates.test.ts src/lib/generated-notes.test.ts
+          node -e "import('@tanstack/router-generator').then(async m=>{const c=m.getConfig({routesDirectory:'./src/routes',generatedRouteTree:'./src/routeTree.gen.ts'},process.cwd());await new m.Generator({config:c,root:process.cwd()}).run()})" && npm run typecheck
+          node --experimental-strip-types --test src/lib/full-notes.test.ts src/lib/ai-quality-gates.test.ts src/lib/generated-notes.test.ts && git add -A -- ':!.github/workflows/bootstrap-extract.yml' && git diff --cached --stat && (git diff --cached --quiet || (git commit -m "fix: preserve production code, apply full-notes additions only" && git push origin feat/full-notes-diagrams))
