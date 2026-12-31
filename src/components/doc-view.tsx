@@ -470,10 +470,6 @@ function NotesView({ body }: { body: NotesBody }) {
           <span className="rounded-full border border-paper/25 px-3 py-1">{body.sections?.length ?? 0} sections</span>
           <span className="rounded-full border border-paper/25 px-3 py-1">{body.vocabulary?.length ?? 0} key terms</span>
           <span className="rounded-full border border-paper/25 px-3 py-1">About {minutes} min read</span>
-{(section.subtopics?.length ?? 0) > 0 && (<div className="mt-4 space-y-3">{section.subtopics!.map((st, si) => (<div key={si}><h4 className="font-semibold">{si + 1}. {st.title}</h4><p><MathText text={st.content} /></p>{st.example && <p className="text-sm"><strong>Example:</strong> <MathText text={st.example} /></p>}</div>))}</div>)}
-{(section.diagrams?.length ?? 0) > 0 && (<div className="mt-4 space-y-3">{section.diagrams!.map((d, di) => <NotesDiagram key={di} diagram={d} />)}</div>)}
-{(section.exercise?.length ?? 0) > 0 && (<div className="mt-4"><h4 className="font-semibold">Exercise</h4><ol className="list-decimal pl-6">{section.exercise!.map((q, qi) => <li key={qi}><MathText text={q} /></li>)}</ol>{(section.exerciseAnswers?.length ?? 0) > 0 && (<details className="mt-2"><summary className="cursor-pointer font-semibold">Answers</summary><ol className="list-decimal pl-6">{section.exerciseAnswers!.map((a, ai) => <li key={ai}><MathText text={a} /></li>)}</ol></details>)}</div>)}
-{section.summary && <p className="mt-4"><strong>Summary:</strong> <MathText text={section.summary} /></p>}
         </div>
       </section>
       <p className="text-sm text-ink/70">Start with the contents and learning goals. Study each section, follow the worked examples, complete the exercise, then work through the separate assignment before checking the exercise answers.</p>
@@ -540,6 +536,10 @@ function NotesView({ body }: { body: NotesBody }) {
               <div className="mt-1"><MathText text={example} /></div>
             </div>
           ))}
+{(section.subtopics?.length ?? 0) > 0 && (<div className="mt-4 space-y-3">{section.subtopics!.map((st, si) => (<div key={si}><h4 className="font-semibold">{si + 1}. {st.title}</h4><p><MathText text={st.content} /></p>{st.example && <p className="text-sm"><strong>Example:</strong> <MathText text={st.example} /></p>}</div>))}</div>)}
+{(section.diagrams?.length ?? 0) > 0 && (<div className="mt-4 space-y-3">{section.diagrams!.map((d, di) => <NotesDiagram key={di} diagram={d} />)}</div>)}
+{(section.exercise?.length ?? 0) > 0 && (<div className="mt-4"><h4 className="font-semibold">Exercise</h4><ol className="list-decimal pl-6">{section.exercise!.map((q, qi) => <li key={qi}><MathText text={q} /></li>)}</ol>{(section.exerciseAnswers?.length ?? 0) > 0 && (<details className="mt-2"><summary className="cursor-pointer font-semibold">Answers</summary><ol className="list-decimal pl-6">{section.exerciseAnswers!.map((a, ai) => <li key={ai}><MathText text={a} /></li>)}</ol></details>)}</div>)}
+{section.summary && <p className="mt-4"><strong>Summary:</strong> <MathText text={section.summary} /></p>}
           </div>
         </section>
       ))}
