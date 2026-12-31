@@ -221,8 +221,8 @@ export function validateAiNotes(raw: unknown, req: NotesRequest): NotesValidatio
       keyPoints: [...list(r.keyPoints, 12, 1400), ...paragraphs],
       examples: list(r.examples, 8, 1600),
       categories,
-      diagrams: Array.isArray(r.diagrams) ? r.diagrams : undefined,
-      exercise: Array.isArray(r.exercise) ? r.exercise : undefined,
+      subtopics: Array.isArray(r.subtopics) ? r.subtopics : undefined,      diagrams: Array.isArray(r.diagrams) ? r.diagrams : undefined,
+      exercise: Array.isArray(r.exercise) ? r.exercise : undefined,      exerciseAnswers: Array.isArray(r.exerciseAnswers) ? r.exerciseAnswers : undefined,
       summary: typeof r.summary === "string" ? r.summary : undefined,
       paragraphs,
     };
