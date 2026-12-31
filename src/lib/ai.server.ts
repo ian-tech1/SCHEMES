@@ -794,7 +794,7 @@ async function retryProviderOnce<T>(run: () => Promise<T>): Promise<T> {
 }
 
 
-async function callProvider(provider: AiProvider, key: string, brief: Brief, prompt: string, timeoutMs = 50_000, onModel?: (model: string) => void, strictModel = false): Promise<string> {
+async function callProviderUncached(provider: AiProvider, key: string, brief: Brief, prompt: string, timeoutMs = 50_000, onModel?: (model: string) => void, strictModel = false): Promise<string> {
   if (!key.trim()) throw new Error(`${provider} key is not configured`);
   if (provider === "ollama") return ollamaText(key, brief, prompt, timeoutMs, onModel);
   if (provider === "cohere") return cohereText(key, brief, prompt, timeoutMs, onModel);
@@ -805,6 +805,26 @@ async function callProvider(provider: AiProvider, key: string, brief: Brief, pro
   return openAiCompatibleText(provider, key, brief, prompt, timeoutMs, onModel, strictModel);
 }
 
+type CachedWriterResult = { text: string; model?: string; expires: number };
+const writerCache = new Map<string, CachedWriterResult>();
+const writerInFlight = new Map<string, Promise<CachedWriterResult>>();
+async function callProvider(provider: AiProvider, key: string, brief: Brief, prompt: string, timeoutMs = 50_000, onModel?: (model: string) => void, strictModel = false): Promise<string> {
+  const cacheKey = `${provider}\n${key.length}:${key.slice(-4)}\n${strictModel}\n${JSON.stringify(brief)}\n${prompt}`;
+  const hit = writerCache.get(cacheKey);
+  if (hit && hit.expires > Date.now()) { if (hit.model) onModel?.(hit.model); return hit.text; }
+  const pending = writerInFlight.get(cacheKey);
+  if (pending) { const result = await pending; if (result.model) onModel?.(result.model); return result.text; }
+  const task = (async (): Promise<CachedWriterResult> => {
+    let model: string | undefined;
+    const text = await callProviderUncached(provider, key, brief, prompt, timeoutMs, (m) => { model = m; onModel?.(m); }, strictModel);
+    const result = { text, model, expires: Date.now() + 10 * 60_000 };
+    writerCache.set(cacheKey, result);
+    if (writerCache.size > 200) writerCache.delete(writerCache.keys().next().value as string);
+    return result;
+  })();
+  writerInFlight.set(cacheKey, task);
+  try { return (await task).text; } finally { writerInFlight.delete(cacheKey); }
+}
 /** One explicit, minimal provider request. Never persists or returns the supplied key. */
 export async function probeAiProviderKey(provider: AiProvider, key: string): Promise<{ latencyMs: number; model: string }> {
   const secret = key.trim();

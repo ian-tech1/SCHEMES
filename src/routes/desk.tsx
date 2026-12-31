@@ -31,6 +31,9 @@ const QUICK_TABS = [
   ["/curriculum", "Curriculum", "Browse grades, strands and topics."],
   ["/marks", "Marks", "Track class progress and results."],
   ["/calendar", "Calendar", "Keep terms, dates and tasks visible."],
+  ["/past-papers", "KNEC past papers", "Practice papers and official KNEC links."],
+  ["/updates", "Updates", "See what is new in Schemes."],
+  ["https://muse.ai", "Ask Muse free", "Plan with Muse."],
 ] as const;
 
 function documentTime(doc: DocMeta) {
@@ -81,7 +84,7 @@ function BackgroundPicker() {
 }
 
 function QuickTab({ to, title, description }: { to: string; title: string; description: string }) {
-  const props = to === "/generate" ? { to, search: { from: "" } } : { to };
+  const props = to === "/generate" ? { to, search: { from: "" } } : { to };   if (to.startsWith("https://")) return <a href={to} target="_blank" rel="noreferrer" className="desk-quick-card group flex flex-col justify-between"><span><span className="font-display text-xl">{title}</span><span className="mt-1 block text-sm opacity-80">{description}</span></span><span className="mt-4 text-sm font-semibold">Open Muse free</span></a>;
   return <Link {...props} className="desk-quick-card group flex flex-col justify-between"><span><span className="font-display text-xl">{title}</span><span className="mt-1 block text-sm text-ink/70">{description}</span></span><span className="mt-3 flex items-center gap-1 text-sm font-semibold text-leaf">Open <ArrowUpRight className="size-4 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" aria-hidden="true" /></span></Link>;
 }
 
@@ -135,8 +138,8 @@ function DeskBody() {
       </section>
 
       <section aria-labelledby="quick-tabs-heading">
-        <div className="flex flex-wrap items-end justify-between gap-2"><div><p className="eyebrow text-leaf">QUICK ACCESS</p><h2 id="quick-tabs-heading" className="font-display text-2xl">Everything important, one tap away</h2></div><Link to="/updates" className="text-sm font-semibold text-leaf">See updates →</Link></div>
-        <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{QUICK_TABS.map(([to, title, description]) => <QuickTab key={to} to={to} title={title} description={description} />)}</div>
+        <div className="flex flex-wrap items-end justify-between gap-2"><div><p className="eyebrow text-leaf">TEACHER PORTAL</p><h2 id="quick-tabs-heading" className="font-display text-2xl">Everything important, one tap away</h2></div><Link to="/updates" className="text-sm font-semibold text-leaf">See updates →</Link></div>
+        <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{QUICK_TABS.map(([to, title, description]) => <QuickTab key={to} to={to} title={title} description={description} />)}</div>
       </section>
 
       {incomplete ? (
