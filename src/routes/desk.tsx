@@ -33,6 +33,7 @@ const QUICK_TABS = [
   ["/calendar", "Calendar", "Keep terms, dates and tasks visible."],
   ["/past-papers", "KNEC past papers", "Practice papers and official KNEC links."],
   ["/updates", "Updates", "See what is new in Schemes."],
+  ["https://muse.ai", "Ask Muse free", "Plan with Muse."],
 ] as const;
 
 function documentTime(doc: DocMeta) {
@@ -83,7 +84,7 @@ function BackgroundPicker() {
 }
 
 function QuickTab({ to, title, description }: { to: string; title: string; description: string }) {
-  const props = to === "/generate" ? { to, search: { from: "" } } : { to };
+  const props = to === "/generate" ? { to, search: { from: "" } } : { to };   if (to.startsWith("https://")) return <a href={to} target="_blank" rel="noreferrer" className="desk-quick-card group flex flex-col justify-between"><span><span className="font-display text-xl">{title}</span><span className="mt-1 block text-sm opacity-80">{description}</span></span><span className="mt-4 text-sm font-semibold">Open Muse free</span></a>;
   return <Link {...props} className="desk-quick-card group flex flex-col justify-between"><span><span className="font-display text-xl">{title}</span><span className="mt-1 block text-sm text-ink/70">{description}</span></span><span className="mt-3 flex items-center gap-1 text-sm font-semibold text-leaf">Open <ArrowUpRight className="size-4 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" aria-hidden="true" /></span></Link>;
 }
 
