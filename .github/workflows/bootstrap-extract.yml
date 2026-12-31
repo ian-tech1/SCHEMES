@@ -73,10 +73,7 @@ jobs:
           save('src/lib/generated-notes.ts','import { FULL_NOTES_RULES } from "./full-notes.ts";\n'+t)
           t=load('src/lib/generated-notes.ts'); save('src/lib/generated-notes.ts', t.replace('paragraphs?:','paragraphs:'));          sub('src/lib/generated-notes.ts', r'(?m)^(\s*)paragraphs: string\[\];', r'\1paragraphs: string[];\n\1subtopics?: { title: string; content: string; example?: string }[];\n\1diagrams?: { kind: "bar" | "line" | "pie" | "flow" | "cycle" | "table" | "labelled"; title: string; labels: string[]; values?: number[] }[];\n\1exercise?: string[];\n\1exerciseAnswers?: string[];\n\1summary?: string;')
           t=load('src/lib/generated-notes.ts')
-          if True: sub('src/lib/generated-notes.ts', r'(?m)^( *)"Teacher source material:",', chr(92)+'1FULL_NOTES_RULES,'+chr(10)+chr(92)+'1"Teacher source material:",')
-              pass #.filter(Boolean)', 'FULL_NOTES_RULES].filter(Boolean)', 1); save('src/lib/generated-notes.ts',t); print('gen prompt ok')
-          else:
-              print('WARN no filter(Boolean); grep follows')
+          sub('src/lib/generated-notes.ts', r'(?m)^( *)"Teacher source material:",', chr(92)+'1FULL_NOTES_RULES,'+chr(10)+chr(92)+'1"Teacher source material:",')
           # package.json test list
           t=load('package.json')
           if 'full-notes.test.ts' not in t:
