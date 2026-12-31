@@ -49,7 +49,7 @@ function AdminBody() {
           <>
             <p className="text-sm font-semibold">Signed in as {me.profile.displayName || me.profile.email || "this account"} · {me.profile.email}</p>
             <ol className="list-decimal space-y-1 pl-5 text-sm text-ink/80">
-              <li>Configure <span className="font-semibold">ADMIN_SETUP_SECRET</span> as exactly 32 random characters in Vercel and redeploy.</li>
+              <li>Configure <span className="font-semibold">ADMIN_SETUP_SECRET</span> in Vercel Production (any length; the owner key is accepted as set) in Vercel and redeploy.</li>
               <li>Enter that one-time secret here, then change the desk key on the admin desk.</li>
               <li>The first successful person is the owner and can appoint deputies.</li>
             </ol>
@@ -78,7 +78,7 @@ function AdminBody() {
             >
               <Field label="Admin setup secret ">
                 <input className={fieldClass} type="password" value={setupSecret} onChange={(e) => setSetupSecret(e.target.value)} autoComplete="off" maxLength={128} required placeholder="Paste ADMIN_SETUP_SECRET from Vercel" />
-                <p className="mt-1 text-xs text-ink/60">{setupSecret.length}/32 characters</p>
+                <p className="mt-1 text-xs text-ink/60">{setupSecret.length} characters</p>
               </Field>
               <button type="submit" className={buttonClass("leaf")} disabled={busy || setupSecret.length === 0}>{busy ? "Checking…" : "Claim admin account"}</button>
             </form>
