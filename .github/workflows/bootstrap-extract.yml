@@ -89,7 +89,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - name: CI typecheck and tests
+      - name: CI routeTree, typecheck and tests
         run: |
           npm ci --ignore-scripts
           node -e "import('@tanstack/router-generator').then(async m=>{const c=m.getConfig({routesDirectory:'./src/routes',generatedRouteTree:'./src/routeTree.gen.ts'},process.cwd());await new m.Generator({config:c,root:process.cwd()}).run()})" && npm run typecheck
