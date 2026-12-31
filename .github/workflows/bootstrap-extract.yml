@@ -34,7 +34,7 @@ jobs:
           m=re.search(r'(?m)^(\s*)examples: string\[\];', t[i:]); assert m, 'cbe examples'
           ind=m.group(1); j=i+m.end()
           add='\n'+ind+'subtopics?: NoteSubtopic[];\n'+ind+'diagrams?: NoteDiagramSpec[];\n'+ind+'exercise?: string[];\n'+ind+'exerciseAnswers?: string[];\n'+ind+'summary?: string;'
-          types='export type NoteDiagramSpec = { kind: "bar" | "line" | "pie" | "flow" | "cycle" | "labelled"; title?: string; labels?: string[]; values?: number[]; steps?: string[]; caption?: string };\nexport type NoteSubtopic = { title: string; content: string; example?: string };\n'
+          types='export type NoteDiagramSpec = { kind: "bar" | "line" | "pie" | "number-line" | "shape" | "table"; title: string; caption?: string; labels?: string[]; values?: number[]; shape?: "triangle" | "rectangle" | "circle" | "cuboid"; annotations?: string[] };\nexport type NoteSubtopic = { title: string; content: string; example?: string };\n'
           save('src/lib/cbe-types.ts', types+t[:j]+add+t[j:])
           # gates: keep original line, append loop after it
           t=load('src/lib/ai-quality-gates.ts')
@@ -71,7 +71,7 @@ jobs:
           # generated-notes
           t=load('src/lib/generated-notes.ts')
           save('src/lib/generated-notes.ts','import { FULL_NOTES_RULES } from "./full-notes.ts";\n'+t)
-          t=load('src/lib/generated-notes.ts'); pass;          sub('src/lib/generated-notes.ts', r'(?m)^(\s*)paragraphs\?: string\[\];', r'\1paragraphs?: string[];\n\1subtopics?: { title: string; content: string; example?: string }[];\n\1diagrams?: { kind: "bar" | "line" | "pie" | "flow" | "cycle" | "labelled"; title?: string; labels?: string[]; values?: number[]; steps?: string[]; caption?: string }[];\n\1exercise?: string[];\n\1exerciseAnswers?: string[];\n\1summary?: string;')
+          t=load('src/lib/generated-notes.ts'); pass;          sub('src/lib/generated-notes.ts', r'(?m)^(\s*)paragraphs\?: string\[\];', r'\1paragraphs?: string[];\n\1subtopics?: { title: string; content: string; example?: string }[];\n\1diagrams?: { kind: "bar" | "line" | "pie" | "number-line" | "shape" | "table"; title: string; caption?: string; labels?: string[]; values?: number[]; shape?: "triangle" | "rectangle" | "circle" | "cuboid"; annotations?: string[] }[];\n\1exercise?: string[];\n\1exerciseAnswers?: string[];\n\1summary?: string;')
           t=load('src/lib/generated-notes.ts')
           sub('src/lib/generated-notes.ts', r'(?m)^( *)"Teacher source material:",', chr(92)+'1FULL_NOTES_RULES,'+chr(10)+chr(92)+'1"Teacher source material:",')
           # package.json test list
