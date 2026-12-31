@@ -1,3 +1,4 @@
+import { FULL_NOTES_RULES } from "./full-notes.ts";
 // Structured CBC generated notes — original, deterministic local fallback.
 //
 // Curriculum truth rule: grade/subject/strand/sub-strand and any factual
@@ -28,6 +29,11 @@ export interface NotesSection {
   examples: string[];
   categories?: { label: string; content: string }[];
   paragraphs?: string[];
+  subtopics?: { title: string; content: string; example?: string }[];
+  diagrams?: { kind: "bar" | "line" | "pie" | "number-line" | "shape" | "table"; title: string; caption?: string; labels?: string[]; values?: number[]; shape?: "triangle" | "rectangle" | "circle" | "cuboid"; annotations?: string[] }[];
+  exercise?: string[];
+  exerciseAnswers?: string[];
+  summary?: string;
 }
 export interface GeneratedNotes {
   title: string;
@@ -180,6 +186,7 @@ export function buildNotesPrompt(req: NotesRequest): string {
       "The teacher requested a short summary, not a full chapter. Give two short, useful sections, clear definitions, examples, three practice prompts with matching answers, and avoid generic filler.",
       'JSON shape: {"summary":"...","objectives":["..."],"vocabulary":[{"term":"...","meaning":"..."}],"sections":[{"heading":"...","paragraphs":["..."],"examples":["..."]}],"tryThis":["..."],"answerKey":["..."],"remember":["..."]}',
     ]),
+    FULL_NOTES_RULES,
     "Teacher source material:",
     (req.sourceMaterial ?? "").slice(0, 12000) || "(none supplied)",
   ].join("\n");
@@ -214,6 +221,9 @@ export function validateAiNotes(raw: unknown, req: NotesRequest): NotesValidatio
       keyPoints: [...list(r.keyPoints, 12, 1400), ...paragraphs],
       examples: list(r.examples, 8, 1600),
       categories,
+      subtopics: Array.isArray(r.subtopics) ? r.subtopics : undefined,      diagrams: Array.isArray(r.diagrams) ? r.diagrams : undefined,
+      exercise: Array.isArray(r.exercise) ? r.exercise : undefined,      exerciseAnswers: Array.isArray(r.exerciseAnswers) ? r.exerciseAnswers : undefined,
+      summary: typeof r.summary === "string" ? r.summary : undefined,
       paragraphs,
     };
   }).filter((s) => s.keyPoints.length || s.categories?.length);

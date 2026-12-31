@@ -82,6 +82,7 @@ function structureChecks(brief: Brief, output: Record<string, unknown>): string[
       return requiredLabels.some((required) => ![...labels].some((label) => label.includes(required)));
       });
     const noWorkedExamples = sections.filter((section) => list(section, "examples").filter((example) => text(example)).length < 4);
+    for (const section of sections) { const s = record(section); if (list(s, "subtopics").length < 6) failures.push("tooFewSubtopics"); if (list(s, "diagrams").length < 1) failures.push("noDiagram"); if (list(s, "exercise").length < 10) failures.push("tooFewExerciseQuestions"); if (list(s, "exerciseAnswers").length < list(s, "exercise").length) failures.push("missingExerciseAnswers"); }
     if (thin.length) failures.push(`${thin.length} full-note section(s) need all ten required labelled teaching blocks.`);
     if (noWorkedExamples.length) failures.push(`${noWorkedExamples.length} full-note section(s) need at least four worked examples.`);
     if (text(output.prerequisite).length < 30) failures.push("Full notes need a meaningful prerequisite recap.");
