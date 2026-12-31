@@ -2,33 +2,90 @@ name: bootstrap-extract
 on:
   push:
     branches: [feat/full-notes-diagrams]
-    paths: [schemes-full-notes.zip]
+    paths: [.github/workflows/bootstrap-extract.yml]
 permissions:
   contents: write
 jobs:
-  extract:
+  fix:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
           ref: feat/full-notes-diagrams
-      - name: Extract staged full-notes files
+          fetch-depth: 0
+      - name: Restore production files and re-apply full-notes additions only
         run: |
           set -euo pipefail
-          rm -rf /tmp/staged && mkdir -p /tmp/staged
-          unzip -o schemes-full-notes.zip -d /tmp/staged
-          find /tmp/staged -type f | sort
-          SRC=/tmp/staged
-          if [ ! -d "$SRC/src" ]; then
-            INNER=$(find /tmp/staged -mindepth 2 -maxdepth 3 -type d -name src | head -1)
-            if [ -n "$INNER" ]; then SRC=$(dirname "$INNER"); fi
-          fi
-          echo "Staged root: $SRC"
-          rsync -a --exclude .github/workflows/ "$SRC"/ ./
-          rm -f schemes-full-notes.zip
+          if grep -q FULL_NOTES_RULES src/lib/ai.server.ts; then echo "already applied"; exit 0; fi
+          git fetch origin main
+          git checkout origin/main -- src/components/doc-view.tsx src/lib/ai-quality-gates.ts src/lib/ai.server.ts src/lib/cbe-types.ts src/lib/generated-notes.ts package.json
+          sed 's/^          //' <<'PY' | python3
+          import pathlib
+          def rep(p, old, new, n=1):
+              t = pathlib.Path(p).read_text()
+              assert old in t, (p, old[:80])
+              pathlib.Path(p).write_text(t.replace(old, new, n))
+          # cbe-types: additive types + fields
+          rep('src/lib/cbe-types.ts', 'export type NotesDoc', '''export type NoteDiagramSpec = {
+            kind: "bar" | "line" | "pie" | "flow" | "cycle" | "table" | "labelled";
+            title: string;
+            labels: string[];
+            values?: number[];
+          };
+          export type NoteSubtopic = { title: string; content: string; example?: string };
+          export type NotesDoc''')
+          rep('src/lib/cbe-types.ts', '  examples: WorkedExample[];\n', '  examples: WorkedExample[];\n  subtopics?: NoteSubtopic[];\n  diagrams?: NoteDiagramSpec[];\n  exercise?: string[];\n  exerciseAnswers?: string[];\n  summary?: string;\n')
+          # quality gates: additive only, production gates kept
+          rep('src/lib/ai-quality-gates.ts', 'if (examples.length === 0) issues.push("noWorkedExamples");', '''if (examples.length === 0) issues.push("noWorkedExamples");
+              if (list(section, "subtopics").length < 6) issues.push("tooFewSubtopics");
+              if (list(section, "diagrams").length < 1) issues.push("noDiagram");
+              if (list(section, "exercise").length < 10) issues.push("tooFewExerciseQuestions");
+              if (list(section, "exerciseAnswers").length < list(section, "exercise").length) issues.push("missingExerciseAnswers");''')
+          # doc-view: import + render block
+          rep('src/components/doc-view.tsx', 'import { MathText } from "@/components/math-text";', 'import { MathText } from "@/components/math-text";\nimport { NotesDiagram } from "@/components/notes-diagram";')
+          p = pathlib.Path('src/components/doc-view.tsx'); t = p.read_text()
+          i = t.index('section.examples'); j = t.index('\n      </div>\n    </section>', i)
+          block = '''
+          {(section.subtopics?.length ?? 0) > 0 && (<div className="mt-4 space-y-3">{section.subtopics!.map((st, si) => (<div key={si}><h4 className="font-semibold">{si + 1}. {st.title}</h4><p><MathText text={st.content} /></p>{st.example && <p className="text-sm"><strong>Example:</strong> <MathText text={st.example} /></p>}</div>))}</div>)}
+          {(section.diagrams?.length ?? 0) > 0 && (<div className="mt-4 space-y-3">{section.diagrams!.map((d, di) => <NotesDiagram key={di} diagram={d} />)}</div>)}
+          {(section.exercise?.length ?? 0) > 0 && (<div className="mt-4"><h4 className="font-semibold">Exercise</h4><ol className="list-decimal pl-6">{section.exercise!.map((q, qi) => <li key={qi}><MathText text={q} /></li>)}</ol>{(section.exerciseAnswers?.length ?? 0) > 0 && (<details className="mt-2"><summary className="cursor-pointer font-semibold">Answers</summary><ol className="list-decimal pl-6">{section.exerciseAnswers!.map((a, ai) => <li key={ai}><MathText text={a} /></li>)}</ol></details>)}</div>)}
+          {section.summary && <p className="mt-4"><strong>Summary:</strong> <MathText text={section.summary} /></p>}'''
+          p.write_text(t[:j] + block + t[j:])
+          # ai.server: import, prompt rules, schema fields, draft passthrough (production chunking/queue kept)
+          p = pathlib.Path('src/lib/ai.server.ts'); lines = p.read_text().splitlines(True)
+          for k, line in enumerate(lines):
+              if 'import' in line and 'MATHS_NOTATION_RULES' in line:
+                  lines.insert(k + 1, 'import { FULL_NOTES_RULES } from "./full-notes";\n'); break
+          else:
+              raise AssertionError('maths import anchor')
+          p.write_text(''.join(lines))
+          rep('src/lib/ai.server.ts', '    MATHS_NOTATION_RULES,\n', '    MATHS_NOTATION_RULES,\n    FULL_NOTES_RULES,\n')
+          rep('src/lib/ai.server.ts', 'examples: { type: "array", items: { $ref: "#/$defs/example" } },', '''examples: { type: "array", items: { $ref: "#/$defs/example" } },
+                subtopics: { type: "array", items: { type: "object", additionalProperties: false, required: ["title", "content"], properties: { title: { type: "string" }, content: { type: "string" }, example: { type: "string" } } } },
+                diagrams: { type: "array", items: { type: "object", additionalProperties: false, required: ["kind", "title", "labels"], properties: { kind: { type: "string", enum: ["bar", "line", "pie", "flow", "cycle", "table", "labelled"] }, title: { type: "string" }, labels: { type: "array", items: { type: "string" } }, values: { type: "array", items: { type: "number" } } } } },
+                exercise: { type: "array", items: { type: "string" } },
+                exerciseAnswers: { type: "array", items: { type: "string" } },
+                summary: { type: "string" },''')
+          rep('src/lib/ai.server.ts', 'workedExamples: section.workedExamples,', 'workedExamples: section.workedExamples,\n        subtopics: section.subtopics,\n        diagrams: section.diagrams,\n        exercise: section.exercise,\n        exerciseAnswers: section.exerciseAnswers,\n        summary: section.summary,')
+          # generated-notes: types + prompt rules (production prompt kept)
+          p = pathlib.Path('src/lib/generated-notes.ts'); p.write_text('import { FULL_NOTES_RULES } from "./full-notes";\n' + p.read_text())
+          rep('src/lib/generated-notes.ts', '  workedExamples: WorkedExample[];', '  workedExamples: WorkedExample[];\n  subtopics?: { title: string; content: string; example?: string }[];\n  diagrams?: { kind: "bar" | "line" | "pie" | "flow" | "cycle" | "table" | "labelled"; title: string; labels: string[]; values?: number[] }[];\n  exercise?: string[];\n  exerciseAnswers?: string[];\n  summary?: string;')
+          rep('src/lib/generated-notes.ts', '\n].join("\\n");', ',\n    FULL_NOTES_RULES,\n  ].join("\\n");')
+          # package.json: run full-notes tests
+          rep('package.json', '--test src/lib/ai.server.test.ts ', '--test src/lib/full-notes.test.ts src/lib/ai.server.test.ts ')
+          print('patched ok')
+          PY
           git config user.name "ian-tech1"
           git config user.email "ian-tech1@users.noreply.github.com"
-          git add -A
+          git add -A -- ':!.github/workflows/bootstrap-extract.yml'
           git diff --cached --stat
-          git commit -m "feat: full notes with diagrams, subtopics, exercises and quality gates"
-          git push origin feat/full-notes-diagrams
+          if git diff --cached --quiet; then echo "no changes"; else git commit -m "fix: preserve production code, apply full-notes additions only"; git push origin feat/full-notes-diagrams; fi
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: CI typecheck and tests
+        run: |
+          npm ci --ignore-scripts
+          npm run typecheck
+          node --experimental-strip-types --test src/lib/full-notes.test.ts src/lib/ai-quality-gates.test.ts src/lib/generated-notes.test.ts
