@@ -81,12 +81,7 @@ jobs:
           t=load('package.json')
           if 'full-notes.test.ts' not in t:
               t2,n=re.subn(r'(--experimental-strip-types --test\s+)', r'\1src/lib/full-notes.test.ts ', t, count=1); print('pkg',n); save('package.json',t2)
-          t=load('src/lib/generated-notes.ts'); lines=t.splitlines(True)           for k,line in enumerate(lines):               if 'paragraphs: Array.isArray' in line:                   ind=line[:len(line)-len(line.lstrip())]                   lines[k+1:k+1]=[ind+'subtopics: Array.isArray(r.subtopics) ? r.subtopics : undefined,
-', ind+'diagrams: Array.isArray(r.diagrams) ? r.diagrams : undefined,
-', ind+'exercise: Array.isArray(r.exercise) ? r.exercise : undefined,
-', ind+'exerciseAnswers: Array.isArray(r.exerciseAnswers) ? r.exerciseAnswers : undefined,
-', ind+'summary: typeof r.summary === "string" ? r.summary : undefined,
-']                   break           save('src/lib/generated-notes.ts',''.join(lines))           print('patched ok')
+          sub('src/lib/generated-notes.ts', r'(?m)^( *)paragraphs,', chr(92)+'1diagrams: Array.isArray(r.diagrams) ? r.diagrams : undefined,'+chr(10)+chr(92)+'1exercise: Array.isArray(r.exercise) ? r.exercise : undefined,'+chr(10)+chr(92)+'1summary: typeof r.summary === "string" ? r.summary : undefined,'+chr(10)+chr(92)+'1paragraphs,'); print('patched ok')
           PY
           git config user.name "ian-tech1"
           git config user.email "ian-tech1@users.noreply.github.com"
