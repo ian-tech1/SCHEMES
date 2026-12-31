@@ -3,7 +3,7 @@ import { authMiddleware } from "@/lib/auth/middleware";
 import { LEVELS, TERMS, bandOf, subjectsFor } from "@/lib/curriculum";
 import { clampQuestionCount } from "@/lib/question-plan";
 import { sanitizeColumns } from "@/lib/scheme-format";
-import type { DocKind, GenInput, QuestionType, SchemeTextbook, TocPhoto, TopicSelection } from "@/lib/cbe-types";
+import { normalizeTextbooks, type DocKind, GenInput, QuestionType, SchemeTextbook, TocPhoto, TopicSelection } from "@/lib/cbe-types";
 import { AI_PROVIDERS, MAX_API_KEYS_PER_PROVIDER, type AiProvider } from "@/lib/ai-provider-types";
 import { normalizeCurriculumPriceRule } from "@/lib/curriculum-pricing";
 
@@ -177,21 +177,7 @@ function clampCount(value: unknown, max: number): number {
 }
 
 function cleanBooks(value: unknown): SchemeTextbook[] {
-  if (!Array.isArray(value)) return [];
-  return value.slice(0, 4).map((item) => {
-    const book = asRecord(item);
-    const title = clip(book.title, 80);
-    if (title.length < 2) return null;
-    const pagesFrom = clip(book.pagesFrom, 8).replace(/[^\d]/g, "");
-    const pagesTo = clip(book.pagesTo, 8).replace(/[^\d]/g, "");
-    return {
-      title,
-      publisher: clip(book.publisher, 80),
-      pagesFrom,
-      pagesTo,
-      guide: book.guide === "teacher" ? "teacher" as const : "learner" as const,
-    };
-  }).filter((book): book is SchemeTextbook => book !== null);
+  return normalizeTextbooks(value).slice(0, 4).map((book) => ({ ...book, title: clip(book.title, 80), publisher: clip(book.publisher, 80), pagesFrom: clip(book.pagesFrom, 8).replace(/[^\d]/g, ""), pagesTo: clip(book.pagesTo, 8).replace(/[^\d]/g, "") })).filter((book) => book.title.length >= 2);
 }
 
 function cleanPhotos(value: unknown): TocPhoto[] {

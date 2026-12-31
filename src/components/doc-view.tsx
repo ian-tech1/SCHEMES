@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { toast } from "sonner";
-import type { GenerationProvenance, LessonBody, LessonPlanPackBody, NotesBody, RevisionBody, SchemeBody, SchemeLesson } from "@/lib/cbe-types";
+import { normalizeTextbooks, type GenerationProvenance, LessonBody, LessonPlanPackBody, NotesBody, RevisionBody, SchemeBody, SchemeLesson } from "@/lib/cbe-types";
 import { bookCoverLine, columnLabel, columnsOrDefault, lessonCell, SCHEME_COLUMN_WEIGHTS, strandTrail, termWeekLabel } from "@/lib/scheme-format";
 import { useLessonProgress } from "@/lib/progress";
 import { MathText } from "@/components/math-text";
@@ -42,7 +42,7 @@ function asScheme(body: unknown): SchemeBody {
     lessons: value.lessons ?? [],
     topicSelections: value.topicSelections ?? [],
     columns: columnsOrDefault(value.columns),
-    textbooks: value.textbooks ?? [],
+    textbooks: normalizeTextbooks(value.textbooks),
     bookLine: value.bookLine ?? "",
     termStart: value.termStart ?? "",
     halfTermStart: value.halfTermStart ?? "",

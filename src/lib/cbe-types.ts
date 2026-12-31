@@ -484,3 +484,27 @@ export type CalendarEvent = {
   note: string;
   completed: boolean;
 };
+
+/** Old briefs stored textbooks as a plain string; newer ones use objects. */
+export function normalizeTextbooks(value: unknown): SchemeTextbook[] {
+  const items: unknown[] = Array.isArray(value) ? value : value == null ? [] : [value];
+  const books: SchemeTextbook[] = [];
+  for (const item of items) {
+    if (typeof item === "string") {
+      for (const title of item.split(/[\n;]+/)) {
+        const clean = title.trim();
+        if (clean) books.push({ title: clean, publisher: "", pagesFrom: "", pagesTo: "", guide: "learner" });
+      }
+    } else if (item && typeof item === "object") {
+      const raw = item as Record<string, unknown>;
+      const title = String(raw.title ?? raw.name ?? raw.book ?? "").trim();
+      if (!title) continue;
+      books.push({ title, publisher: String(raw.publisher ?? raw.author ?? "").trim(), pagesFrom: String(raw.pagesFrom ?? "").trim(), pagesTo: String(raw.pagesTo ?? "").trim(), guide: raw.guide === "teacher" ? "teacher" : "learner" });
+    }
+  }
+  return books;
+}
+
+export function joinTextbooks(value: unknown, separator = ", "): string {
+  return normalizeTextbooks(value).map((book) => book.title).join(separator);
+}

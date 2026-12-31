@@ -11,7 +11,7 @@ import { getDocument } from "@/lib/cbe.functions";
 import { generateDocumentQueued } from "@/lib/generation-queue";
 import { ASSESSMENT_METHODS, DEFAULT_SCHEME_COLUMNS, HOMEWORK_DAYS, PCI_KEY, TERM_PLAN, TEXTBOOKS, VALUE_KEY, COMPETENCY_KEY, columnsOrDefault } from "@/lib/scheme-format";
 import { defaultTopicSelections } from "@/lib/curriculum-content";
-import type { SchemeBody, SchemeTextbook, TocPhoto, TopicSelection } from "@/lib/cbe-types";
+import { normalizeTextbooks, type SchemeBody, type SchemeTextbook, type TocPhoto, type TopicSelection } from "@/lib/cbe-types";
 import { secondarySummary, subjectsForPathway, pathwaySubjects } from "@/lib/secondary-quality";
 
 export const Route = createFileRoute("/generate")({
@@ -144,7 +144,7 @@ function GenerateBody() {
       const body = doc.body as SchemeBody;
       if (body?.columns?.length) setColumns(columnsOrDefault(body.columns));
       if (body?.topicSelections?.length) setTopicSelections(body.topicSelections);
-      if (body?.textbooks?.length) setBooks(body.textbooks.map((book) => newBook(book)));
+      const savedBooks = normalizeTextbooks(body?.textbooks); if (savedBooks.length) setBooks(savedBooks.map((book) => newBook(book)));
       if (body?.lessonMinutes === 80) setMinutes(80);
       if (body?.termStart) setTermStart(body.termStart);
       if (body?.halfTermStart) setHalfStart(body.halfTermStart);

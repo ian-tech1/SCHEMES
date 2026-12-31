@@ -2,6 +2,7 @@ import { hostEnvKeyRing, mergeKeyRings } from "./ai-provider-env.ts";
 import { recordProviderProbe, runWriterWithFailover } from "./ai-writer-router.server.ts";
 import { AI_PROVIDERS, AI_PROVIDER_LABELS, AI_PROVIDER_SETUP_INFO, MAX_API_KEYS_PER_PROVIDER, type AiProvider } from "./ai-provider-types.ts";
 import { MATHS_NOTATION_RULES } from "./math-format.ts";
+import { joinTextbooks } from "./cbe-types";
 import { createLocalDraft } from "./local-generator.server.ts";
 import {
   buildNotesPrompt,
@@ -64,7 +65,7 @@ export type Brief = {
   includePcis?: string[];
   schemeExcerpt?: string;
   depth: "full" | "summary";
-  textbooks: string;
+  textbooks: string | string[] | Array<{ title?: string; name?: string }>;
   assessmentMethods: string[];
   lessonMinutes: number;
   includeTermClosingWeeks?: boolean;
@@ -196,7 +197,7 @@ Rules:
 function schemeSchema(b: Brief): string {
   const span = b.weekTo - b.weekFrom + 1;
   const total = span * b.lessonsPerWeek;
-  const books = b.textbooks ? `Cite these books in resources where they fit: ${b.textbooks}.` : "No textbook was named. Use realistic classroom materials.";
+  const books = joinTextbooks(b.textbooks) ? `Cite these books in resources where they fit: ${joinTextbooks(b.textbooks)}.` : "No textbook was named. Use realistic classroom materials.";
   const methods = b.assessmentMethods.length ? `Prefer these assessment methods: ${b.assessmentMethods.join(", ")}.` : "";
   const slices = b.substrands.length ? `Also cover these sub-strands, in order, across the lessons: ${b.substrands.join("; ")}.` : "";
   const selected = b.selectedTopics?.length
@@ -448,7 +449,7 @@ function userPrompt(b: Brief): string {
     b.kind === "notes" ? gradeNotesReferenceContext(b) : "",
     b.teacherGuidance ? `Teacher's additional instructions: ${b.teacherGuidance}` : "",
     `School: ${b.schoolName}`,
-    b.textbooks ? `Textbooks: ${b.textbooks}` : "Textbooks: none named",
+    joinTextbooks(b.textbooks) ? `Textbooks: ${joinTextbooks(b.textbooks)}` : "Textbooks: none named",
     b.focusLesson ? `This file is lesson ${b.focusLesson} of the chosen week.` : "",
   ].filter((line) => line !== "");
   if (b.collaborationFeedback) lines.push(`Independent AI draft-review feedback; resolve valid issues while preserving teacher-selected curriculum scope: ${b.collaborationFeedback.slice(0, 4000)}`);
