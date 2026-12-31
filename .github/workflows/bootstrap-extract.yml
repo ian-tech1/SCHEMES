@@ -16,7 +16,7 @@ jobs:
       - name: Restore production files and re-apply full-notes additions only
         run: |
           set -euo pipefail
-          git fetch origin main
+          git fetch origin main:refs/remotes/origin/main
           git checkout origin/main -- src/components/doc-view.tsx src/lib/ai-quality-gates.ts src/lib/ai.server.ts src/lib/cbe-types.ts src/lib/generated-notes.ts package.json
           sed 's/^          //' <<'PY' | python3
           import pathlib, re
@@ -24,14 +24,14 @@ jobs:
               t = pathlib.Path(p).read_text()
               assert old in t, (p, old[:90])
               pathlib.Path(p).write_text(t.replace(old, new, n))
-          rep('src/lib/cbe-types.ts', 'export interface NotesBody', '''export type NoteDiagramSpec = {
+          rep('src/lib/cbe-types.ts', 'export type NotesBody', '''export type NoteDiagramSpec = {
             kind: "bar" | "line" | "pie" | "flow" | "cycle" | "table" | "labelled";
             title: string;
             labels: string[];
             values?: number[];
           };
           export type NoteSubtopic = { title: string; content: string; example?: string };
-          export interface NotesBody''')
+          export type NotesBody''')
           rep('src/lib/cbe-types.ts', '    examples: string[];\n', '    examples: string[];\n    subtopics?: NoteSubtopic[];\n    diagrams?: NoteDiagramSpec[];\n    exercise?: string[];\n    exerciseAnswers?: string[];\n    summary?: string;\n')
           rep('src/lib/ai-quality-gates.ts', 'if (examples.length === 0) failures.push("noWorkedExamples");', '''if (examples.length === 0) failures.push("noWorkedExamples");
               for (const section of sections) {
