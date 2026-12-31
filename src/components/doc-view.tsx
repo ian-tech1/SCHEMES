@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { toast } from "sonner";
-import type { GenerationProvenance, LessonBody, LessonPlanPackBody, NotesBody, RevisionBody, SchemeBody, SchemeLesson } from "@/lib/cbe-types";
+import { normalizeTextbooks, type GenerationProvenance, LessonBody, LessonPlanPackBody, NotesBody, RevisionBody, SchemeBody, SchemeLesson } from "@/lib/cbe-types";
 import { bookCoverLine, columnLabel, columnsOrDefault, lessonCell, SCHEME_COLUMN_WEIGHTS, strandTrail, termWeekLabel } from "@/lib/scheme-format";
 import { useLessonProgress } from "@/lib/progress";
 import { MathText } from "@/components/math-text";
@@ -43,7 +43,7 @@ function asScheme(body: unknown): SchemeBody {
     lessons: value.lessons ?? [],
     topicSelections: value.topicSelections ?? [],
     columns: columnsOrDefault(value.columns),
-    textbooks: value.textbooks ?? [],
+    textbooks: normalizeTextbooks(value.textbooks),
     bookLine: value.bookLine ?? "",
     termStart: value.termStart ?? "",
     halfTermStart: value.halfTermStart ?? "",
@@ -470,6 +470,10 @@ function NotesView({ body }: { body: NotesBody }) {
           <span className="rounded-full border border-paper/25 px-3 py-1">{body.sections?.length ?? 0} sections</span>
           <span className="rounded-full border border-paper/25 px-3 py-1">{body.vocabulary?.length ?? 0} key terms</span>
           <span className="rounded-full border border-paper/25 px-3 py-1">About {minutes} min read</span>
+{(section.subtopics?.length ?? 0) > 0 && (<div className="mt-4 space-y-3">{section.subtopics!.map((st, si) => (<div key={si}><h4 className="font-semibold">{si + 1}. {st.title}</h4><p><MathText text={st.content} /></p>{st.example && <p className="text-sm"><strong>Example:</strong> <MathText text={st.example} /></p>}</div>))}</div>)}
+{(section.diagrams?.length ?? 0) > 0 && (<div className="mt-4 space-y-3">{section.diagrams!.map((d, di) => <NotesDiagram key={di} diagram={d} />)}</div>)}
+{(section.exercise?.length ?? 0) > 0 && (<div className="mt-4"><h4 className="font-semibold">Exercise</h4><ol className="list-decimal pl-6">{section.exercise!.map((q, qi) => <li key={qi}><MathText text={q} /></li>)}</ol>{(section.exerciseAnswers?.length ?? 0) > 0 && (<details className="mt-2"><summary className="cursor-pointer font-semibold">Answers</summary><ol className="list-decimal pl-6">{section.exerciseAnswers!.map((a, ai) => <li key={ai}><MathText text={a} /></li>)}</ol></details>)}</div>)}
+{section.summary && <p className="mt-4"><strong>Summary:</strong> <MathText text={section.summary} /></p>}
         </div>
       </section>
       <p className="text-sm text-ink/70">Start with the contents and learning goals. Study each section, follow the worked examples, complete the exercise, then work through the separate assignment before checking the exercise answers.</p>
@@ -536,15 +540,13 @@ function NotesView({ body }: { body: NotesBody }) {
               <div className="mt-1"><MathText text={example} /></div>
             </div>
           ))}
-          {section.subtopics?.map((sub) => (
-            <div key={sub.title} className="mt-4"><h4 className="font-semibold text-leaf">{sub.title}</h4><div className="mt-1 leading-relaxed"><MathText text={sub.content} /></div>{sub.example ? <div className="mt-2 rounded-lg bg-leaf/5 px-3 py-2 text-sm"><MathText text={sub.example} /></div> : null}</div>
-          ))}
-          {section.diagrams?.map((d, i) => <NotesDiagram key={i} diagram={d} />)}
-          {section.exercise?.length ? (<div className="mt-4"><h4 className="font-semibold">Exercise</h4><ol className="mt-2 list-decimal space-y-2 pl-5">{section.exercise.map((q) => <li key={q}><MathText text={q} /></li>)}</ol>{section.exerciseAnswers?.length ? <details className="mt-2"><summary className="cursor-pointer text-sm font-semibold">Worked answers</summary><ol className="mt-2 list-decimal space-y-2 pl-5">{section.exerciseAnswers.map((a) => <li key={a}><MathText text={a} /></li>)}</ol></details> : null}</div>) : null}
-          {section.summary?.length ? <ul className="mt-3 list-disc space-y-1 pl-5 text-sm">{section.summary.map((x) => <li key={x}>{x}</li>)}</ul> : null}
           </div>
         </section>
       ))}
+      {body.activities?.length ? <section className="rounded-2xl border border-line bg-card p-5">
+        <AnchoredHeading id="notes-guided-practice">Guided practice</AnchoredHeading>
+        <ul className="mt-3 list-disc space-y-2 pl-5">{body.activities.map((item) => <li key={item}><MathText text={item} /></li>)}</ul>
+      </section> : null}
       <section className="rounded-2xl border-2 border-ink bg-paper p-5">
         <AnchoredHeading id="notes-exercise">Exercise</AnchoredHeading>
         <ol className="mt-3 list-decimal space-y-2 pl-5">{(body.tryThis ?? []).map((item) => <li key={item}><MathText text={item.replace(/^\d+\.\s*/, "")} /></li>)}</ol>
@@ -554,12 +556,24 @@ function NotesView({ body }: { body: NotesBody }) {
         <p className="mt-1 text-sm text-ink/70">Complete these follow-up tasks separately from the in-chapter exercise.</p>
         <ol className="mt-3 list-decimal space-y-2 pl-5">{body.assignment.map((item) => <li key={item}>{item.replace(/^Assignment\s*\d+[.)]?\s*/i, "")}</li>)}</ol>
       </section> : null}
+      {body.homework?.length ? <section className="rounded-2xl border border-line bg-card p-5">
+        <AnchoredHeading id="notes-homework">Homework</AnchoredHeading>
+        <ol className="mt-3 list-decimal space-y-2 pl-5">{body.homework.map((item) => <li key={item}><MathText text={item} /></li>)}</ol>
+      </section> : null}
       {body.answerKey?.length ? <details className="rounded-xl border border-line bg-paper p-4">
         <summary className="cursor-pointer font-semibold">Answers to the exercise</summary>
         <p className="mt-2 text-xs text-ink/70">{body.answerKeyNote || "Model solutions. Check every figure against the approved text before marking."}</p>
         <ol className="mt-2 list-decimal space-y-2 pl-5">{body.answerKey.map((answer, index) => <li key={`${index}-${answer.slice(0, 24)}`} ><MathText text={answer} /></li>)}</ol>
       </details> : null}
       {body.mistakes?.length ? <Block title="Common mistakes" items={body.mistakes} /> : null}
+      {body.mixedRevisionTest?.length ? <section className="rounded-2xl border border-line bg-card p-5">
+        <AnchoredHeading id="notes-mixed-revision">Mixed revision test and marking guide</AnchoredHeading>
+        <ol className="mt-3 list-decimal space-y-3 pl-5">{body.mixedRevisionTest.map((item, index) => <li key={`${index}-${item.question.slice(0, 32)}`}>
+          <MathText text={item.question} />
+          <p className="mt-1 text-sm"><strong>Answer:</strong> <MathText text={item.answer} /></p>
+          <p className="text-sm text-ink/70"><strong>Marking:</strong> <MathText text={item.marking} /></p>
+        </li>)}</ol>
+      </section> : null}
       <section className="rounded-2xl border border-gold/70 bg-gold/10 p-5">
         <AnchoredHeading id="notes-remember">Remember</AnchoredHeading>
         <ul className="mt-3 list-disc space-y-2 pl-5">{(body.remember ?? []).map((item) => <li key={item}>{item}</li>)}</ul>
