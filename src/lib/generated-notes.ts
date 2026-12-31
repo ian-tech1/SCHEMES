@@ -28,9 +28,9 @@ export interface NotesSection {
   keyPoints: string[];
   examples: string[];
   categories?: { label: string; content: string }[];
-  paragraphs: string[];
+  paragraphs?: string[];
   subtopics?: { title: string; content: string; example?: string }[];
-  diagrams?: { kind: "bar" | "line" | "pie" | "flow" | "cycle" | "table" | "labelled"; title: string; labels: string[]; values?: number[] }[];
+  diagrams?: { kind: "bar" | "line" | "pie" | "number-line" | "shape" | "table"; title: string; caption?: string; labels?: string[]; values?: number[]; shape?: "triangle" | "rectangle" | "circle" | "cuboid"; annotations?: string[] }[];
   exercise?: string[];
   exerciseAnswers?: string[];
   summary?: string;

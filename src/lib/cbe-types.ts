@@ -1,4 +1,4 @@
-export type NoteDiagramSpec = { kind: "bar" | "line" | "pie" | "flow" | "cycle" | "table" | "labelled"; title: string; labels: string[]; values?: number[] };
+export type NoteDiagramSpec = { kind: "bar" | "line" | "pie" | "number-line" | "shape" | "table"; title: string; caption?: string; labels?: string[]; values?: number[]; shape?: "triangle" | "rectangle" | "circle" | "cuboid"; annotations?: string[] };
 export type NoteSubtopic = { title: string; content: string; example?: string };
 export type Json =
   | string
