@@ -16,7 +16,7 @@ jobs:
       - name: Restore production files and re-apply full-notes additions only
         run: |
           set -euo pipefail
-          if grep -q FULL_NOTES_RULES src/lib/ai.server.ts; then echo "already applied"; exit 0; fi
+          if grep -q FULL_NOTES_RULESnormalizeTextbooks src/lib/cbe-types.ts && grep -q FULL_NOTES_RULES src/lib/ai.server.ts; then echo "already applied"; exit 0; fi
           git fetch origin main
           git checkout origin/main -- src/components/doc-view.tsx src/lib/ai-quality-gates.ts src/lib/ai.server.ts src/lib/cbe-types.ts src/lib/generated-notes.ts package.json
           sed 's/^          //' <<'PY' | python3
