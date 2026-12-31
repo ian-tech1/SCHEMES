@@ -51,7 +51,7 @@ jobs:
           idx=[k for k,l in enumerate(lines) if l.startswith('import { MathText }') and 'math-text' in l] or [k for k,l in enumerate(lines) if l.startswith('import')]
           lines.insert(idx[0]+1, 'import { NotesDiagram } from "@/components/notes-diagram";\n')
           t=''.join(lines)
-          i=t.index('section.examples')
+          i=t.index('section.examples?.map')
           m=re.search(r'\n\s*</div>\s*\n\s*</section>', t[i:]); assert m, 'docview close'
           j=i+m.start()
           block='''
