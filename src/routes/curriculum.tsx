@@ -34,7 +34,7 @@ export const Route = createFileRoute("/curriculum")({
       { title: "Curriculum Designs · IANTECH SCHEMES" },
       { name: "description", content: "Browse editable Kenya CBE curriculum designs, grades, learning areas, strands and sub-strands for primary, junior and senior school." },
     ],
-    links: [{ rel: "canonical", href: "https://iantech-9ifvkwbb.manus.space/curriculum" }],
+    links: [{ rel: "canonical", href: "https://schemes.iantech1.eu.cc/curriculum" }],
   }),
   component: CurriculumPage,
 });

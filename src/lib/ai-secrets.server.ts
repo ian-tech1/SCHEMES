@@ -53,7 +53,8 @@ function keyArray(value: unknown): string[] {
 
 export function normalizeAiCredentials(value: unknown): AiProviderCredentials {
   const record = value && typeof value === "object" ? value as Record<string, unknown> : {};
-  const preferred = AI_PROVIDERS.includes(record.preferred as AiProvider) ? record.preferred as AiProvider : "grok";
+  const selected = AI_PROVIDERS.includes(record.preferred as AiProvider) ? record.preferred as AiProvider : "manus";
+  const preferred = selected === "grok" ? "manus" : selected;
   const storedKeys = record.keys && typeof record.keys === "object" ? record.keys as Record<string, unknown> : {};
   const keys: AiKeyRing = {};
   for (const provider of AI_PROVIDERS) {
@@ -105,7 +106,7 @@ export function encryptAiCredentials(value: AiProviderCredentials | Record<strin
 }
 
 export function decryptAiCredentials(value: unknown): AiProviderCredentials {
-  if (typeof value !== "string" || !value.trim()) return normalizeAiCredentials({ preferred: "grok" });
+  if (typeof value !== "string" || !value.trim()) return normalizeAiCredentials({ preferred: "manus" });
   const parts = value.split(".");
   try {
     let key: Buffer;

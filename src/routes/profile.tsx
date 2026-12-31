@@ -137,21 +137,21 @@ function ProfileBody() {
 
       <Panel className="space-y-3">
         <div>
-          <h2 className="font-display text-2xl">Your own Grok allowance</h2>
-          <p className="mt-1 text-sm text-ink/75">Signing up here does not open a Grok account for you. If you want writing to use your own free xAI allowance instead of the shared school key, create an xAI account yourself and paste the key. It stays on the server and is used only when you write. Remove it any time.</p>
+          <h2 className="font-display text-2xl">Your own Manus AI key</h2>
+          <p className="mt-1 text-sm text-ink/75">This desk does not create a Manus account or include API credits. If you already have a Manus API key, you may save it here for your own writing. It stays on the server and is used only when you write. Remove it any time.</p>
         </div>
         <p className="text-sm text-ink/75">{!writer ? "Checking today's allowance…" : writer.active ? `Personal key saved (${writer.hint}). Today's writings are not counted against the shared school allowance.` : writer.limit == null ? "This account has no daily cap on the shared school key." : `Shared school key: ${writer.usedToday} of ${writer.limit} writings used today.`}</p>
-        <label className="block text-sm font-semibold">xAI API key
-          <input className={`${fieldClass} mt-1`} type="password" autoComplete="off" value={writerKey} onChange={(event) => setWriterKey(event.target.value)} placeholder="xai-…" />
+        <label className="block text-sm font-semibold">Manus AI API key
+          <input className={`${fieldClass} mt-1`} type="password" autoComplete="off" value={writerKey} onChange={(event) => setWriterKey(event.target.value)} placeholder="Paste your Manus API key" />
         </label>
         <div className="flex flex-wrap gap-2">
-          <button type="button" className={buttonClass("leaf")} disabled={writerBusy || writerKey.trim().length < 20} onClick={() => {
+          <button type="button" className={buttonClass("leaf")} disabled={writerBusy || writerKey.trim().length < 8} onClick={() => {
             setWriterBusy(true);
             void saveWriterKey({ data: { apiKey: writerKey } }).then(async (result) => {
               if (!result.ok) toast.error(result.error);
               else {
                 setWriterKey("");
-                toast.success("Personal key saved. Your next documents use your own Grok allowance.");
+                toast.success("Manus AI key saved. Your next documents can use your own Manus account.");
                 setWriter(await getWriterDesk());
               }
             }).catch((error: unknown) => toast.error(error instanceof Error ? error.message : "The key could not be saved.")).finally(() => setWriterBusy(false));
@@ -159,7 +159,7 @@ function ProfileBody() {
           {writer?.active ? <button type="button" className={buttonClass("ghost")} disabled={writerBusy} onClick={() => {
             setWriterBusy(true);
             void clearWriterKey().then(async () => {
-              toast.success("Personal key removed. Writing uses the shared school allowance again.");
+              toast.success("Personal Manus AI key removed. Writing uses the site's configured writer again.");
               setWriter(await getWriterDesk());
             }).catch((error: unknown) => toast.error(error instanceof Error ? error.message : "The key could not be removed.")).finally(() => setWriterBusy(false));
           }}>Remove personal key</button> : null}

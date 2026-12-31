@@ -16,8 +16,8 @@ import { secondarySummary, subjectsForPathway, pathwaySubjects } from "@/lib/sec
 
 export const Route = createFileRoute("/generate")({
   head: () => ({ meta: [{ name: "robots", content: "noindex, nofollow" }] }),
-  validateSearch: (search: Record<string, unknown>) => ({
-    from: typeof search.from === "string" ? search.from : "",
+  validateSearch: (search: Record<string, unknown>): { from: string; term?: string; year?: number } => ({
+    from: typeof search.from === "string" ? search.from : "", term: typeof search.term === "string" ? search.term : "", year: typeof search.year === "number" ? search.year : Number(search.year) || 0,
   }),
   component: GeneratePage,
 });
@@ -45,8 +45,8 @@ const EMPTY: FormState = {
   subject: "Mathematics",
   strand: "3.0 Measurement",
   substrand: "3.3 Area",
-  term: "Term 3",
-  year: 2026,
+  term: "Term 1",
+  year: 2027,
   weekFrom: 1,
   weekTo: 9,
   lessonsPerWeek: 5,
@@ -78,11 +78,11 @@ function GeneratePage() {
 }
 
 function GenerateBody() {
-  const { from } = Route.useSearch();
+  const { from, term: linkTerm, year: linkYear } = Route.useSearch();
   const { me } = useDesk();
   const navigate = useNavigate();
   const router = useRouter();
-  const [form, setForm] = useState<FormState>(EMPTY);
+  const [form, setForm] = useState<FormState>(() => ({ ...EMPTY, term: linkTerm && ["Term 1", "Term 2", "Term 3"].includes(linkTerm) ? linkTerm : EMPTY.term, year: linkYear && linkYear >= 2020 && linkYear <= 2100 ? linkYear : EMPTY.year }));
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("Waiting for the project worker…");
   const [error, setError] = useState("");
@@ -115,6 +115,7 @@ function GenerateBody() {
   const [doubleLesson, setDoubleLesson] = useState(0);
   const [homeworkDay, setHomeworkDay] = useState("");
   const [room, setRoom] = useState("");
+  const [includeTermClosingWeeks, setIncludeTermClosingWeeks] = useState(false);
   const [appliedDefaults, setAppliedDefaults] = useState(false);
 
   useEffect(() => {
@@ -159,6 +160,7 @@ function GenerateBody() {
       if (body?.doubleLesson) setDoubleLesson(body.doubleLesson);
       if (body?.homeworkDay) setHomeworkDay(body.homeworkDay);
       if (body?.room) setRoom(body.room);
+      if (typeof body?.includeTermClosingWeeks === "boolean") setIncludeTermClosingWeeks(body.includeTermClosingWeeks);
       setColumnsReady(true);
     }).catch(() => undefined);
   }, [from]);
@@ -214,7 +216,16 @@ function GenerateBody() {
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
     setError("");
-    setNote("Waiting for the project worker…");
+    const invalidBook = books.find((book) => {
+      const fromPage = book.pagesFrom.trim() ? Number(book.pagesFrom) : undefined;
+      const toPage = book.pagesTo.trim() ? Number(book.pagesTo) : undefined;
+      return (fromPage !== undefined && (!Number.isInteger(fromPage) || fromPage < 1)) ||
+        (toPage !== undefined && (!Number.isInteger(toPage) || toPage < 1)) ||
+        (fromPage !== undefined && toPage !== undefined && toPage < fromPage);
+    });
+    if (invalidBook) { setError(`Check the page range for ${invalidBook.title}: use positive whole pages and make the end page no earlier than the start page.`); return; }
+    if (halfStart && halfEnd && halfEnd < halfStart) { setError("Half-term end must be on or after its start date."); return; }
+    setNote("Preparing your scheme request…");
     setBusy(true);
     try {
       const result = await generateDocumentQueued({
@@ -249,7 +260,8 @@ function GenerateBody() {
           doubleLesson,
           homeworkDay,
           room,
-        }, (state) => setNote(state === "queued" ? "Queued — waiting for Grok…" : state === "processing" ? "Grok is writing this scheme…" : "Saving your finished scheme…"));
+          includeTermClosingWeeks,
+        }, (state) => setNote(state === "queued" ? "Queued — waiting for an available writer…" : state === "processing" ? "Your scheme is being written by the configured AI writers…" : "Saving your completed scheme to your library…"));
       if (!result.ok) {
         setError(result.error);
         toast.error(result.error);
@@ -438,11 +450,13 @@ function GenerateBody() {
 
       <TopicSelector subject={form.subject} grade={form.grade} term={form.term} value={topicSelections} onChange={setTopicSelections} />
       {(() => {
-        const slots = Math.max(1, (Number(form.weekTo) - Number(form.weekFrom) + 1) * Number(form.lessonsPerWeek || 1));
+        const weeks = Number(form.weekTo) - Number(form.weekFrom) + 1;
+        const teachingWeeks = Math.max(1, weeks - (includeTermClosingWeeks && weeks >= 3 ? 2 : 0));
+        const slots = teachingWeeks * Number(form.lessonsPerWeek || 1);
         const focuses = topicSelections.reduce((count, topic) => count + Math.max(1, topic.subtopics.length), 0);
         if (!focuses) return <p className="text-sm text-clay">Tick at least one topic. Every ticked subtopic gets its own lesson row.</p>;
         if (focuses > slots) return <p className="text-sm text-clay">You ticked {focuses} subtopics but this scheme has {slots} lesson rows. Add weeks, or untick some subtopics, so nothing is squeezed out.</p>;
-        return <p className="text-sm text-ink/70">{focuses} subtopic{focuses === 1 ? "" : "s"} across {slots} lessons. Spare lessons split a subtopic instead of leaving a blank row.</p>;
+        return <p className="text-sm text-ink/70">{focuses} subtopic{focuses === 1 ? "" : "s"} across {slots} teaching lessons{includeTermClosingWeeks && weeks >= 3 ? " (the final two weeks are reserved for revision, examination and closing)" : ""}. Spare lessons split a subtopic instead of leaving a blank row.</p>;
       })()}
 
       <Panel className="space-y-3">
@@ -519,11 +533,21 @@ function GenerateBody() {
             First 5 weeks
           </button>
         </div>
+        <label className={`flex min-h-12 items-start gap-2 rounded-xl border p-3 text-sm sm:col-span-2 ${Number(form.weekTo) - Number(form.weekFrom) + 1 >= 3 ? "border-leaf/40 bg-leaf/5" : "border-line bg-paper text-ink/60"}`}>
+          <input
+            type="checkbox"
+            className="mt-1"
+            checked={includeTermClosingWeeks}
+            disabled={Number(form.weekTo) - Number(form.weekFrom) + 1 < 3}
+            onChange={(event) => setIncludeTermClosingWeeks(event.target.checked)}
+          />
+          <span><strong>Automatically add the final two weeks</strong><br />Week {Math.max(Number(form.weekFrom), Number(form.weekTo) - 1)}: revision and examination week. Week {form.weekTo}: revision, reflection and term closing. Requires at least three selected weeks.</span>
+        </label>
       </Panel>
 
       <Panel className="space-y-3">
         <h2 className="font-display text-2xl">Textbooks</h2>
-        <p className="text-sm text-ink/75">The book name and the page for that lesson print on the scheme and in the file. Add a book that is not on the list.</p>
+        <p className="text-sm text-ink/75">Known topic pages print on each lesson. If the selected book has no page range, the scheme adds a clearly marked page estimate for you to check against your edition. Add the book’s actual range when you know it.</p>
         <div className="flex flex-wrap gap-2">
           {TEXTBOOKS.map((book) => (
             <button
@@ -556,10 +580,10 @@ function GenerateBody() {
           <div key={book.key} className="grid gap-2 rounded-xl bg-paper p-3 sm:grid-cols-4">
             <p className="text-sm font-semibold sm:col-span-4">{book.title}{book.publisher ? ` · ${book.publisher}` : ""}</p>
             <Field label="From page">
-              <input className={fieldClass} inputMode="numeric" value={book.pagesFrom} onChange={(e) => setBooks((current) => current.map((item) => item.key === book.key ? { ...item, pagesFrom: e.target.value } : item))} />
+              <input className={fieldClass} type="number" min={1} step={1} inputMode="numeric" value={book.pagesFrom} onChange={(e) => setBooks((current) => current.map((item) => item.key === book.key ? { ...item, pagesFrom: e.target.value } : item))} />
             </Field>
             <Field label="To page">
-              <input className={fieldClass} inputMode="numeric" value={book.pagesTo} onChange={(e) => setBooks((current) => current.map((item) => item.key === book.key ? { ...item, pagesTo: e.target.value } : item))} />
+              <input className={fieldClass} type="number" min={1} step={1} inputMode="numeric" value={book.pagesTo} onChange={(e) => setBooks((current) => current.map((item) => item.key === book.key ? { ...item, pagesTo: e.target.value } : item))} />
             </Field>
             <Field label="Book type">
               <select className={fieldClass} value={book.guide} onChange={(e) => setBooks((current) => current.map((item) => item.key === book.key ? { ...item, guide: e.target.value === "teacher" ? "teacher" : "learner" } : item))}>
@@ -581,6 +605,8 @@ function GenerateBody() {
               const file = event.target.files?.[0];
               event.target.value = "";
               if (!file) return;
+              if (!file.type.startsWith("image/")) { toast.error("Choose an image file for the contents page."); return; }
+              if (photos.length >= 2) { toast.error("You can attach up to two contents photos."); return; }
               void shrinkPhoto(file).then((dataUrl) => {
                 if (!dataUrl) {
                   toast.error("That photo is still too large. Try a closer crop of the contents page.");
@@ -588,7 +614,7 @@ function GenerateBody() {
                 }
                 const caption = books[0]?.title ? `${books[0].title} contents` : "Table of contents";
                 setPhotos((current) => [...current, { caption, dataUrl }].slice(0, 2));
-              });
+              }).catch(() => toast.error("That photo could not be read. Try another image or a closer crop."));
             }}
           />
         </Field>
@@ -717,7 +743,7 @@ function GenerateBody() {
         </p>
       </Panel>
       <div className="rounded-xl border border-line bg-paper p-3 text-sm" aria-live="polite"><p className="font-semibold">Ready to write</p><ul className="mt-1 grid gap-1 sm:grid-cols-2">{checklist.map((item) => <li key={item.label} className={item.ready ? "text-leaf" : "text-clay"}>{item.ready ? "✓" : "○"} {item.label}: {item.ready ? "ready" : "needs attention"}</li>)}</ul><p className="sr-only" role="status">{checklistReady ? "All generation checklist items are ready." : "Some generation checklist items need attention."}</p></div>
-      <div className="rounded-xl border border-line bg-paper p-3 text-sm"><p className="font-semibold">Before you write</p><ul className="mt-1 list-disc space-y-1 pl-5 text-ink/75"><li>{form.grade} · {form.subject} · {form.term} {form.year}</li><li>Weeks {form.weekFrom}–{form.weekTo}, {form.lessonsPerWeek} lesson{form.lessonsPerWeek === 1 ? "" : "s"} per week</li><li>{columns.length} table columns, {books.length} textbook{books.length === 1 ? "" : "s"} and {topicSelections.length} selected topic{topicSelections.length === 1 ? "" : "s"}</li></ul></div>
+      <div className="rounded-xl border border-line bg-paper p-3 text-sm"><p className="font-semibold">Before you write</p><ul className="mt-1 list-disc space-y-1 pl-5 text-ink/75"><li>{form.grade} · {form.subject} · {form.term} {form.year}</li><li>Weeks {form.weekFrom}–{form.weekTo}, {form.lessonsPerWeek} lesson{form.lessonsPerWeek === 1 ? "" : "s"} per week</li>{includeTermClosingWeeks && Number(form.weekTo) - Number(form.weekFrom) + 1 >= 3 ? <li>Final two weeks: revision and examination; then revision, reflection and term closing</li> : null}<li>{columns.length} table columns, {books.length} textbook{books.length === 1 ? "" : "s"} and {topicSelections.length} selected topic{topicSelections.length === 1 ? "" : "s"}</li></ul></div>
       <button type="submit" className={buttonClass("leaf")} disabled={busy || incomplete || !checklistReady} aria-busy={busy}>
         {busy ? note : "Write the scheme"}
       </button>
@@ -727,14 +753,17 @@ function GenerateBody() {
 
 async function shrinkPhoto(file: File): Promise<string | null> {
   const bitmap = await createImageBitmap(file);
-  const scale = Math.min(1, 900 / bitmap.width);
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-  canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return null;
-  ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-  const dataUrl = canvas.toDataURL("image/jpeg", 0.62);
-  bitmap.close();
-  return dataUrl.length > 180_000 ? null : dataUrl;
+  try {
+    const scale = Math.min(1, 900 / bitmap.width);
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const dataUrl = canvas.toDataURL("image/jpeg", 0.62);
+    return dataUrl.length > 180_000 ? null : dataUrl;
+  } finally {
+    bitmap.close();
+  }
 }

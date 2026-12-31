@@ -166,6 +166,7 @@ function cleanGen(input: unknown): GenInput {
     doubleLesson: clampCount(raw.doubleLesson, 6),
     homeworkDay: clip(raw.homeworkDay, 20),
     room: clip(raw.room, 40),
+    includeTermClosingWeeks: kind === "scheme" && Boolean(raw.includeTermClosingWeeks) && weekTo - weekFrom + 1 >= 3,
   };
 }
 
@@ -552,6 +553,21 @@ export const getAiProviderStatus = createServerFn({ method: "GET" })
     return aiProviderStatusForOwner(await db(), context.userId);
   });
 
+export const revealAiProviderKey = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => {
+    const raw = asRecord(input);
+    if (!AI_PROVIDERS.includes(raw.provider as AiProvider)) throw new Error("Choose a supported AI provider.");
+    const index = Number(raw.index);
+    if (!Number.isInteger(index) || index < 0 || index >= MAX_API_KEYS_PER_PROVIDER) throw new Error("Choose a valid saved-key position.");
+    const source: "host" | "saved" = raw.source === "host" ? "host" : "saved";
+    return { provider: raw.provider as AiProvider, source, index };
+  })
+  .handler(async ({ context, data }) => {
+    const { revealAiProviderKeyForOwner } = await import("@/lib/cbe.server");
+    return revealAiProviderKeyForOwner(await db(), context.userId, data);
+  });
+
 export const saveAiProviderSettings = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) => {
@@ -583,11 +599,12 @@ export const probeAiProviderKey = createServerFn({ method: "POST" })
     if (!AI_PROVIDERS.includes(raw.provider as AiProvider)) throw new Error("Choose a supported provider.");
     const apiKey = clip(raw.apiKey, 4096);
     const savedIndex = raw.savedIndex == null ? undefined : Number(raw.savedIndex);
+    const source: "host" | "saved" = raw.source === "host" ? "host" : "saved";
     if (savedIndex !== undefined && (!Number.isInteger(savedIndex) || savedIndex < 0 || savedIndex >= MAX_API_KEYS_PER_PROVIDER)) {
       throw new Error("Choose a valid saved-key position.");
     }
     if (Boolean(apiKey) === (savedIndex !== undefined)) throw new Error("Choose one staged key or one saved key to test.");
-    return { provider: raw.provider as AiProvider, apiKey: apiKey || undefined, savedIndex };
+    return { provider: raw.provider as AiProvider, apiKey: apiKey || undefined, savedIndex, source };
   })
   .handler(async ({ context, data }) => {
     const { probeAiProviderKeyForOwner } = await import("@/lib/cbe.server");
@@ -881,4 +898,3 @@ export const clearWriterKey = createServerFn({ method: "POST" })
     const { clearTeacherWriterKey } = await import("@/lib/teacher-writer.server");
     return clearTeacherWriterKey(await db(), context.userId);
   });
-

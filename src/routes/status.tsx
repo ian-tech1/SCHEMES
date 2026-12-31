@@ -16,11 +16,9 @@ type HealthReport = {
   app: string;
   time: string;
   environment: string;
-  commit: string | null;
-  node: string;
   checks: HealthCheck[];
-  database: { backend: string; ready: boolean; applied: string[]; pending: string[]; error: string | null };
-  auth: { configured: boolean; emailPassword: boolean; secretSource: string };
+  database: { backend: string; ready: boolean; appliedCount: number; pendingCount: number };
+  auth: { configured: boolean; emailPassword: boolean };
 };
 
 export const Route = createFileRoute("/status")({
@@ -49,7 +47,11 @@ function StatusPage() {
     setBusy(true);
     try {
       const response = await fetch("/api/health", { headers: { accept: "application/json" } });
+      if (!response.ok) throw new Error(`Health check returned HTTP ${response.status}.`);
       const body = (await response.json()) as HealthReport;
+      if (!body || typeof body !== "object" || !Array.isArray(body.checks) || !body.database || !body.auth) {
+        throw new Error("The health endpoint returned an incomplete report.");
+      }
       setReport(body);
       setError("");
     } catch (err) {
@@ -94,20 +96,20 @@ function StatusPage() {
             <div className="rounded-xl border border-line bg-card p-4">
               <p className="text-sm text-ink/70">Environment</p>
               <p className="font-display text-2xl capitalize">{report.environment}</p>
-              <p className="text-sm text-ink/70">{report.commit ? `Commit ${report.commit}` : "No commit recorded"}</p>
+              <p className="text-sm text-ink/70">Checked {new Date(report.time).toLocaleString()}</p>
             </div>
             <div className="rounded-xl border border-line bg-card p-4">
               <p className="text-sm text-ink/70">Database</p>
               <p className="font-display text-2xl">{report.database.backend === "neon" ? "Postgres" : "PGLite"}</p>
               <p className="text-sm text-ink/70">
-                {report.database.applied.length} migration{report.database.applied.length === 1 ? "" : "s"} applied
+                {report.database.appliedCount} migration{report.database.appliedCount === 1 ? "" : "s"} applied
               </p>
             </div>
             <div className="rounded-xl border border-line bg-card p-4">
-              <p className="text-sm text-ink/70">Runtime</p>
-              <p className="font-display text-2xl">Node {report.node}</p>
+              <p className="text-sm text-ink/70">Sign-in</p>
+              <p className="font-display text-2xl">{report.auth.configured ? "On" : "Off"}</p>
               <p className="text-sm text-ink/70">
-                {report.auth.configured ? "Sign-in on" : "Sign-in off"} · secret from {report.auth.secretSource}
+                {report.auth.emailPassword ? "Email and password enabled" : "Provider sign-in only"}
               </p>
             </div>
           </section>

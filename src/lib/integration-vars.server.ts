@@ -1,3 +1,5 @@
+import { providerEnvStatus } from "./ai-provider-env";
+import { diagnoseGoogleOAuth } from "./auth/google-oauth";
 import type { Sql } from "@/lib/db";
 
 export type DarajaRuntime = {
@@ -14,7 +16,7 @@ export type DarajaRuntime = {
 
 export type IntegrationPublic = {
   canEdit: boolean;
-  grokReady: boolean;
+  manusReady: boolean;
   databaseBackend: "neon" | "pglite";
   databaseUrlSaved: boolean;
   darajaEnv: "sandbox" | "production";
@@ -33,6 +35,8 @@ export type IntegrationPublic = {
   motto: string;
   googleOAuthConfigured: boolean;
   googleOAuthCallback: string;
+  googleOwnerHint: string;
+  providerEnvCounts: { provider: string; keyCount: number; configured: boolean }[];
   authBaseUrl: string;
 };
 
@@ -156,7 +160,7 @@ export async function integrationStatus(sql: Sql, userId: string, backend: "neon
   const runtime = await loadDarajaRuntime(sql);
   return {
     canEdit: await canEdit(sql, userId),
-    grokReady: Boolean(process.env.XAI_API_KEY?.trim()),
+    manusReady: Boolean(process.env.MANUS_API_KEY?.trim()),
     databaseBackend: backend,
     databaseUrlSaved: Boolean(row.database_url_note?.trim()),
     darajaEnv: runtime.env,
@@ -175,6 +179,8 @@ export async function integrationStatus(sql: Sql, userId: string, backend: "neon
     motto: row.motto ?? "",
     googleOAuthConfigured: Boolean(process.env.GOOGLE_CLIENT_ID?.trim() && process.env.GOOGLE_CLIENT_SECRET?.trim()),
     googleOAuthCallback: `${(process.env.BETTER_AUTH_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : "")).replace(/\/+$/, "")}/api/auth/callback/google`,
+    googleOwnerHint: diagnoseGoogleOAuth(process.env, process.env.BETTER_AUTH_URL || "").ownerHint,
+    providerEnvCounts: providerEnvStatus(process.env).map((x) => ({ provider: x.provider, keyCount: x.keyCount, configured: x.configured })),
     authBaseUrl: (process.env.BETTER_AUTH_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : "")).replace(/\/+$/, ""),
   };
 }

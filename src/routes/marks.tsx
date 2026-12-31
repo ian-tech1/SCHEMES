@@ -6,7 +6,7 @@ import { buttonClass, Field, fieldClass, PageHeader, Panel } from "@/components/
 import { deleteAssessmentRecord, getAssessmentSummary, listAssessments, saveAssessmentRecord } from "@/lib/cbe.functions";
 import { CBA_LEVELS, cbaLevel, percentageOf } from "@/lib/question-plan";
 import { LEVELS, TERMS, bandBadge, subjectsFor } from "@/lib/curriculum";
-import type { AssessmentKind, AssessmentRecord, AssessmentScore, CbaLevel } from "@/lib/cbe-types";
+import type { AssessmentKind, AssessmentRecord, AssessmentScore } from "@/lib/cbe-types";
 
 export const Route = createFileRoute("/marks")({
   head: () => ({ meta: [{ name: "robots", content: "noindex, nofollow" }] }),
@@ -49,7 +49,8 @@ const KINDS: { value: AssessmentKind; label: string }[] = [
 ];
 
 const grades = LEVELS.find((level) => level.id === "primary")?.grades ?? [];
-const today = new Date().toISOString().slice(0, 10);
+const now = new Date();
+const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 const years = Array.from({ length: 6 }, (_, index) => new Date().getFullYear() - 2 + index);
 
 function blankLearner(rollNo = ""): AssessmentScore {
@@ -79,6 +80,7 @@ function MarksPage() {
 function MarksBody() {
   const { me } = useDesk();
   const [records, setRecords] = useState<AssessmentRecord[]>([]);
+  const [recordsLoadError, setRecordsLoadError] = useState("");
   const [draft, setDraft] = useState<Draft>(() => emptyDraft());
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -93,7 +95,9 @@ function MarksBody() {
   const [lastAction, setLastAction] = useState("No marks action yet.");
 
   async function refresh() {
-    setRecords(await listAssessments());
+    setRecordsLoadError("");
+    try { setRecords(await listAssessments()); }
+    catch (error) { setRecordsLoadError(error instanceof Error ? error.message : "Could not load assessment records."); throw error; }
   }
 
   useEffect(() => {
@@ -210,9 +214,11 @@ function MarksBody() {
 
   async function removeRecord(id: number) {
     if (!window.confirm("Delete this assessment record?")) return;
-    const result = await deleteAssessmentRecord({ data: id });
-    if (!result.ok) toast.error(result.error);
-    else { toast.success("Assessment record deleted."); if (draft.id === id) { setEditing(false); setDraft(emptyDraft()); } await refresh(); }
+    try {
+      const result = await deleteAssessmentRecord({ data: id });
+      if (!result.ok) toast.error(result.error);
+      else { toast.success("Assessment record deleted."); if (draft.id === id) { setEditing(false); setDraft(emptyDraft()); } await refresh(); }
+    } catch (error) { toast.error(error instanceof Error ? error.message : "Could not delete the assessment record."); }
   }
 
   function downloadCsv() {
@@ -221,7 +227,11 @@ function MarksBody() {
       const percent = percentageOf(learner.marks, openRecord.totalMarks);
       return [learner.rollNo, learner.learnerName, learner.marks == null ? "" : String(learner.marks), percent == null ? "" : `${percent}%`, percent == null ? "" : cbaLevel(percent).label];
     })];
-    const csv = "\uFEFF" + rows.map((row) => row.map((cell) => `"${cell.replaceAll('"', '""')}"`).join(",")).join("\n");
+    const csvCell = (cell: string) => {
+      const safe = /^[\s]*[=+\-@]/.test(cell) ? `'${cell}` : cell;
+      return `"${safe.replaceAll('"', '""')}"`;
+    };
+    const csv = "\uFEFF" + rows.map((row) => row.map(csvCell).join(",")).join("\n");
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
     const anchor = document.createElement("a"); anchor.href = url; anchor.download = `${openRecord.title.replace(/[^a-z0-9]+/gi, "-").toLowerCase() || "assessment"}.csv`; anchor.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
@@ -238,6 +248,7 @@ function MarksBody() {
 
   return <div className="space-y-5">
     <PageHeader eyebrow="Evidence for the report slip" title="Assessment records" description="Record each learner's score per assessment. The app converts marks to the four CBC levels for the report slip." actions={<button type="button" className={`${buttonClass("leaf")} no-print`} onClick={newRecord}>New record</button>} />
+    {recordsLoadError ? <Panel className="flex flex-wrap items-center justify-between gap-3 border-clay"><p role="alert" className="text-sm text-clay">{recordsLoadError}</p><button type="button" className={buttonClass("ghost")} onClick={() => void refresh().catch(() => undefined)}>Try again</button></Panel> : null}
 
     <Panel className="no-print"><h2 className="font-display text-2xl">Find your records</h2><div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
       <Field label="Grade"><select className={fieldClass} value={grade} onChange={(e) => { setGrade(e.target.value); setSubject(""); }}><option value="">All grades</option>{grades.map((item) => <option key={item}>{item}</option>)}</select></Field>

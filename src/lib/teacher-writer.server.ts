@@ -9,13 +9,13 @@ function num(value: unknown, fallback = 0): number {
   return Number.isFinite(n) ? n : fallback;
 }
 
-/** The teacher's own xAI key, if they chose to save one. Never returned to the browser. */
+/** The teacher's own Manus AI key, if they chose to save one. Never returned to the browser. */
 export async function loadTeacherWriterKey(sql: Sql, userId: string): Promise<string | null> {
   try {
     const rows = await sql<Raw>`select ciphertext from teacher_writer_keys where user_id = ${userId} limit 1`;
     const stored = rows[0]?.ciphertext;
     if (typeof stored !== "string" || !stored) return null;
-    const key = decryptAiCredentials(stored).keys.grok?.[0]?.trim() ?? "";
+    const key = decryptAiCredentials(stored).keys.manus?.[0]?.trim() ?? "";
     return key || null;
   } catch {
     return null;
@@ -53,20 +53,20 @@ export async function saveTeacherWriterKey(
   apiKey: string,
 ): Promise<{ ok: true; hint: string } | { ok: false; error: string }> {
   const key = apiKey.trim();
-  if (!/^xai-[A-Za-z0-9_-]{16,180}$/.test(key)) {
-    return { ok: false, error: "Paste the key from your own xAI account. It should start with xai-." };
+  if (key.length < 8 || key.length > 4096) {
+    return { ok: false, error: "Paste a valid Manus AI API key (at least 8 characters)." };
   }
   try {
-    await probeAiProviderKey("grok", key);
+    await probeAiProviderKey("manus", key);
   } catch {
-    return { ok: false, error: "That key did not answer. Open your xAI account, copy a fresh key, and try again. Nothing was saved." };
+    return { ok: false, error: "That key did not answer. Check your Manus account, copy a fresh API key, and try again. Nothing was saved." };
   }
   const hint = `····${key.slice(-4)}`;
   let ciphertext: string;
   try {
-    ciphertext = encryptAiCredentials({ preferred: "grok", collaborativeReview: false, keys: { grok: [key] } });
+    ciphertext = encryptAiCredentials({ preferred: "manus", collaborativeReview: false, keys: { manus: [key] } });
   } catch {
-    return { ok: false, error: "Personal keys cannot be stored until the site owner finishes server setup. Use the shared school allowance for now." };
+    return { ok: false, error: "Personal keys cannot be stored until the site owner finishes server setup. Use the site's configured writer for now." };
   }
   await sql`
     insert into teacher_writer_keys (user_id, ciphertext, hint, updated_at)

@@ -2,6 +2,8 @@
 
 Kenyan CBC desk for Junior School: schemes of work, textbook-style notes, lesson plans and exam papers. Teachers pick a strand and every sub-strand comes with it. Notes follow strand, sub-strand, meaning, importance, steps, worked examples and an exercise. Grade 9 Mathematics exams can use the 2026 paper layout (Section A and five Section B tasks).
 
+Scheme resources use topic page ranges when available. If no page range is supplied, the generator prints clearly marked estimated pages; teachers should verify those estimates against the exact book edition before use.
+
 ## Local AI (no API keys)
 
 The **Local AI** page (`/local-generate`) runs models entirely in the browser. No API key is required and nothing leaves the device after the model is cached.
@@ -30,3 +32,13 @@ npm run dev
 ```
 
 The app listens on port 8080.
+
+## Payments
+
+Downloads unlock only after payment is confirmed server-side. An M-Pesa STK
+callback is treated as a hint: the server verifies the result directly with
+Safaricom (authenticated STK query) before marking a set paid, so a forged
+callback cannot unlock files. Teachers who pay the till directly can enter
+the 10-character M-Pesa code on the saved set; the desk's payment mode
+(instant or approve) decides whether it unlocks immediately or waits for
+admin confirmation.

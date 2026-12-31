@@ -148,6 +148,18 @@ async function executeClaimedJob(sql: Sql, row: QueueRow): Promise<GenerationJob
   const id = String(row.id ?? "");
   const userId = String(row.user_id ?? "");
   const attempts = number(row.attempts);
+  // A generation may outlast one provider timeout while the configured key
+  // ring is tried. Renew both leases so another worker cannot duplicate it.
+  const heartbeat = setInterval(() => {
+    void Promise.all([
+      sql`update generation_jobs set lease_expires_at = now() + interval '4 minutes', updated_at = now()
+          where id = ${id} and status = 'processing' and attempts = ${attempts}`,
+      row.worker_slot == null ? Promise.resolve() : sql`update generation_worker_slots
+          set lease_expires_at = now() + interval '4 minutes'
+          where slot_id = ${number(row.worker_slot)} and job_id = ${id}`,
+    ]).catch(() => undefined);
+  }, 45_000);
+  heartbeat.unref?.();
   try {
     const input = (typeof row.input === "string" ? JSON.parse(row.input) : row.input) as GenInput;
     const result = await generateDocument(sql, userId, { ...input, generationJobId: id });
@@ -169,6 +181,8 @@ async function executeClaimedJob(sql: Sql, row: QueueRow): Promise<GenerationJob
   } catch (error) {
     const message = error instanceof Error ? error.message : "The writing worker stopped unexpectedly.";
     await failOrRetry(sql, row, message);
+  } finally {
+    clearInterval(heartbeat);
   }
   await releaseWorkerSlot(sql, row).catch(() => undefined);
   const rows = await sql<QueueRow>`

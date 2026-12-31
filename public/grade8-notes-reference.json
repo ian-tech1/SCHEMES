@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "grade": "Grade 8",
+  "purpose": "A compact topic-heading index derived from the user-supplied Grade 8 notes archive. It is a navigation and prompt aid, not a textbook or verified curriculum design.",
+  "coverageNote": "The supplied archive is partial and includes a mixture of Grade 8 notes, Junior School materials, a general Grade 7–9 Kiswahili grammar booklet, an older functional-writing resource, and an Agriculture assessment without a clear Grade 8 designation. This index includes only subjects and headings that can be identified as Grade 8 from the archive. It is not a complete Grade 8 notes collection; teacher-selected coverage remains authoritative.",
+  "excludedArchiveItems": [
+    "A general functional-writing resource without a clear Grade 8 scope",
+    "An Agriculture practical assessment without a clear Grade 8 designation",
+    "The scanned Kiswahili notes PDF whose topic text could not be reliably extracted"
+  ],
+  "noteFormat": [
+    "Use the SCHEMES chapter structure: chapter summary; learning outcomes; prerequisite knowledge; contents; key vocabulary; numbered topic sections; worked examples with visible steps and answers; independent exercise; matching worked answer key; common misconceptions with corrections; recap points.",
+    "Keep the exact selected grade, subject, strand, sub-strand and textbook scope. Do not add unrelated topics or claim KICD/KNEC approval.",
+    "Never invent textbook page references. Contents page numbers, when shown, are pagination for the generated notes only and must be labelled as such."
+  ],
+  "subjects": [
+    {"name":"English","sourceDocuments":1,"strands":["Language structures and use"],"observedTopics":["Parts of speech","Nouns: common and proper, singular and plural, countable and uncountable, collective, compound and possessive","Pronouns","Verbs","Adjectives and comparison","Idioms"]},
+    {"name":"Kiswahili","sourceDocuments":2,"strands":["Sarufi na matumizi ya lugha"],"observedTopics":["Sarufi (grammar)","Vivumishi rejeshi","Alama za kuakifisha na matumizi yake"]},
+    {"name":"CRE","sourceDocuments":1,"strands":["Creation","The Bible","Miracles of Jesus Christ","Teachings of Jesus Christ","The Church","Christians living today"],"observedTopics":["Origin and consequences of sin","Abrahamic Covenant","Leadership in Israel: Saul","Healing of Blind Bartimaeus","Calming of the Storm","Healing of the paralytic","Teaching on prayer","The lost Sheep","Acts of Compassion","Family relationships","Responsible sexual behaviour","Sacredness of life","Bullying","Work: talent and abilities","Leisure"]},
+    {"name":"Social Studies","sourceDocuments":1,"strands":["People and Population","People and Relationships","Community Service Learning","Natural and Historic Built Environments","Political Developments and Governance"],"observedTopics":["Scientific theory about human origin","Early civilization","Population growth in Africa","Building self-esteem","Emotional care","Resilience","Socio-cultural diversity and inclusion","Healthy relationships","Peaceful conflict resolution","Community service-learning project","Map reading and interpretation","Weather and climate","Vegetation in Africa","Historical sites and monuments in Africa","The Constitution","Human rights","Citizenship","Critical thinking","Creative thinking","Problem-solving"]},
+    {"name":"Creative Arts and Sports","sourceDocuments":1,"strands":["Foundations of Creative Arts","Creating and Performing in Creative Arts and Sports"],"observedTopics":["Introduction to Creative Arts and Sports","Components of Creative Arts and Sports","Composing rhythm","Athletics","Composing melody","Netball","Descant recorder or another Western instrument","Volleyball","Play","Swimming","Kenyan folk dance"]},
+    {"name":"Pre-technical Studies","sourceDocuments":1,"strands":["Foundation of Pre-technical Studies","Communication","Materials for Production","Tools and Production","Entrepreneurship"],"observedTopics":["Fire and data safety","Computer hardware and input/output devices","Communication methods and channels","Visual programming","Composite materials","Ceramic materials","Cutting tools","Production unit","Bookkeeping","Income and budgeting","Marketing goods and services","Saving and investment"]}
+  ]
+}

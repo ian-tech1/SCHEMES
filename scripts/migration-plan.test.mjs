@@ -56,9 +56,13 @@ test("non-.sql entries are dropped (readdir also yields the auth/ directory)", (
   assert.deepEqual(pendingMigrations(["auth", "README.md"], []), []);
 });
 
-test("the auth schema ships outside the globbed directory", () => {
+test("the auth schema is applied once, from the globbed copy", () => {
+  // This app ships sign-in on: migrations/0001_auth.sql is the applied copy
+  // (byte-identical to migrations/auth/, pinned below) and must appear in
+  // the pending list exactly once.
   const migrationsDir = join(projectRoot(), "migrations");
-  assert.deepEqual(pendingMigrations(readdirSync(migrationsDir), []), []);
+  const pending = pendingMigrations(readdirSync(migrationsDir), []);
+  assert.equal(pending.filter((m) => m.name === "0001_auth.sql").length, 1);
   assert.ok(readdirSync(join(migrationsDir, "auth")).includes("0001_auth.sql"));
 });
 

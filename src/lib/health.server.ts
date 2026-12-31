@@ -3,8 +3,11 @@
  */
 import { authConfigured, nativeGoogleConfigured } from "./auth/server";
 import { emailAndPasswordEnabled } from "./auth/email-password";
-import { dbSource, ensureDbReady, getSql } from "./db";
+import { dbBackendState, dbPooled, dbSource, ensureDbReady, getSql } from "./db";
 import { loadDarajaRuntime } from "./integration-vars.server";
+import { recentErrorCount } from "./error-log.server";
+import { diagnoseGoogleOAuth } from "./auth/google-oauth";
+import { writerRouterStatus } from "./ai-writer-router.server";
 
 export type HealthStatus = "ok" | "warn" | "fail";
 
@@ -17,24 +20,27 @@ export type HealthCheck = {
 
 export type HealthReport = {
   ok: boolean;
+  /** ok/not-ok only — never a key, host, user or connection string. */
+  version: string;
+  databaseOk: boolean;
   app: string;
   time: string;
   environment: string;
-  commit: string | null;
-  node: string;
   checks: HealthCheck[];
   database: {
-    backend: "neon" | "pglite";
+    backend: "neon" | "pglite" | "unconfigured";
+    pooled: boolean;
     ready: boolean;
-    applied: string[];
-    pending: string[];
-    error: string | null;
+    appliedCount: number;
+    pendingCount: number;
   };
   auth: {
     configured: boolean;
     emailPassword: boolean;
-    secretSource: "env" | "derived" | "ephemeral";
   };
+  /** Feature toggles / admin overrides: presence by NAME only. */
+  toggles: Record<string, boolean>;
+  recentErrors15m: number;
 };
 
 const APP_NAME = "IANTECH SCHEMES";
@@ -83,8 +89,12 @@ function versionOf(version: string): [number, number] {
 
 export async function healthReport(): Promise<HealthReport> {
   let bootstrapError: string | null = null;
+  // On a production host without DATABASE_URL, do not cold-start embedded
+  // PGlite inside a health check (slow/failing there caused the live 503).
+  const degradedNoDb = dbSource === "pglite" && isProduction();
+  if (degradedNoDb) bootstrapError = "DATABASE_URL not set";
   try {
-    await withTimeout(ensureDbReady(), 6_000);
+    if (!degradedNoDb) await withTimeout(ensureDbReady(), 20_000);
   } catch (err) {
     bootstrapError = message(err);
   }
@@ -116,8 +126,12 @@ export async function healthReport(): Promise<HealthReport> {
     checks.push({
       id: "database",
       label: "Database connection",
-      status: "fail",
-      detail: db.error ?? bootstrapError ?? "The database did not start.",
+      // PGlite fallback failing on a serverless host must not 503 the whole
+      // site: public pages still serve; only accounts/saves need DATABASE_URL.
+      status: dbSource === "pglite" && isProduction() ? "warn" : "fail",
+      detail: dbSource === "pglite" && isProduction()
+        ? "No DATABASE_URL is set on this deployment, so accounts and saves are paused. Public pages still work. Set DATABASE_URL (Neon pooled) in the hosting environment and redeploy."
+        : "The database did not start. Check the deployment logs.",
     });
   } else if (dbSource === "pglite" && isProduction()) {
     checks.push({
@@ -125,7 +139,7 @@ export async function healthReport(): Promise<HealthReport> {
       label: "Database connection",
       status: "warn",
       detail:
-        "No DATABASE_URL is set, so this deployment uses an in-memory PGLite database. Accounts, schemes and payments are lost when the function restarts. Add a Postgres URL (Neon or Supabase) in Vercel.",
+"This deployment is using temporary in-memory storage. Accounts, schemes and payments would be lost on restart.",
     });
   } else {
     checks.push({
@@ -134,8 +148,8 @@ export async function healthReport(): Promise<HealthReport> {
       status: "ok",
       detail:
         dbSource === "neon"
-          ? "Connected to the Postgres database in DATABASE_URL."
-          : "Using the embedded PGLite database (preview mode).",
+          ? "Connected to the configured Postgres database."
+          : "Using the embedded preview database.",
     });
   }
 
@@ -144,7 +158,7 @@ export async function healthReport(): Promise<HealthReport> {
       id: "migrations",
       label: "Schema migrations",
       status: db.error ? "warn" : "fail",
-      detail: `${db.pending.length} migration(s) still to apply: ${db.pending.join(", ")}.`,
+      detail: `${db.pending.length} migration(s) still to apply.`,
     });
   } else {
     checks.push({
@@ -161,7 +175,7 @@ export async function healthReport(): Promise<HealthReport> {
     status: authConfigured ? "ok" : "warn",
     detail: authConfigured
       ? `Email and password sign-in is on${emailAndPasswordEnabled ? "" : " (only when a provider is configured)"}.`
-      : "Sign-in is switched off (VITE_AUTH_ENABLED=false). Every visitor shares the dev user.",
+: "Sign-in is switched off in this deployment.",
   });
 
   checks.push({
@@ -169,8 +183,8 @@ export async function healthReport(): Promise<HealthReport> {
     label: "Google sign-in",
     status: nativeGoogleConfigured ? "ok" : isProduction() ? "warn" : "ok",
     detail: nativeGoogleConfigured
-      ? "Native Google OAuth is configured (GOOGLE_CLIENT_ID + GOOGLE_CLIENT_SECRET)."
-      : "GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET are not set. Continue with Google will fail on Vercel until you add them and register https://YOUR_DOMAIN/api/auth/callback/google in Google Cloud Console.",
+      ? "Native Google sign-in is configured."
+      : "Google sign-in is not configured yet; email sign-in remains available.",
   });
 
   checks.push({
@@ -179,18 +193,18 @@ export async function healthReport(): Promise<HealthReport> {
     status: secretSource === "env" ? "ok" : isProduction() ? "warn" : "ok",
     detail:
       secretSource === "env"
-        ? "BETTER_AUTH_SECRET is set."
-        : "The host manages the session secret in this environment. Sessions stay on this server process.",
+        ? "A session signing secret is configured."
+        : "Sessions use a temporary secret in this environment and end when the process restarts.",
   });
 
   const adminSetupSecret = process.env.ADMIN_SETUP_SECRET?.trim() ?? "";
   checks.push({
     id: "admin-setup",
     label: "Initial admin setup",
-    status: adminSetupSecret.length === 32 && Buffer.byteLength(adminSetupSecret, "utf8") === 32 ? "ok" : "warn",
-    detail: adminSetupSecret.length === 32 && Buffer.byteLength(adminSetupSecret, "utf8") === 32
+    status: adminSetupSecret.length > 0 ? "ok" : "warn",
+    detail: adminSetupSecret.length > 0
       ? "The one-time admin setup credential is configured."
-      : "Set ADMIN_SETUP_SECRET to exactly 32 random characters before claiming the first administrator.",
+      : "The one-time admin setup credential is not configured.",
   });
 
   const publicUrl = firstValidAuthUrl(process.env.BETTER_AUTH_URL);
@@ -199,25 +213,32 @@ export async function healthReport(): Promise<HealthReport> {
     label: "Public URL",
     status: publicUrl ? "ok" : isProduction() ? "warn" : "ok",
     detail: publicUrl
-      ? `Sign-in uses ${publicUrl}.`
-      : "BETTER_AUTH_URL is missing or is still the placeholder. Sign-in uses the address in the browser instead.",
+      ? "The public sign-in address is configured."
+      : "No public sign-in address is configured; the browser address is used.",
   });
 
-  const grokReady = Boolean(process.env.XAI_API_KEY?.trim());
+  const writer = writerRouterStatus();
   checks.push({
     id: "ai",
     label: "AI writer",
-    status: grokReady ? "ok" : "warn",
-    detail: grokReady
-      ? "Grok on this host is tried first. Keys saved on the admin desk are used when that request does not finish. If every key fails, the site generator still writes the document."
-      : "The site Grok key is not set. Keys saved on the admin desk are used when a teacher writes. If every key fails, the site generator still writes the document.",
+    status: writer.configuredProviders > 0 ? "ok" : "warn",
+    detail: writer.configuredProviders > 0
+      ? `${writer.configuredProviders} AI provider(s) configured on this host (${writer.readySlots} ready slot(s), ${writer.cooledSlots} cooling down); local generator fallback is on.`
+      : "No host AI provider variable is set; admin-desk writer keys and the local generator can still be used.",
   });
+  const googleDiag = diagnoseGoogleOAuth(process.env, publicUrl ?? "https://schemes.iantech1.eu.cc");
+  if (!googleDiag.configured) {
+    checks.push({
+      id: "google-oauth-vars",
+      label: "Google sign-in variables",
+      status: isProduction() ? "warn" : "ok",
+      detail: `Missing on this project/environment: ${googleDiag.missing.join(", ")}. ${googleDiag.ownerHint}`,
+    });
+  }
 
   let darajaKey = Boolean(process.env.DARAJA_CONSUMER_KEY?.trim() && process.env.DARAJA_CONSUMER_SECRET?.trim());
   let darajaShort = (process.env.DARAJA_SHORTCODE ?? "").trim();
   let darajaPass = Boolean((process.env.DARAJA_PASSKEY ?? "").trim());
-  let darajaEnv = process.env.DARAJA_ENV || "sandbox";
-  let darajaParty = (process.env.DARAJA_PARTY_B ?? "").trim() || darajaShort;
   const callbackSetting = (process.env.DARAJA_CALLBACK_URL ?? "").trim();
   const authOrigin = (process.env.BETTER_AUTH_URL ?? "").trim().replace(/\/+$/, "");
   let callback = callbackSetting.startsWith("https://")
@@ -229,8 +250,6 @@ export async function healthReport(): Promise<HealthReport> {
       darajaKey = Boolean(saved.consumerKey && saved.consumerSecret);
       darajaShort = saved.shortcode || darajaShort;
       darajaPass = Boolean(saved.passkey);
-      darajaEnv = saved.env;
-      darajaParty = saved.partyB || darajaShort;
       if (saved.callbackUrl.startsWith("https://")) callback = saved.callbackUrl;
     } catch {
       // ignore
@@ -242,8 +261,8 @@ export async function healthReport(): Promise<HealthReport> {
     label: "M-Pesa prompt",
     status: darajaKey && darajaPay ? "ok" : "warn",
     detail: darajaKey && darajaPay
-      ? `Daraja ${darajaEnv} is set. Till ${darajaParty}. Callback ${callback}.`
-      : "The M-Pesa prompt is not fully set. Add the Daraja key, secret, shortcode, passkey and HTTPS callback under School variables.",
+      ? "The M-Pesa prompt is configured."
+      : "The M-Pesa prompt is not fully configured yet.",
   });
 
   const [major] = versionOf(process.version);
@@ -251,28 +270,34 @@ export async function healthReport(): Promise<HealthReport> {
     id: "runtime",
     label: "Node runtime",
     status: major >= 22 ? "ok" : "warn",
-    detail: `Running Node ${process.version}. This app expects Node 22 or newer.`,
+    detail: major >= 22 ? "The server runtime meets the app requirement." : "The server runtime is older than this app expects.",
   });
 
   return {
     ok: checks.every((check) => check.status !== "fail"),
+    version: (process.env.VERCEL_GIT_COMMIT_SHA ?? "local").slice(0, 7),
+    databaseOk: db.ready && dbBackendState !== "unconfigured",
     app: APP_NAME,
     time: new Date().toISOString(),
     environment: process.env.VERCEL_ENV ?? process.env.NODE_ENV ?? "development",
-    commit: process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) ?? null,
-    node: process.version,
     checks,
     database: {
-      backend: db.backend,
+      backend: dbBackendState,
+      pooled: dbPooled,
       ready: db.ready,
-      applied: db.applied,
-      pending: db.pending,
-      error: db.error,
+      appliedCount: db.applied.length,
+      pendingCount: db.pending.length,
     },
     auth: {
       configured: authConfigured,
       emailPassword: emailAndPasswordEnabled,
-      secretSource,
     },
+    toggles: {
+      teacherDesk: process.env.FEATURE_TEACHER_DESK !== "0",
+      phoneOtp: Boolean(process.env.SMS_PROVIDER_API_KEY?.trim()),
+      adminOverride: Boolean(process.env.ADMIN_OVERRIDE_ENABLED?.trim()),
+      migrationsOptIn: process.env.SCHEMES_ALLOW_MIGRATIONS === "1",
+    },
+    recentErrors15m: recentErrorCount(),
   };
 }

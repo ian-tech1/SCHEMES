@@ -1,10 +1,11 @@
 export const AI_PROVIDERS = [
+  "manus",
   "grok",
   "gemini",
   "groq",
   "openrouter",
   "claude",
-  "manus",
+  "ollama",
   "cloudflare",
   "deepseek",
   "together",
@@ -39,6 +40,7 @@ export const AI_PROVIDER_LABELS: Record<AiProvider, string> = {
   groq: "GroqCloud",
   openrouter: "OpenRouter free models",
   claude: "Claude (Anthropic)",
+  ollama: "Ollama (self-hosted)",
   manus: "Manus AI",
   cloudflare: "Cloudflare Workers AI",
   deepseek: "DeepSeek",
@@ -70,7 +72,8 @@ export const AI_PROVIDER_FREE_NOTES: Record<AiProvider, string> = {
   groq: "Free API tier with rate limits. Good fast fallback.",
   openrouter: "Some models have :free variants. Availability changes.",
   claude: "Starter credits on new accounts; no standing free tier.",
-  manus: "Check Manus credits before relying on it.",
+  ollama: "Self-hosted and keyless by default. Set OLLAMA_BASE_URL and OLLAMA_MODEL on the server; only expose a secured endpoint reachable by this site.",
+  manus: "Preferred writer. Save a tested key in Writer keys, or configure MANUS_API_KEY on the server.",
   cloudflare: "Workers AI includes a daily Neuron allowance. Needs CLOUDFLARE_ACCOUNT_ID.",
   deepseek: "Low-cost chat models. Free credit may be offered on signup.",
   together: "Serverless models; free credit may be offered on signup.",
@@ -101,6 +104,7 @@ export const AI_PROVIDER_SIGNUP_URLS: Record<AiProvider, string> = {
   groq: "https://console.groq.com/keys",
   openrouter: "https://openrouter.ai/keys",
   claude: "https://console.anthropic.com/",
+  ollama: "https://ollama.com/download",
   manus: "https://open.manus.ai/",
   cloudflare: "https://dash.cloudflare.com/",
   deepseek: "https://platform.deepseek.com/",
@@ -124,4 +128,30 @@ export const AI_PROVIDER_SIGNUP_URLS: Record<AiProvider, string> = {
   ai21: "https://studio.ai21.com/",
   cohere: "https://dashboard.cohere.com/",
   replit: "https://replit.com/",
+};
+
+/** Owner-visible endpoints and model defaults used by the matching server adapters. */
+export const AI_PROVIDER_SETUP_INFO: Partial<Record<AiProvider, {
+  keyEnv: string;
+  modelEnv?: string;
+  defaultModel?: string;
+  endpoint: string;
+}>> = {
+  manus: { keyEnv: "MANUS_API_KEY", endpoint: "https://api.manus.ai/v2/task.create" },
+  grok: { keyEnv: "XAI_API_KEY", modelEnv: "XAI_MODEL", defaultModel: "grok-4-1-fast-non-reasoning", endpoint: "https://api.x.ai/v1/chat/completions" },
+  gemini: { keyEnv: "GEMINI_API_KEY", modelEnv: "GEMINI_MODEL", defaultModel: "gemini-2.5-flash", endpoint: "https://generativelanguage.googleapis.com/v1beta" },
+  groq: { keyEnv: "GROQ_API_KEY", modelEnv: "GROQ_MODEL", defaultModel: "llama-3.3-70b-versatile", endpoint: "https://api.groq.com/openai/v1/chat/completions" },
+  openrouter: { keyEnv: "OPENROUTER_API_KEY", modelEnv: "OPENROUTER_MODEL", defaultModel: "openrouter/free", endpoint: "https://openrouter.ai/api/v1/chat/completions" },
+  claude: { keyEnv: "ANTHROPIC_API_KEY", modelEnv: "CLAUDE_MODEL", defaultModel: "claude-haiku-4-5-20251001", endpoint: "https://api.anthropic.com/v1/messages" },
+  ollama: { keyEnv: "No API key by default", modelEnv: "OLLAMA_MODEL", defaultModel: "llama3.3", endpoint: "OLLAMA_BASE_URL/api/chat" },
+  cloudflare: { keyEnv: "CLOUDFLARE_API_TOKEN", modelEnv: "CLOUDFLARE_MODEL", defaultModel: "@cf/meta/llama-3.3-70b-instruct-fp8-fast", endpoint: "https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run/{model}" },
+  deepseek: { keyEnv: "DEEPSEEK_API_KEY", modelEnv: "DEEPSEEK_MODEL", defaultModel: "deepseek-chat", endpoint: "https://api.deepseek.com/chat/completions" },
+  together: { keyEnv: "TOGETHER_API_KEY", modelEnv: "TOGETHER_MODEL", defaultModel: "meta-llama/Llama-3.3-70B-Instruct-Turbo", endpoint: "https://api.together.xyz/v1/chat/completions" },
+  mistral: { keyEnv: "MISTRAL_API_KEY", modelEnv: "MISTRAL_MODEL", defaultModel: "mistral-small-latest", endpoint: "https://api.mistral.ai/v1/chat/completions" },
+  openai: { keyEnv: "OPENAI_API_KEY", modelEnv: "OPENAI_MODEL", defaultModel: "gpt-4.1-mini", endpoint: "https://api.openai.com/v1/chat/completions" },
+  perplexity: { keyEnv: "PERPLEXITY_API_KEY", modelEnv: "PERPLEXITY_MODEL", defaultModel: "sonar", endpoint: "https://api.perplexity.ai/chat/completions" },
+  cohere: { keyEnv: "COHERE_API_KEY", modelEnv: "COHERE_MODEL", defaultModel: "command-a-03-2025", endpoint: "https://api.cohere.com/v2/chat" },
+  sambanova: { keyEnv: "SAMBANOVA_API_KEY", modelEnv: "SAMBANOVA_MODEL", defaultModel: "Meta-Llama-3.3-70B-Instruct", endpoint: "https://api.sambanova.ai/v1/chat/completions" },
+  cerebras: { keyEnv: "CEREBRAS_API_KEY", modelEnv: "CEREBRAS_MODEL", defaultModel: "llama-3.3-70b", endpoint: "https://api.cerebras.ai/v1/chat/completions" },
+  nvidia: { keyEnv: "NVIDIA_API_KEY", modelEnv: "NVIDIA_MODEL", defaultModel: "meta/llama-3.3-70b-instruct", endpoint: "https://integrate.api.nvidia.com/v1/chat/completions" },
 };

@@ -13,6 +13,27 @@ import {
 } from "@/lib/local-ai";
 
 type DraftKind = "scheme" | "lesson" | "notes" | "revision";
+type Grade9NotesReference = { purpose?: string; subjects?: { name: string; strands: string[]; observedTopics: string[] }[] };
+
+function normalizeSubject(value: string): string {
+  return value.toLowerCase().replace(/\([^)]*\)/g, "").replace(/[^a-z0-9]/g, "");
+}
+
+function selectedGradeNumber(value: string): 8 | 9 | undefined {
+  const normalized = value.toLowerCase().replace(/[^a-z0-9]/g, "");
+  if (normalized === "8" || normalized === "grade8") return 8;
+  if (normalized === "9" || normalized === "grade9") return 9;
+  return undefined;
+}
+
+function subjectMatches(referenceName: string, selectedName: string): boolean {
+  const indexed = normalizeSubject(referenceName);
+  const selected = normalizeSubject(selectedName);
+  if (indexed === selected || indexed.includes(selected) || selected.includes(indexed)) return true;
+  if (indexed === "cre") return /christian|cre/.test(selected);
+  if (indexed.includes("islamicreligiouseducation")) return /islamic|ire/.test(selected);
+  return false;
+}
 
 const DRAFT_KINDS: { id: DraftKind; label: string; hint: string }[] = [
   { id: "scheme", label: "Scheme of work", hint: "Weeks, lessons, outcomes, experiences and assessment" },
@@ -31,12 +52,12 @@ export function LocalSchemeGenerator() {
   const [strand, setStrand] = useState("Measurement");
   const [substrand, setSubstrand] = useState("Area");
   const [coverage, setCoverage] = useState("Measurement: Area\nMeasurement: Volume and capacity");
-  const [term, setTerm] = useState("Term 3");
+  const [term, setTerm] = useState("Term 1");
   const [weeks, setWeeks] = useState("1-4");
   const [includeAnswers, setIncludeAnswers] = useState(true);
   const [kenyanContext, setKenyanContext] = useState(true);
   const [extra, setExtra] = useState("");
-  const [maxTokens, setMaxTokens] = useState(640);
+  const [maxTokens, setMaxTokens] = useState(1536);
   const [temperature, setTemperature] = useState(0.65);
   const [output, setOutput] = useState("");
   const [busy, setBusy] = useState(false);
@@ -44,7 +65,7 @@ export function LocalSchemeGenerator() {
   const [streaming, setStreaming] = useState(false);
 
   useEffect(() => {
-    checkChromeAI().then(setChromeStatus);
+    checkChromeAI().then(setChromeStatus).catch(() => setChromeStatus("unavailable"));
   }, []);
 
   const engineDef = ENGINES.find((e) => e.id === engine)!;
@@ -69,6 +90,26 @@ export function LocalSchemeGenerator() {
     setProgress("Preparing…");
 
     const selectedKind = DRAFT_KINDS.find((item) => item.id === draftKind)!;
+    let referenceContext = "";
+    const referenceGrade = selectedGradeNumber(grade);
+    if (draftKind === "notes" && referenceGrade) {
+      try {
+        const response = await fetch(`/grade${referenceGrade}-notes-reference.json`);
+        if (response.ok) {
+          const reference = await response.json() as Grade9NotesReference;
+          const match = reference.subjects?.find((item) => subjectMatches(item.name, subject));
+          if (match) {
+            referenceContext = [
+              "Optional Grade 9 reference index from the teacher-supplied notes archive (topic headings only; not source textbook prose and not an official curriculum design). Use only to help recognize relevant vocabulary and likely coverage. The teacher's selected coverage above overrides it.",
+              `Possible strands: ${match.strands.join("; ")}.`,
+              `Observed topic headings: ${match.observedTopics.join("; ")}.`,
+            ].join(" ");
+          }
+        }
+      } catch {
+        // Local generation remains available if this optional reference index cannot load.
+      }
+    }
     const prompt = [
       `You are a Kenyan teacher writing a ${selectedKind.label} using Competency Based Education (CBE / CBC).`,
       ``,
@@ -81,13 +122,14 @@ export function LocalSchemeGenerator() {
       `Term: ${term}`,
       `Weeks: ${weeks}`,
       draftKind === "lesson" ? "Write one complete lesson with timed phases, learner actions, support, extension and assessment." : "",
-      draftKind === "notes" ? "Write textbook-style learner notes with a mini contents list, vocabulary, worked examples, common mistakes, practice and a matching answer key." : "",
-      draftKind === "revision" ? `Write a classroom revision quiz with marks, answers and marking guidance. ${includeAnswers ? "Include the complete answer key." : "Keep answers in a separate marking section."}` : "",
+      draftKind === "notes" ? "Write focused classroom-ready notes: a concise summary; contents with Strand, Sub-strand and generated-chapter page only; 3 measurable outcomes; prerequisite; 6–8 useful terms; one teaching section per selected sub-strand with exact strand/sub-strand labels and 4–5 short labelled categories (Concept, Rules, Method, Application, Common misconception); exactly two fully worked, topic-specific examples per sub-strand; eight varied practice questions with eight matching worked solutions; four corrected mistakes; five recap points. For Mathematics use the correct rule for the exact named topic, show calculations and units, and never substitute generic division/grouping examples. Do not repeat sections or pad. Do not invent textbook page references or copy the supplied notes." : "",
+      referenceContext,
+      draftKind === "revision" ? `Write a classroom revision quiz with marks. ${includeAnswers ? "Include the complete answer key and marking guidance." : "Do not include answers, hints or marking guidance."}` : "",
       draftKind === "scheme" ? "For every lesson include the exact strand, child sub-strand, specific learning outcomes, learning experiences, key inquiry questions, resources and assessment." : "",
       kenyanContext ? "Use familiar Kenyan school, home or community contexts only where they genuinely fit; do not invent official KICD or KNEC claims." : "Avoid location-specific examples unless they clarify the concept.",
       extra.trim() ? `Extra instructions: ${extra.trim()}` : "",
       ``,
-      `Stay inside the selected grade, learning area and coverage. Use simple, classroom-ready language.`,
+      `Stay inside the selected grade, learning area and coverage. Use simple, classroom-ready language. For notes, explain and teach rather than merely listing facts; do not copy or closely paraphrase supplied commercial notes.`,
       `Output in plain text with clear headings and no markdown code fence.`,
     ].filter(Boolean).join("\n");
 
@@ -124,7 +166,7 @@ export function LocalSchemeGenerator() {
     a.href = url;
     a.download = `${draftKind}-${grade.replace(/\s+/g, "-")}-${subject.replace(/\s+/g, "-")}.txt`;
     a.click();
-    URL.revokeObjectURL(url);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     toast.success("Draft downloaded.");
   }
 
@@ -144,8 +186,13 @@ export function LocalSchemeGenerator() {
   }
 
   async function unload() {
-    await unloadCurrentEngine();
-    toast.success("Model unloaded from memory.");
+    try { await unloadCurrentEngine(); toast.success("Model unloaded from memory."); }
+    catch (error) { toast.error(error instanceof Error ? error.message : "The model could not be unloaded."); }
+  }
+
+  async function copyDraft() {
+    try { await navigator.clipboard.writeText(output); toast.success("Copied."); }
+    catch { toast.error("Clipboard access is unavailable. Select the draft text and copy it manually."); }
   }
 
   return (
@@ -153,9 +200,10 @@ export function LocalSchemeGenerator() {
       <div>
         <h1 className="font-display text-4xl leading-tight">Local AI writer</h1>
         <p className="mt-2 max-w-2xl text-ink/80">
-          Generate a scheme draft entirely on your device. No API key, no server, nothing leaves the browser.
-          Streaming is used when the engine supports it.
+          Generate drafts with a model running in your browser; your prompt and draft stay on this device. No API key is needed.
+          Grade 8/9 notes may download the matching static topic index, but your content is not sent with that request. Streaming is used when the engine supports it.
         </p>
+        {selectedGradeNumber(grade) && draftKind === "notes" ? <p className="mt-2 max-w-2xl text-sm text-ink/75"><a className="font-semibold text-leaf underline" href={`/grade${selectedGradeNumber(grade)}-notes-reference.zip`} download>Download the compact Grade {selectedGradeNumber(grade)} topic index (ZIP)</a>. It is under 1 MB and contains topic headings and a writing guide only—not the complete notes archive or textbook content. Grade 8 coverage is partial; use the teacher-selected scope for topics not represented in the index. The Local AI writer uses matching subject headings as optional guidance.</p> : null}
       </div>
 
       <Panel>
@@ -207,7 +255,7 @@ export function LocalSchemeGenerator() {
               <input
                 type="range"
                 min={128}
-                max={1024}
+                max={3072}
                 step={64}
                 value={maxTokens}
                 onChange={(e) => setMaxTokens(Number(e.target.value))}
@@ -290,7 +338,7 @@ export function LocalSchemeGenerator() {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="font-display text-2xl">Draft{streaming ? " (streaming)" : ""}</h2>
             <div className="flex gap-2">
-              <button type="button" className={buttonClass("ghost")} onClick={() => navigator.clipboard.writeText(output).then(() => toast.success("Copied."))}>
+              <button type="button" className={buttonClass("ghost")} onClick={() => void copyDraft()}>
                 Copy
               </button>
               <button type="button" className={buttonClass("ghost")} onClick={downloadDraft}>

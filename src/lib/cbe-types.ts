@@ -303,6 +303,7 @@ export type SchemeBody = {
   doubleLesson: number;
   homeworkDay: string;
   room: string;
+  includeTermClosingWeeks?: boolean;
   topicSelections?: TopicSelection[];
   qualityReport?: PlanningQualityReport;
   generationProvenance?: GenerationProvenance;
@@ -347,12 +348,26 @@ export type NotesBody = {
   /** Estimated page for each strand / sub-strand so the learner can find it. */
   contents?: { strand: string; substrand: string; page: number }[];
   vocabulary: { term: string; meaning: string }[];
-  sections: { heading: string; paragraphs: string[]; examples: string[] }[];
+  sections: {
+    heading: string;
+    strand?: string;
+    substrand?: string;
+    /** Short labelled teaching blocks, e.g. concept, rules, method, application. */
+    categories?: { label: string; content: string }[];
+    /** Legacy-compatible prose; new generators should use categories. */
+    paragraphs: string[];
+    examples: string[];
+  }[];
+  activities?: string[];
+  homework?: string[];
   tryThis: string[];
+  /** Follow-up assignment tasks, distinct from the in-chapter exercise. */
+  assignment?: string[];
   answerKey?: string[];
   answerKeyNote?: string;
   remember: string[];
   mistakes?: string[];
+  mixedRevisionTest?: { question: string; answer: string; marking: string }[];
   generationProvenance?: GenerationProvenance;
 };
 
@@ -428,6 +443,7 @@ export type GenInput = {
   doubleLesson: number;
   homeworkDay: string;
   room: string;
+  includeTermClosingWeeks?: boolean;
 };
 
 export type PaymentRow = {

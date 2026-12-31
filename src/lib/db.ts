@@ -1,4 +1,5 @@
 import { pendingMigrations } from "../../scripts/migration-plan.mjs";
+import { databaseNotConfiguredMessage, dbBackend, isPooledUrl } from "./db-config";
 
 /** Which database backend is active. */
 export type DbSource = "neon" | "pglite";
@@ -17,6 +18,13 @@ const databaseUrl =
  * included. Swap in Neon later by just setting `DATABASE_URL`; no code changes.
  */
 export const dbSource: DbSource = databaseUrl ? "neon" : "pglite";
+/** "unconfigured" = production without DATABASE_URL: fail closed, no silent
+ *  in-memory PGlite (BRITECH core). Public pages serve; accounts pause. */
+export const dbBackendState = dbBackend(process.env);
+export const dbPooled = isPooledUrl(databaseUrl);
+if (databaseUrl && !dbPooled && process.env.VERCEL_ENV === "production") {
+  console.warn("[db] DATABASE_URL is not a pooled (-pooler) endpoint; use the Neon pooled string in Production.");
+}
 
 /**
  * Minimal shared SQL surface, satisfied by both Neon and PGLite. Both the
@@ -93,7 +101,8 @@ function createNeonSql(): Promise<Sql> {
     types.setTypeParser(OID_INT8, Number);
     types.setTypeParser(OID_DATE, identity);
     types.setTypeParser(OID_INTERVAL, identity);
-    const pool = new Pool({ connectionString: databaseUrl });
+    const pool = new Pool({ connectionString: databaseUrl, max: 5, connectionTimeoutMillis: 10_000, idleTimeoutMillis: 30_000, statement_timeout: 15_000 });
+    pool.on("error", (err) => console.error("[db] pool idle error:", err.message));
     return toSql(async <T>(text: string, params: unknown[]) => {
       const res = await pool.query(text, params);
       return res.rows as T[];
@@ -176,6 +185,7 @@ async function createSql(): Promise<Sql> {
         "or a server route loader, never from client code.",
     );
   }
+  if (dbBackendState === "unconfigured") throw new Error(databaseNotConfiguredMessage());
   return dbSource === "neon" ? createNeonSql() : createPgliteSql();
 }
 
@@ -220,6 +230,7 @@ export async function getPglite(): Promise<import("@electric-sql/pglite").PGlite
  * module kick it off immediately (see bottom of file).
  */
 export function ensureDbReady(): Promise<void> {
+  if (dbBackendState === "unconfigured") return Promise.resolve(); // degraded, health reports warn
   if (dbSource !== "pglite") return Promise.resolve();
   return getSql().then(() => undefined);
 }
@@ -229,7 +240,8 @@ export function ensureDbReady(): Promise<void> {
 const globalBoot = globalThis as typeof globalThis & {
   __pgBootstrapPromise__?: Promise<void>;
 };
-if (typeof window === "undefined" && dbSource === "pglite") {
+const isProdHost = process.env.NODE_ENV === "production" || Boolean(process.env.VERCEL);
+if (typeof window === "undefined" && dbSource === "pglite" && !isProdHost) {
   globalBoot.__pgBootstrapPromise__ ??= ensureDbReady().catch((err) => {
     globalBoot.__pgBootstrapPromise__ = undefined;
     console.error("[db] PGLite bootstrap failed:", err);

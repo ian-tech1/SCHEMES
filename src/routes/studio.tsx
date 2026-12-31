@@ -73,7 +73,7 @@ function StudioBody() {
   function build() {
     const next = tool.build(values);
     setDraft(next);
-    setNote("Draft ready. Download it here, or ask Grok to tighten the wording.");
+    setNote("Draft ready. Download it here, or ask Manus AI to tighten the wording.");
   }
 
   async function polish() {
@@ -87,9 +87,9 @@ function StudioBody() {
         return;
       }
       setDraft({ title: draft.title, lines: result.text.split("\n") });
-      setNote("Grok edited this copy. Read it before you print. Download stays on this page.");
+      setNote("Manus AI edited this copy. Read it before you print. Download stays on this page.");
     } catch (error) {
-      setNote(error instanceof Error ? error.message : "Grok could not edit this draft.");
+      setNote(error instanceof Error ? error.message : "Manus AI could not edit this draft.");
     } finally {
       setBusy(false);
     }
@@ -101,7 +101,7 @@ function StudioBody() {
         <p className="text-sm font-semibold tracking-wide text-leaf">Teacher studio · {STUDIO_TOOLS.length} documents</p>
         <h1 className="font-display text-4xl text-ink">Documents you can finish and download here</h1>
         <p className="mt-2 max-w-3xl text-ink/80">
-          Each document is built on this page and downloaded as Word or plain text. Nothing is sent to another site except an optional Grok edit when you press the button.
+          Each document is built on this page and downloaded as Word or plain text. The draft is sent to Manus AI only if you ask it to edit the wording.
         </p>
       </div>
       <div className="grid gap-2 sm:grid-cols-2">
@@ -139,7 +139,7 @@ function StudioBody() {
           <button type="button" className={buttonClass("leaf")} onClick={build}>Build the document</button>
           <button type="button" className={buttonClass("ink")} disabled={!draft || busy} onClick={() => void polish()}>
             <Sparkles className="size-4" aria-hidden="true" />
-            {busy ? "Grok is editing…" : "Ask Grok to raise the quality"}
+            {busy ? "Manus AI is editing…" : "Ask Manus AI to improve the wording"}
           </button>
         </div>
         {note ? <p className="mt-3 text-sm text-ink/80">{note}</p> : null}

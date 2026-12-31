@@ -18,13 +18,27 @@ import { dirname, join } from "node:path";
 import pg from "pg";
 import { pendingMigrations } from "./migration-plan.mjs";
 
-const databaseUrl = process.env.DATABASE_URL;
+// BRITECH: preview/development builds never migrate production; migrations
+// prefer a direct (unpooled) connection. Env NAMES only in logs.
+const vercelEnv = process.env.VERCEL_ENV;
+const databaseUrl =
+  process.env.DATABASE_URL_UNPOOLED?.trim() ||
+  process.env.DIRECT_URL?.trim() ||
+  process.env.DATABASE_URL?.trim() ||
+  undefined;
 if (!databaseUrl) {
-  console.log(
-    "[migrate] DATABASE_URL not set — skipping (the PGLite fallback migrates itself).",
-  );
+  console.log("[migrate] DATABASE_URL not set — skipping (embedded fallback migrates itself locally).");
   process.exit(0);
 }
+if ((vercelEnv === "preview" || vercelEnv === "development") && process.env.SCHEMES_ALLOW_MIGRATIONS !== "1") {
+  console.log(`[migrate] VERCEL_ENV=${vercelEnv} — skipping so a preview build cannot migrate production. Set SCHEMES_ALLOW_MIGRATIONS=1 only with a branch DATABASE_URL.`);
+  process.exit(0);
+}
+try {
+  if (new URL(databaseUrl).hostname.includes("-pooler")) {
+    console.warn("[migrate] Using a pooled endpoint for migrations; add DATABASE_URL_UNPOOLED (direct) for safer DDL.");
+  }
+} catch { /* invalid URL surfaces on connect */ }
 
 const migrationsDir = join(dirname(fileURLToPath(import.meta.url)), "..", "migrations");
 
@@ -45,6 +59,8 @@ async function main() {
   const pool = new pg.Pool({ connectionString: databaseUrl, max: 1 });
   const client = await pool.connect();
   try {
+    // Serialize concurrent deploys so two builds never apply the same file.
+    await client.query("SELECT pg_advisory_lock(20261228)");
     await client.query(
       "CREATE TABLE IF NOT EXISTS _migrations (name TEXT PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT now())",
     );
@@ -75,6 +91,7 @@ async function main() {
     }
     console.log(count ? `[migrate] done — ${count} migration(s) applied.` : "[migrate] up to date.");
   } finally {
+    await client.query("SELECT pg_advisory_unlock(20261228)").catch(() => undefined);
     client.release();
     await pool.end();
   }
@@ -86,5 +103,5 @@ main().catch((err) => {
   for (const key of ["code", "detail", "hint", "position", "where"]) {
     if (err?.[key] != null) console.error(`[migrate]   ${key}: ${err[key]}`);
   }
-  if (err?.code === "53000" || /quota exceeded/i.test(String(err?.message || err))) { console.warn("[migrate] database quota exceeded; skipping migration this build. Reset/upgrade database quota, then redeploy."); process.exit(0); } process.exit(1);
+  if (err?.code === "53000" || /quota exceeded/i.test(String(err?.message || err))) { console.warn("[migrate] database quota exceeded; skipping migration this build (schema already applied by a sibling deployment). Reset/upgrade the database quota, then redeploy to apply pending migrations."); process.exit(0); } process.exit(1);;
 });

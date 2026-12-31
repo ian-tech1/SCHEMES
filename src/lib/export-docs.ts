@@ -2,6 +2,7 @@ import type { DocumentBranding, GenerationProvenance, LessonBody, LessonPlanPack
 import { bookCoverLine, columnLabel, columnsOrDefault, lessonCell, SCHEME_COLUMN_WEIGHTS, strandTrail, termWeekLabel } from "@/lib/scheme-format";
 import { expandBrandingTokens } from "@/lib/branding";
 import { answerLabel, letteredOptions, planSections } from "@/lib/question-plan";
+import { formatMathForPrint } from "@/lib/math-format";
 
 export type ExportDoc = {
   kind: string;
@@ -416,7 +417,7 @@ async function buildPdf(doc: ExportDoc): Promise<Blob> {
     pdf.setFontSize(10);
     const writeBlock = (block: string, fontSize = 10) => {
       pdf.setFontSize(fontSize);
-      const split = pdf.splitTextToSize(block, pageWidth - 20);
+      const split = pdf.splitTextToSize(formatMathForPrint(block), pageWidth - 20);
       if (yy > pdf.internal.pageSize.getHeight() - 16) { pdf.addPage(); yy = 16; }
       pdf.text(split, 10, yy);
       yy += split.length * 5 + 2;
@@ -464,7 +465,7 @@ async function buildPdf(doc: ExportDoc): Promise<Blob> {
     const sectionPages = new Map<string, number>();
     let yy = y;
     const writeText = (value: string, options: { bold?: boolean; size?: number; color?: [number, number, number]; gap?: number } = {}) => {
-      for (const part of value.split("\n")) {
+      for (const part of formatMathForPrint(value).split("\n")) {
         if (!part.trim()) continue;
         const size = options.size ?? 10.5;
         const lineHeight = size >= 13 ? 6 : 5;
@@ -520,6 +521,7 @@ async function buildPdf(doc: ExportDoc): Promise<Blob> {
     if (data.vocabulary?.length) tocRows.push({ label: "Words to know", page: 0 });
     (data.sections ?? []).forEach((section, index) => tocRows.push({ label: `${index + 1}. ${section.heading}`, page: 0 }));
     if (data.tryThis?.length) tocRows.push({ label: "Exercise", page: 0 });
+    if (data.assignment?.length) tocRows.push({ label: "Assignment", page: 0 });
     if (data.remember?.length) tocRows.push({ label: "Remember", page: 0 });
     const drawContents = () => {
       let cy = 40;
@@ -571,16 +573,34 @@ async function buildPdf(doc: ExportDoc): Promise<Blob> {
       const key = `${index + 1}. ${section.heading}`;
       sectionPages.set(key, pdf.getNumberOfPages());
       chapterHeading(key, 13);
+      writeText(`Strand: ${section.strand || data.contents?.find((item) => item.substrand === section.substrand)?.strand || "Selected strand"} · Sub-strand: ${section.substrand || section.heading.replace(/^\d+[.)]?\s*/, "")}`, { bold: true, size: 10, color: LEAF });
+      for (const category of section.categories ?? []) {
+        writeText(category.label, { bold: true, size: 10, color: LEAF });
+        writeText(category.content);
+      }
       for (const paragraph of section.paragraphs ?? []) writeText(paragraph);
       (section.examples ?? []).forEach((example, index) => {
         writeText(section.examples.length > 1 ? `Worked example ${index + 1}` : "Worked example", { bold: true, size: 10, color: LEAF });
         writeText(example);
       });
     }
+    if (data.activities?.length) {
+      chapterHeading("Guided practice", 13);
+      data.activities.forEach((item) => writeText(item));
+    }
     if (data.tryThis?.length) {
       sectionPages.set("Exercise", pdf.getNumberOfPages());
       chapterHeading("Exercise", 13);
       data.tryThis.forEach((item, index) => writeText(`${index + 1}. ${item.replace(/^\d+\.\s*/, "")}`));
+    }
+    if (data.assignment?.length) {
+      sectionPages.set("Assignment", pdf.getNumberOfPages());
+      chapterHeading("Assignment", 13);
+      data.assignment.forEach((item, index) => writeText(`${index + 1}. ${item.replace(/^Assignment\s*\d+[.)]?\s*/i, "")}`));
+    }
+    if (data.homework?.length) {
+      chapterHeading("Homework", 13);
+      data.homework.forEach((item, index) => writeText(`${index + 1}. ${item}`));
     }
     if (data.remember?.length) {
       sectionPages.set("Remember", pdf.getNumberOfPages());
@@ -590,6 +610,16 @@ async function buildPdf(doc: ExportDoc): Promise<Blob> {
     if (data.mistakes?.length) {
       chapterHeading("Common mistakes", 13);
       data.mistakes.forEach((item) => writeText(item));
+    }
+    if (data.mixedRevisionTest?.length) {
+      pdf.addPage();
+      yy = 18;
+      chapterHeading("Mixed revision test and marking guide", 14);
+      data.mixedRevisionTest.forEach((item, index) => {
+        writeText(`${index + 1}. ${item.question}`);
+        writeText(`Answer: ${item.answer}`);
+        writeText(`Marking: ${item.marking}`);
+      });
     }
     if (data.answerKey?.length) {
       pdf.addPage();
@@ -757,14 +787,14 @@ async function buildDocx(doc: ExportDoc): Promise<Blob> {
         right: { style: BorderStyle.SINGLE, size: 4, color: "E3D7C4" },
       },
       children: (value || "—").split("\n").map((line) => new Paragraph({
-        children: [new TextRun({ text: line || " ", bold: header, color: header ? "F4EFE4" : "1C3144", size: 16 })],
+        children: [new TextRun({ text: formatMathForPrint(line) || " ", bold: header, color: header ? "F4EFE4" : "1C3144", size: 16 })],
       })),
     });
 
   const p = (text: string, bold = false) =>
     new Paragraph({
       spacing: { after: 120 },
-      children: [new TextRun({ text, bold, color: "1C3144", size: 22 })],
+      children: [new TextRun({ text: formatMathForPrint(text), bold, color: "1C3144", size: 22 })],
     });
 
   const children: (InstanceType<typeof Paragraph> | InstanceType<typeof Table>)[] = [
@@ -865,7 +895,7 @@ async function buildDocx(doc: ExportDoc): Promise<Blob> {
       children: [new TextRun({ text, color: "1F6B45", bold: true })],
     });
     const pushBlock = (value: string, bold = false) => {
-      for (const part of value.split("\n")) {
+      for (const part of formatMathForPrint(value).split("\n")) {
         if (part.trim()) children.push(p(part, bold));
       }
     };
@@ -897,15 +927,32 @@ async function buildDocx(doc: ExportDoc): Promise<Blob> {
     }
     for (const section of data.sections ?? []) {
       children.push(heading(section.heading));
+      children.push(p(`Strand: ${section.strand || data.contents?.find((item) => item.substrand === section.substrand)?.strand || "Selected strand"} · Sub-strand: ${section.substrand || section.heading.replace(/^\d+[.)]?\s*/, "")}`, true));
+      for (const category of section.categories ?? []) {
+        children.push(p(category.label, true));
+        pushBlock(category.content);
+      }
       for (const para of section.paragraphs ?? []) pushBlock(para);
       (section.examples ?? []).forEach((example, index) => {
         children.push(p((section.examples?.length ?? 0) > 1 ? `Worked example ${index + 1}` : "Worked example", true));
         pushBlock(example);
       });
     }
+    if (data.activities?.length) {
+      children.push(heading("Guided practice"));
+      for (const item of data.activities) pushBlock(item);
+    }
     if (data.tryThis?.length) {
       children.push(heading("Exercise"));
       data.tryThis.forEach((item, index) => children.push(p(`${index + 1}. ${item.replace(/^\d+\.\s*/, "")}`)));
+    }
+    if (data.assignment?.length) {
+      children.push(heading("Assignment"));
+      data.assignment.forEach((item, index) => children.push(p(`${index + 1}. ${item.replace(/^Assignment\s*\d+[.)]?\s*/i, "")}`)));
+    }
+    if (data.homework?.length) {
+      children.push(heading("Homework"));
+      data.homework.forEach((item, index) => children.push(p(`${index + 1}. ${item}`)));
     }
     if (data.remember?.length) {
       children.push(heading("Remember"));
@@ -914,6 +961,15 @@ async function buildDocx(doc: ExportDoc): Promise<Blob> {
     if (data.mistakes?.length) {
       children.push(heading("Common mistakes"));
       for (const item of data.mistakes) children.push(p(item));
+    }
+    if (data.mixedRevisionTest?.length) {
+      children.push(new Paragraph({ children: [new PageBreak()] }));
+      children.push(heading("Mixed revision test and marking guide"));
+      data.mixedRevisionTest.forEach((item, index) => {
+        pushBlock(`${index + 1}. ${item.question}`);
+        pushBlock(`Answer: ${item.answer}`);
+        pushBlock(`Marking: ${item.marking}`);
+      });
     }
     if (data.answerKey?.length) {
       children.push(new Paragraph({ children: [new PageBreak()] }));

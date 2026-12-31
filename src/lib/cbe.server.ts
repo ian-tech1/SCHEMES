@@ -1,12 +1,13 @@
 import { timingSafeEqual } from "node:crypto";
 import type { Sql } from "@/lib/db";
 import { TERMS, levelLabel } from "@/lib/curriculum";
-import { probeAiProviderKey, writeCbe, type Brief } from "@/lib/ai.server";
+import { aiProviderConfiguredModel, hostAiProviderKey, hostAiProviderKeyStatus, probeAiProviderKey, writeCbe, type Brief } from "@/lib/ai.server";
 import { aiProviderStatus, canReplaceUnreadableAiCredentials, decryptAiCredentials, encryptAiCredentials, normalizeAiCredentials, updateAiProviderKeyRings, type AiProvider, type AiProviderCredentials } from "@/lib/ai-secrets.server";
-import { AI_PROVIDERS, AI_PROVIDER_LABELS } from "@/lib/ai-provider-types";
+import { AI_PROVIDERS, AI_PROVIDER_LABELS, MAX_API_KEYS_PER_PROVIDER } from "@/lib/ai-provider-types";
 import { effectiveCurriculumPrice, normalizeCurriculumPriceRule, type CurriculumPriceRule } from "@/lib/curriculum-pricing";
 import { deskWindowMs, rollingDeskExpiry } from "@/lib/desk-access";
 import { loadDarajaRuntime, type DarajaRuntime } from "@/lib/integration-vars.server";
+import { darajaCallbackDecision } from "@/lib/daraja-settlement";
 import { loadTeacherWriterKey } from "@/lib/teacher-writer.server";
 import { normalizeTextbooks } from "@/lib/cbe-types";
 import { checkLessonCompleteness, checkSchemeCompleteness } from "@/lib/planning-quality";
@@ -130,6 +131,9 @@ async function ensureSettings(sql: Sql): Promise<void> {
   await sql.query(`alter table settings add column if not exists teacher_may_edit_branding boolean not null default false`);
   await sql.query(`alter table settings add column if not exists teacher_may_hide_branding boolean not null default false`);
   await sql.query(`alter table settings add column if not exists desk_lock_minutes integer not null default 30`);
+  // Production settings predated 0002, so admin_pin was missing and both
+  // migration 0016 and desk-key claim/rotate (which write admin_pin) failed.
+  await sql.query(`alter table settings add column if not exists admin_pin text not null default ''`);
   await sql.query(`alter table settings add column if not exists admin_key_hash text not null default ''`);
   await sql.query(`alter table settings add column if not exists admin_key_updated_at timestamptz`);
   await sql.query(`alter table profiles add column if not exists header_mode text not null default 'default'`);
@@ -359,7 +363,7 @@ export async function claimAdmin(
   await ensureSettings(sql);
   const expected = process.env.ADMIN_SETUP_SECRET?.trim() ?? "";
   if (!expected) {
-    return { ok: false, error: "Initial admin setup is unavailable. Configure ADMIN_SETUP_SECRET, redeploy, then try again." };
+    return { ok: false, error: "Initial admin setup is unavailable. Configure ADMIN_SETUP_SECRET in the deployment environment." };
   }
   const recent = await sql<Raw>`select locked_until from admin_claim_attempts where user_id = ${userId}`;
   const lockedUntil = recent[0]?.locked_until ? new Date(String(recent[0].locked_until)).getTime() : 0;
@@ -396,7 +400,7 @@ export async function claimAdmin(
     on conflict (slot) do nothing
     returning slot
   `;
-  if (!claim.length) return { ok: false, error: "Initial admin setup has already been claimed. Ask an existing administrator to manage access." };
+  // Owner recovery: a correct deployment setup secret promotes the signed-in account, even if an admin already exists.
   await sql`update settings set admin_key_hash = ${await hashDeskKey(expected)}, admin_pin = '', admin_key_updated_at = now() where id = 1`;
   await sql`update profiles set role = 'admin' where user_id = ${userId}`;
   await sql`delete from admin_claim_attempts where user_id = ${userId}`;
@@ -432,9 +436,32 @@ async function storedAiCredentials(sql: Sql): Promise<AiProviderCredentials> {
 export async function aiProviderStatusForOwner(sql: Sql, userId: string) {
   if (!(await isAdmin(sql, userId))) return { ok: false as const, error: "Only the owner can manage AI provider access." };
   try {
-    return { ok: true as const, ...aiProviderStatus(await storedAiCredentials(sql)) };
+    return { ok: true as const, ...aiProviderStatus(await storedAiCredentials(sql)), host: hostAiProviderKeyStatus() };
   } catch (error) {
     return { ok: false as const, error: error instanceof Error ? error.message : "AI provider settings could not be read." };
+  }
+}
+
+export async function revealAiProviderKeyForOwner(
+  sql: Sql,
+  userId: string,
+  input: { provider: AiProvider; source: "saved" | "host"; index: number },
+): Promise<{ ok: true; key: string } | { ok: false; error: string }> {
+  if (!(await isAdmin(sql, userId))) return { ok: false, error: "Only the owner can view AI provider keys." };
+  const gate = await requireDeskSession(sql, userId);
+  if (!gate.ok) return gate;
+  if (!AI_PROVIDERS.includes(input.provider) || !Number.isInteger(input.index) || input.index < 0 || input.index >= MAX_API_KEYS_PER_PROVIDER) {
+    return { ok: false, error: "Choose a valid provider key." };
+  }
+  try {
+    const key = input.source === "host"
+      ? hostAiProviderKey(input.provider, input.index)
+      : (await storedAiCredentials(sql)).keys[input.provider]?.[input.index] ?? "";
+    if (!key) return { ok: false, error: "That configured key is no longer available. Refresh the page and try again." };
+    await auditAdminAction(sql, userId, "ai.provider.reveal", input.provider, `Owner revealed ${input.source} key ${input.index + 1}`);
+    return { ok: true, key };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : "The provider key could not be read." };
   }
 }
 
@@ -442,7 +469,10 @@ export async function saveAiProviderSettings(
   sql: Sql,
   userId: string,
   input: { preferred: AiProvider; keys: Partial<Record<AiProvider, string[]>>; remove: Partial<Record<AiProvider, number[]>>; collaborativeReview: boolean; clear: AiProvider[] },
-): Promise<{ ok: true; preferred: AiProvider; collaborativeReview: boolean; configured: Record<AiProvider, boolean>; keyCounts: Record<AiProvider, number> } | { ok: false; error: string }> {
+): Promise<
+  | { ok: true; preferred: AiProvider; collaborativeReview: boolean; configured: Record<AiProvider, boolean>; keyCounts: Record<AiProvider, number>; keyChecks: { provider: AiProvider; status: "working" | "rate-limited" | "invalid" | "model-not-found" | "empty" | "unavailable"; model: string }[] }
+  | { ok: false; error: string }
+> {
   if (!(await isAdmin(sql, userId))) return { ok: false, error: "Only the owner can manage AI provider access." };
   { const gate = await requireDeskSession(sql, userId); if (!gate.ok) return gate; }
   try {
@@ -461,29 +491,32 @@ export async function saveAiProviderSettings(
       { ...current, preferred: input.preferred, collaborativeReview: input.collaborativeReview },
       input,
     );
+    const keyChecks: { provider: AiProvider; status: "working" | "rate-limited" | "invalid" | "model-not-found" | "empty" | "unavailable"; model: string }[] = [];
     for (const provider of AI_PROVIDERS) {
       for (const key of input.keys[provider] ?? []) {
+        if (key.trim().length < 8 || key.trim().length > 4096) {
+          return { ok: false, error: `${AI_PROVIDER_LABELS[provider]} key is too short or too long to test safely.` };
+        }
         try {
-          await probeAiProviderKey(provider, key);
+          const result = await probeAiProviderKey(provider, key);
+          keyChecks.push({ provider, status: "working", model: result.model });
         } catch (error) {
           const detail = error instanceof Error ? error.message : "";
-          const safe = /401|403/.test(detail)
-            ? "The provider rejected this key."
-            : /429|quota|rate limit/i.test(detail)
-              ? "The free limit blocked the test. Wait and try again."
-              : /CLOUDFLARE_ACCOUNT_ID/i.test(detail)
-                ? "Add CLOUDFLARE_ACCOUNT_ID in the server environment before saving a Cloudflare key."
-                : /400|404|model/i.test(detail)
-                  ? "This key did not open a model for the writer you selected. Choose the matching writer (Grok, Gemini, Groq, and so on) and test again. A Gemini key will not pass a Grok test."
-                  : "The provider did not pass the connection test.";
-          return { ok: false, error: `${AI_PROVIDER_LABELS[provider]} was not saved. ${safe}` };
+          const status = /429|quota|rate limit/i.test(detail)
+            ? "rate-limited" as const
+            : /401|403/.test(detail)
+              ? "invalid" as const
+              : /400|404|422|model/i.test(detail)
+                ? "model-not-found" as const
+                : "unavailable" as const;
+          keyChecks.push({ provider, status, model: aiProviderConfiguredModel(provider) });
         }
       }
     }
     await sql`update settings set ai_provider_credentials = ${encryptAiCredentials(next)}, ai_preferred_provider = ${next.preferred} where id = 1`;
     const enabled = Object.entries(aiProviderStatus(next).configured).filter(([, configured]) => configured).map(([provider]) => provider).join(", ") || "AI unavailable";
     await auditAdminAction(sql, userId, recoveredUnreadableKeys ? "ai.providers.recover" : "ai.providers.update", "", `${recoveredUnreadableKeys ? "Unreadable key ring replaced; " : ""}Preferred ${next.preferred}; configured: ${enabled}`);
-    return { ok: true, ...aiProviderStatus(next) };
+    return { ok: true, ...aiProviderStatus(next), keyChecks };
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : "AI provider settings could not be saved." };
   }
@@ -492,25 +525,40 @@ export async function saveAiProviderSettings(
 export async function probeAiProviderKeyForOwner(
   sql: Sql,
   userId: string,
-  input: { provider: AiProvider; apiKey?: string; savedIndex?: number },
-): Promise<{ ok: true; provider: AiProvider; latencyMs: number } | { ok: false; error: string }> {
-  if (!(await isAdmin(sql, userId))) return { ok: false, error: "Only the owner can test AI provider keys." };
+  input: { provider: AiProvider; apiKey?: string; savedIndex?: number; source?: "saved" | "host" },
+): Promise<
+  | { ok: true; provider: AiProvider; status: "working"; latencyMs: number; model: string }
+  | { ok: false; status: "empty" | "rate-limited" | "invalid" | "model-not-found" | "unavailable"; error: string; model: string }
+> {
+  const model = aiProviderConfiguredModel(input.provider);
+  if (!(await isAdmin(sql, userId))) return { ok: false, status: "unavailable", error: "Only the owner can test AI provider keys.", model };
   const gate = await requireDeskSession(sql, userId);
-  if (!gate.ok) return gate;
-  if (!AI_PROVIDERS.includes(input.provider)) return { ok: false, error: "Choose a supported AI provider." };
+  if (!gate.ok) return { ok: false, status: "unavailable", error: gate.error, model };
+  if (!AI_PROVIDERS.includes(input.provider)) return { ok: false, status: "unavailable", error: "Choose a supported AI provider.", model };
   let key = input.apiKey?.trim() ?? "";
-  if (input.savedIndex !== undefined) {
+  if (input.source === "host" && input.savedIndex !== undefined) {
+    key = hostAiProviderKey(input.provider, input.savedIndex);
+  } else if (input.savedIndex !== undefined) {
     const credentials = await storedAiCredentials(sql);
     key = credentials.keys[input.provider]?.[input.savedIndex] ?? "";
   }
-  if (!key) return { ok: false, error: "That key is not available. Save it first or enter a staged key." };
+  if (!key) return { ok: false, status: "empty", error: "Not configured. Add your own provider key first.", model };
   try {
     const result = await probeAiProviderKey(input.provider, key);
     await auditAdminAction(sql, userId, "ai.provider.test", input.provider, `Connectivity test passed in ${result.latencyMs} ms`);
-    return { ok: true, provider: input.provider, latencyMs: result.latencyMs };
+    return { ok: true, provider: input.provider, status: "working", latencyMs: result.latencyMs, model: result.model };
   } catch (error) {
     const detail = error instanceof Error ? error.message : "";
-    const safeMessage = /CLOUDFLARE_ACCOUNT_ID/i.test(detail)
+    const status = /429|quota|rate limit/i.test(detail)
+      ? "rate-limited" as const
+      : /(?:401|403)/.test(detail)
+        ? "invalid" as const
+        : /(?:400|404|422)|model/i.test(detail)
+          ? "model-not-found" as const
+          : "unavailable" as const;
+    const safeMessage = /OLLAMA_BASE_URL/i.test(detail)
+      ? "Ollama needs OLLAMA_BASE_URL set to a reachable, secured server endpoint."
+      : /CLOUDFLARE_ACCOUNT_ID/i.test(detail)
       ? "Cloudflare needs CLOUDFLARE_ACCOUNT_ID set in the server environment."
       : /(?:401|403)/.test(detail)
         ? "The provider rejected this key or its model permission (HTTP 401/403). Check the key, account and model access."
@@ -520,7 +568,7 @@ export async function probeAiProviderKeyForOwner(
             ? "The provider rejected the request or model. Verify that the current model is enabled for this account."
             : "The provider did not complete the check. Verify network access and the provider's current API/model availability.";
     await auditAdminAction(sql, userId, "ai.provider.test.failed", input.provider, safeMessage);
-    return { ok: false, error: safeMessage };
+    return { ok: false, status, error: safeMessage, model: aiProviderConfiguredModel(input.provider) };
   }
 }
 
@@ -646,7 +694,7 @@ export async function listDocuments(sql: Sql, userId: string): Promise<DocMeta[]
       on rule.grade_key = lower(documents.grade) and rule.subject_key = lower(documents.subject)
     where documents.user_id = ${userId}
     order by documents.id desc
-    limit 100
+    limit 500
   `;
   return rows.map((row) => {
     const priceKes = effectiveCurriculumPrice(num(row.baseline_price, me.settings.priceKes), row.rule_price_kes == null ? undefined : { priceKes: num(row.rule_price_kes) });
@@ -843,7 +891,7 @@ function normalizeScheme(raw: unknown, input: GenInput, columns: string[]): Sche
   const rec = asRecord(raw);
   const span = input.weekTo - input.weekFrom + 1;
   const source = Array.isArray(rec.weeks) ? rec.weeks : [];
-  const weeks: SchemeWeek[] = source.slice(0, span).map((item, index) => {
+  let weeks: SchemeWeek[] = source.slice(0, span).map((item, index) => {
     const w = asRecord(item);
     return {
       week: input.weekFrom + index,
@@ -875,6 +923,31 @@ function normalizeScheme(raw: unknown, input: GenInput, columns: string[]): Sche
       assessment: input.assessmentMethods.join(" / "),
       lessonHints: [],
       homework: "",
+    });
+  }
+  if (input.includeTermClosingWeeks && span >= 3) {
+    weeks = weeks.map((week) => {
+      if (week.week === input.weekTo - 1) return {
+        ...week,
+        focus: "Revision and examination week",
+        outcomes: ["Recall and explain key learning from the term.", "Apply learned knowledge and skills to examination-style questions.", "Use feedback to identify areas for further revision."],
+        inquiry: ["How can we use what we learned this term to solve assessment questions?"],
+        experiences: ["Teacher reviews key concepts and clarifies common misconceptions.", "Learners complete examination-style practice and check their work.", "Teacher and learners review responses and note areas for further revision."],
+        assessment: "Review examination practice, accuracy and learner explanations to identify revision needs.",
+        lessonHints: Array.from({ length: input.lessonsPerWeek }, (_, index) => ["Recall and review key ideas", "Practise examination-style questions", "Complete timed assessment practice", "Review answers and feedback"][index % 4]!),
+        homework: "Revise the term's key learning and prepare for the end-of-term examination.",
+      };
+      if (week.week === input.weekTo) return {
+        ...week,
+        focus: "Revision and term closing",
+        outcomes: ["Summarise important learning from the term.", "Reflect on progress and identify a next learning step.", "Use feedback to set a goal for the next term."],
+        inquiry: ["Which learning from this term will be most useful next term, and why?"],
+        experiences: ["Learners revisit key ideas and ask final questions for clarification.", "Learners reflect on progress, review feedback and record one achievement.", "Teacher closes the term with learner feedback, next-step guidance and class reflection."],
+        assessment: "Check learner reflections and next-step goals; give final feedback and clarify follow-up support.",
+        lessonHints: Array.from({ length: input.lessonsPerWeek }, (_, index) => ["Revise and clarify", "Review feedback and progress", "Reflect on achievements", "Set next-term learning goals"][index % 4]!),
+        homework: "Complete a short reflection on one achievement and one goal for next term.",
+      };
+      return week;
     });
   }
   const lines = Array.isArray(rec.lessonLines) ? rec.lessonLines : [];
@@ -916,6 +989,29 @@ function normalizeScheme(raw: unknown, input: GenInput, columns: string[]): Sche
   });
   if (!lessons.length) throw new Error("The scheme came back without lessons. Please try again.");
   const checked = lessons.map((lesson) => {
+    const closureKind = input.includeTermClosingWeeks && lesson.week === input.weekTo - 1
+      ? "exam"
+      : input.includeTermClosingWeeks && lesson.week === input.weekTo
+        ? "closing"
+        : "";
+    if (closureKind) {
+      const examWeek = closureKind === "exam";
+      const focus = examWeek ? "Revision and examination" : "Revision and term closing";
+      return {
+        ...lesson,
+        strand: examWeek ? "Term revision" : "Term reflection",
+        substrand: focus,
+        outcomes: examWeek
+          ? ["Recall and explain key learning from the term.", "Apply learned knowledge and skills to examination-style questions.", "Use feedback to identify areas for further revision."]
+          : ["Summarise important learning from the term.", "Reflect on progress and identify a next learning step.", "Use feedback to set a goal for the next term."],
+        experiences: examWeek
+          ? ["Review key concepts and address common misconceptions.", "Complete examination-style practice and check answers.", "Review results with teacher feedback and record revision needs." ]
+          : ["Revisit key ideas and clarify final questions.", "Review feedback and record one learning achievement.", "Reflect on progress and set a goal for next term."],
+        inquiry: [examWeek ? "How can we apply this term's learning in an assessment?" : "Which learning from this term will help us next term, and why?"],
+        assessment: examWeek ? "Check examination practice and explanations to plan any final revision." : "Review the learner reflection and next-term goal; give closing feedback.",
+        homework: examWeek ? "Revise key learning and prepare for the end-of-term examination." : "Write one achievement and one goal for next term.",
+      };
+    }
     const topic = lesson.substrand || input.substrand;
     const links = polishLinks(lesson);
     return {
@@ -960,6 +1056,7 @@ function normalizeScheme(raw: unknown, input: GenInput, columns: string[]): Sche
     doubleLesson: input.doubleLesson,
     homeworkDay: input.homeworkDay,
     room: input.room,
+    includeTermClosingWeeks: input.includeTermClosingWeeks,
     generationProvenance: provenanceOf(raw),
   };
 }
@@ -1027,11 +1124,17 @@ function normalizeLesson(raw: unknown, input: GenInput): LessonBody {
 function normalizeNotes(raw: unknown, input: GenInput): NotesBody {
   const rec = asRecord(raw);
   const full = input.depth !== "summary";
+  const draftFallback = provenanceOf(raw)?.mode === "local-template" || provenanceOf(raw)?.mode === "web-assisted-local";
   const vocab = Array.isArray(rec.vocabulary) ? rec.vocabulary : [];
   const sections = Array.isArray(rec.sections) ? rec.sections : [];
-  const practice = blockList(rec.tryThis, full ? 24 : 4, full ? 700 : 420);
   const topic = flattenTopicSelections(input.selectedTopics ?? [])[0];
   const focus = topic ? `${topic.topic} — ${topic.subtopic}` : input.substrand || input.strand;
+  const parentNames = new Set((input.selectedTopics ?? []).map((row) => row.topic.trim().toLowerCase()).filter(Boolean));
+  const selectedNames = (input.selectedTopics ?? []).flatMap((row) => row.subtopics.length ? row.subtopics.map((item) => item.title) : [row.topic]);
+  const requestedNames = [...new Set([...selectedNames, ...input.substrands, input.substrand].filter((item) => item && !parentNames.has(item.trim().toLowerCase())))];
+  const exerciseCount = full ? Math.max(1, requestedNames.length) * 12 : 4;
+  const practice = blockList(rec.tryThis, exerciseCount, full ? 900 : 420);
+  const assignment = blockList(rec.assignment, full ? 5 : 3, 700);
   const notes: NotesBody = {
     summary: textBlock(rec.summary, full ? 2400 : 800),
     objectives: list(rec.objectives, full ? 6 : 3, 220),
@@ -1040,19 +1143,32 @@ function normalizeNotes(raw: unknown, input: GenInput): NotesBody {
       const v = asRecord(item);
       return { term: text(v.term, 80), meaning: text(v.meaning, full ? 500 : 220) };
     }).filter((v) => v.term),
-    sections: sections.slice(0, full ? 16 : 3).map((item) => {
+    sections: sections.slice(0, full ? 12 : 3).map((item) => {
       const s = asRecord(item);
       return {
         heading: text(s.heading, 160) || "Notes",
-        paragraphs: blockList(s.paragraphs, full ? 10 : 2, full ? 1800 : 500),
-        examples: blockList(s.examples, full ? 12 : 2, full ? 2000 : 500),
+        strand: text(s.strand, 120) || input.strand,
+        substrand: text(s.substrand, 160) || text(s.heading, 160) || input.substrand,
+        categories: (Array.isArray(s.categories) ? s.categories : []).slice(0, 12).map((category) => {
+          const row = asRecord(category);
+          return { label: text(row.label, 80), content: text(row.content, full ? 1200 : 500) };
+        }).filter((category) => category.label && category.content),
+        paragraphs: blockList(s.paragraphs, full ? 8 : 2, full ? 1200 : 500),
+        examples: blockList(s.examples, full ? 4 : 2, full ? 1200 : 500),
       };
     }),
+    activities: list(rec.activities, 16, 900),
+    homework: blockList(rec.homework, 12, 700),
     tryThis: practice,
-    answerKey: blockList(rec.answerKey, full ? 24 : 4, full ? 1800 : 1000),
+    assignment: full ? assignment : [],
+    answerKey: blockList(rec.answerKey, full ? exerciseCount : 4, full ? 1800 : 1000),
     answerKeyNote: text(rec.answerKeyNote, 600) || "Model solutions for the teacher. Check every figure, unit and example against the approved text before marking.",
     remember: list(rec.remember, full ? 12 : 4, 280),
     mistakes: blockList(rec.mistakes, full ? 10 : 2, 360),
+    mixedRevisionTest: (Array.isArray(rec.mixedRevisionTest) ? rec.mixedRevisionTest : []).slice(0, 40).map((item) => {
+      const row = asRecord(item);
+      return { question: text(row.question, 800), answer: text(row.answer, 1600), marking: text(row.marking, 1200) };
+    }).filter((item) => item.question && item.answer && item.marking),
   };
   const contents = (Array.isArray(rec.contents) ? rec.contents : []).slice(0, 16).map((item) => {
     const row = asRecord(item);
@@ -1060,18 +1176,27 @@ function normalizeNotes(raw: unknown, input: GenInput): NotesBody {
     return {
       strand: text(row.strand, 120) || input.strand,
       substrand: text(row.substrand, 160),
-      page: Number.isFinite(page) && page > 0 ? Math.round(page) : 1,
+      page: Number.isFinite(page) && page > 0 ? Math.round(page) : 3,
     };
   }).filter((row) => row.substrand);
-  const minimumSections = full ? 6 : 1;
-  const minimumPractice = full ? 12 : 3;
+  const minimumSections = full ? Math.max(1, Math.min(12, requestedNames.length || 1)) : 1;
+  const minimumPractice = full ? exerciseCount : 3;
+  if (!contents.length) {
+    const selected = (input.selectedTopics ?? []).flatMap((row) => row.subtopics.length ? row.subtopics.map((item) => ({ strand: row.strand || input.strand, substrand: item.title })) : [{ strand: row.strand || input.strand, substrand: row.topic }]);
+    const fallback = [...selected, ...input.substrands.filter((item) => !parentNames.has(item.trim().toLowerCase())).map((substrand) => ({ strand: input.strand, substrand })), { strand: input.strand, substrand: input.substrand }]
+      .filter((row, index, all) => row.substrand && !parentNames.has(row.substrand.trim().toLowerCase()) && all.findIndex((item) => item.substrand === row.substrand) === index).slice(0, 12);
+    fallback.forEach((row, index) => contents.push({ ...row, page: 3 + index * 2 }));
+  }
   if (notes.summary.length < 40 || notes.sections.length < minimumSections) {
     throw new Error(`The generated notes for ${focus} are incomplete (${notes.sections.length} sections). Retry generation or contact the site owner.`);
   }
-  if (full && (notes.vocabulary.filter((item) => item.term && item.meaning).length < 6 || practice.length < 12 || practice.length > 24 || (notes.answerKey?.length ?? 0) !== practice.length || (notes.mistakes?.length ?? 0) < 6)) {
-    throw new Error(`Full notes for ${focus} must include vocabulary, twelve to twenty-four practice questions with matching answers, and common mistakes. Retry generation.`);
+  if (full && !draftFallback && (notes.vocabulary.filter((item) => item.term && item.meaning).length < 8 || practice.length !== exerciseCount || (notes.answerKey?.length ?? 0) !== practice.length || (notes.mistakes?.length ?? 0) < 4 || (notes.remember?.length ?? 0) < 5 || (notes.mixedRevisionTest?.length ?? 0) < 6)) {
+    throw new Error(`Full notes for ${focus} must include vocabulary, twelve exercise questions per subtopic with worked answers, a mixed revision test, a recap and common mistakes. Retry generation.`);
   }
-  if (practice.length < minimumPractice || (notes.answerKey?.length ?? 0) !== practice.length || notes.sections.some((section) => section.paragraphs.length < (full ? 2 : 1) || section.examples.length < (full ? 5 : 1))) {
+  if (full && (assignment.length < 3 || assignment.some((item) => practice.some((exercise) => item.toLowerCase() === exercise.toLowerCase())))) {
+    throw new Error(`Full notes for ${focus} need at least three separate assignment tasks, distinct from the exercise. Retry generation.`);
+  }
+  if (!draftFallback && (practice.length < minimumPractice || (notes.answerKey?.length ?? 0) !== practice.length || notes.sections.some((section) => (full ? (section.categories?.length ?? 0) < 10 : (section.categories?.length ?? 0) < 1 && section.paragraphs.length < 1) || section.examples.length < (full ? 4 : 1)))) {
     throw new Error(`Notes for ${focus} are missing explanations, examples, practice, or matching answers. Retry generation.`);
   }
   const polished = polishNotes(notes, focus);
@@ -1397,6 +1522,7 @@ export async function generateDocument(
     textbooks: bookCoverLine(fields.textbooks),
     assessmentMethods: fields.assessmentMethods,
     lessonMinutes: fields.lessonMinutes,
+    includeTermClosingWeeks: fields.includeTermClosingWeeks,
   };
 
   let body: SchemeBody | LessonBody | NotesBody | RevisionBody;
@@ -1806,6 +1932,44 @@ async function applyDarajaResult(
   `;
 }
 
+/**
+ * Ask Safaricom directly (authenticated STK query) what happened to a prompt.
+ * Returns null when Daraja cannot give a settled answer yet.
+ */
+async function queryDarajaStk(
+  sql: Sql,
+  payment: Raw,
+): Promise<{ resultCode: number; description: string } | null> {
+  const checkout = String(payment.checkout_request_id ?? "");
+  if (!checkout) return null;
+  const config = await loadDarajaRuntime(sql);
+  const shortcode = darajaShortcode(config);
+  const passkey = config.passkey;
+  if (!shortcode || !passkey) return null;
+  const { host, token } = await requestDarajaToken(config);
+  const timestamp = darajaTimestamp();
+  const password = Buffer.from(`${shortcode}${passkey}${timestamp}`).toString("base64");
+  const response = await fetch(`${host}/mpesa/stkpushquery/v1/query`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+    body: JSON.stringify({
+      BusinessShortCode: shortcode,
+      Password: password,
+      Timestamp: timestamp,
+      CheckoutRequestID: checkout,
+    }),
+    signal: AbortSignal.timeout(15_000),
+  });
+  const result = await readDarajaJson<{ ResultCode?: string | number; ResultDesc?: string; ResponseDescription?: string }>(
+    response,
+    "checking the M-Pesa prompt",
+  );
+  const resultCode = num(result.ResultCode, -1);
+  // 4999 = still processing on Safaricom's side; anything unreadable is unsettled.
+  if (resultCode < 0 || resultCode === 4999) return null;
+  return { resultCode, description: text(result.ResultDesc || result.ResponseDescription, 300) };
+}
+
 export async function processDarajaCallback(sql: Sql, payload: unknown): Promise<void> {
   await ensureSettings(sql);
   const root = payload && typeof payload === "object" ? payload as Raw : {};
@@ -1815,18 +1979,32 @@ export async function processDarajaCallback(sql: Sql, payload: unknown): Promise
   if (!checkout) return;
   const rows = await sql<Raw>`select * from payments where checkout_request_id = ${checkout} limit 1`;
   const payment = rows[0];
-  if (!payment) return;
+  if (!payment || payment.status !== "pending") return;
+  // Safaricom does not sign callbacks, so the posted body proves nothing: a
+  // teacher who can see their own checkout id could otherwise forge a success
+  // and unlock downloads without paying. Treat the callback only as a hint to
+  // verify server-to-server, and settle solely on Safaricom's own answer.
+  let verified: { resultCode: number; description: string } | null = null;
+  try {
+    verified = await queryDarajaStk(sql, payment);
+  } catch {
+    verified = null;
+  }
+  if (darajaCallbackDecision(verified) === "wait" || !verified) return;
   const metadata = callback.CallbackMetadata && typeof callback.CallbackMetadata === "object" ? callback.CallbackMetadata as Raw : {};
   const items = Array.isArray(metadata.Item) ? metadata.Item as Raw[] : [];
   const values = Object.fromEntries(items.map((item) => [String(item.Name ?? ""), item.Value]));
   await applyDarajaResult(
     sql,
     payment,
-    num(callback.ResultCode, -1),
-    text(callback.ResultDesc, 300),
-    text(values.MpesaReceiptNumber, 32).toUpperCase(),
-    String(values.PhoneNumber ?? "").replace(/\D/g, ""),
-    num(values.Amount, -1),
+    verified.resultCode,
+    verified.description || text(callback.ResultDesc, 300),
+    // Receipt details from the callback are only recorded once Safaricom's
+    // own query has confirmed success, and applyDarajaResult still checks
+    // the amount and phone against the pending payment.
+    verified.resultCode === 0 ? text(values.MpesaReceiptNumber, 32).toUpperCase() : "",
+    verified.resultCode === 0 ? String(values.PhoneNumber ?? "").replace(/\D/g, "") : "",
+    verified.resultCode === 0 ? num(values.Amount, -1) : -1,
   );
 }
 
@@ -1845,30 +2023,9 @@ export async function refreshPackPayment(
   const payment = rows[0];
   if (!payment) return { ok: true, status: "waiting" };
   try {
-    const config = await loadDarajaRuntime(sql);
-    const { host, token } = await requestDarajaToken(config);
-    const shortcode = darajaShortcode(config);
-    const passkey = config.passkey;
-    const timestamp = darajaTimestamp();
-    const password = Buffer.from(`${shortcode}${passkey}${timestamp}`).toString("base64");
-    const response = await fetch(`${host}/mpesa/stkpushquery/v1/query`, {
-      method: "POST",
-      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
-      body: JSON.stringify({
-        BusinessShortCode: shortcode,
-        Password: password,
-        Timestamp: timestamp,
-        CheckoutRequestID: String(payment.checkout_request_id),
-      }),
-      signal: AbortSignal.timeout(15_000),
-    });
-    const result = await readDarajaJson<{ ResultCode?: string | number; ResultDesc?: string; ResponseDescription?: string }>(
-      response,
-      "checking the M-Pesa prompt",
-    );
-    const resultCode = num(result.ResultCode, -1);
-    if (resultCode === 0 || (resultCode > 0 && resultCode !== 4999)) {
-      await applyDarajaResult(sql, payment, resultCode, text(result.ResultDesc || result.ResponseDescription, 300), "", "", -1);
+    const verified = await queryDarajaStk(sql, payment);
+    if (verified) {
+      await applyDarajaResult(sql, payment, verified.resultCode, verified.description, "", "", -1);
     }
   } catch {
     return { ok: true, status: "waiting" };
@@ -1925,7 +2082,7 @@ export async function payForPack(
   return { ok: true, status };
 }
 
-function mapPayment(row: Raw): PaymentRow {
+function mapPayment(row: Raw, exposeRequestIds = false): PaymentRow {
   return {
     id: num(row.id),
     teacherName: String(row.teacher_name ?? ""),
@@ -1942,8 +2099,10 @@ function mapPayment(row: Raw): PaymentRow {
     itemLabel: String(row.item_label ?? ""),
     paidPhone: String(row.paid_phone ?? ""),
     paidAmount: row.paid_amount == null ? null : num(row.paid_amount),
-    merchantRequestId: String(row.merchant_request_id ?? ""),
-    checkoutRequestId: String(row.checkout_request_id ?? ""),
+    // Request ids are payment-correlation handles, not teacher information:
+    // only the admin desk (reconciling with Safaricom) receives them.
+    merchantRequestId: exposeRequestIds ? String(row.merchant_request_id ?? "") : "",
+    checkoutRequestId: exposeRequestIds ? String(row.checkout_request_id ?? "") : "",
     resultCode: row.result_code == null ? null : num(row.result_code),
     resultDescription: String(row.result_description ?? ""),
     errorMessage: String(row.error_message ?? ""),
@@ -1963,7 +2122,7 @@ export async function listMyPayments(sql: Sql, userId: string): Promise<PaymentR
     order by id desc
     limit 30
   `;
-  return rows.map(mapPayment);
+  return rows.map((row) => mapPayment(row));
 }
 
 export async function adminOverview(sql: Sql, userId: string) {
@@ -2055,7 +2214,7 @@ export async function adminOverview(sql: Sql, userId: string) {
       note: String(g.note ?? ""),
       createdAt: String(g.created_at),
     })),
-    payments: payments.map(mapPayment),
+    payments: payments.map((row) => mapPayment(row, true)),
     daily: daily.map((row) => ({
       day: String(row.day),
       count: num(row.n),
@@ -2332,7 +2491,7 @@ export async function diagnoseDesk(sql: Sql, userId: string): Promise<
       fixed: false,
     });
   }
-  const hostReady = Boolean(process.env.XAI_API_KEY?.trim());
+  const hostReady = Boolean(process.env.MANUS_API_KEY?.trim());
   let savedKeys = 0;
   try {
     const stored = await storedAiCredentials(sql);
@@ -2348,7 +2507,7 @@ export async function diagnoseDesk(sql: Sql, userId: string): Promise<
     });
   } else if (!hostReady) {
     items.push({
-      problem: "The site Grok key is missing. Saved admin keys are still used.",
+      problem: "The site Manus AI key is missing. Saved admin keys are still used.",
       solution: `${savedKeys} saved key${savedKeys === 1 ? "" : "s"} will be tried in order. Test them under Writer keys if a document fails.`,
       fixed: true,
     });
@@ -2978,8 +3137,8 @@ export async function buildReceipt(
       whatsapp: settings.whatsapp,
       itemLabel,
       items: pack.items,
-      merchantRequestId: String(row.merchant_request_id ?? ""),
-      checkoutRequestId: String(row.checkout_request_id ?? ""),
+      merchantRequestId: asAdmin ? String(row.merchant_request_id ?? "") : "",
+      checkoutRequestId: asAdmin ? String(row.checkout_request_id ?? "") : "",
     },
   };
 }

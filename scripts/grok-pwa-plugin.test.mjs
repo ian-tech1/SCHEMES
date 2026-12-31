@@ -21,41 +21,19 @@ import { renderInstallPage } from "./grok-pwa-plugin.mjs";
 
 const TEMPLATE_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
-test("injects before </head>", () => {
+test("injects IAN TECH PWA metadata before </head> without app-builder branding", () => {
   const out = injectGrokPwaHead("<html><head><title>x</title></head><body></body></html>");
-  assert.match(out, /rel="manifest"/);
-  assert.match(out, /apple-touch-icon/);
-  assert.match(out, /grok-app-builder\/extensions\.js/);
+  assert.match(out, /href="\/manifest\.webmanifest"/);
+  assert.match(out, /href="\/icons\/ian-tech-schemes-180\.png"/);
+  assert.doesNotMatch(out, /grok-app-builder|grok:app_id|grok-project-id/);
   assert.ok(out.indexOf("manifest") < out.indexOf("</head>"));
 });
 
-test("injects the extensions script without a project id", () => {
-  const out = injectGrokPwaHead("<html><head></head></html>", {
-    appName: "Demo",
-    projectId: "",
-  });
-  assert.match(out, /src="https:\/\/grok\.com\/grok-app-builder\/extensions\.js" defer/);
-  assert.doesNotMatch(out, /grok-project-id/);
-  assert.doesNotMatch(out, /data-project-id/);
-  assert.doesNotMatch(out, /property="grok:app_id"/);
-});
-
-test("injects project id on the script and meta when provided", () => {
-  const out = injectGrokPwaHead("<html><head></head></html>", {
-    appName: "Demo",
-    projectId: "proj-123",
-  });
-  assert.match(out, /name="grok-project-id" content="proj-123"/);
-  assert.match(out, /data-project-id="proj-123"/);
-  assert.match(out, /property="grok:app_id" content="proj-123"/);
-});
-
-test("does not duplicate grok:app_id", () => {
-  const ctx = { appName: "Demo", projectId: "proj-123" };
-  const once = injectGrokPwaHead("<html><head></head></html>", ctx);
-  const twice = injectGrokPwaHead(once, ctx);
-  assert.equal(once, twice);
-  assert.equal(twice.split('property="grok:app_id"').length - 1, 1);
+test("strips legacy app-builder scripts and Grok metadata", () => {
+  const baked = '<html><head><script src="https://grok.com/grok-app-builder/extensions.js" defer></script><meta name="grok-project-id" content="old"><meta property="grok:app_id" content="old"></head></html>';
+  const out = injectGrokPwaHead(baked, { appName: "Demo", projectId: "proj-123" });
+  assert.doesNotMatch(out, /grok-app-builder|grok-project-id|grok:app_id/);
+  assert.match(out, /href="\/manifest\.webmanifest"/);
 });
 
 test("omits x:creator tags without both creator values", () => {
@@ -235,19 +213,19 @@ test("does not emit x:game:image without a public host or banner", () => {
   assert.doesNotMatch(noBanner, /x:game:image/);
 });
 
-test("site title Grok App is a real name, not a sentinel", () => {
+test("site title IAN TECH Schemes is a real name, not a sentinel", () => {
   const out = injectGrokPwaHead("<html><head></head></html>", {
     host: "wild-race.grok.me",
-    site: { title: "Grok App" },
+    site: { title: "IAN TECH Schemes" },
   });
-  assert.match(out, /property="og:title" content="Grok App"/);
+  assert.match(out, /property="og:title" content="IAN TECH Schemes"/);
 });
 
-test("published grok.me slug is still a title fallback", () => {
+test("shortcut and fallback titles stay branded as IAN TECH Schemes", () => {
   const out = injectGrokPwaHead("<html><head></head></html>", {
     host: "wild-race.grok.me",
   });
-  assert.match(out, /property="og:title" content="Wild Race"/);
+  assert.match(out, /property="og:title" content="IAN TECH Schemes"/);
 });
 
 test("rejects Vercel system hosts as og:image origins", () => {
@@ -380,26 +358,7 @@ test("streaming injector matches </HEAD> case-insensitively", () => {
   assert.match(out, /<body>hello<\/body>/);
 });
 
-test("omits the extensions script when the deployer disables it", () => {
-  const previous = process.env.VITE_GROK_EXTENSIONS;
-  process.env.VITE_GROK_EXTENSIONS = "0";
-  try {
-    const baked =
-      '<html><head><script src="https://grok.com/grok-app-builder/extensions.js" data-project-id="old" defer></script></head></html>';
-    const out = injectGrokPwaHead(baked, { appName: "Demo", projectId: "proj-123" });
-    assert.doesNotMatch(out, /grok-app-builder\/extensions\.js/);
-    assert.match(out, /name="grok-project-id" content="proj-123"/);
-    assert.match(out, /property="grok:app_id" content="proj-123"/);
-    assert.match(out, /rel="manifest"/);
-    const twice = injectGrokPwaHead(out, { appName: "Demo", projectId: "proj-123" });
-    assert.equal(out, twice);
-  } finally {
-    if (previous === undefined) delete process.env.VITE_GROK_EXTENSIONS;
-    else process.env.VITE_GROK_EXTENSIONS = previous;
-  }
-});
-
-test("keeps the extensions script on commercial when the deployer enables it", () => {
+test("never injects the external platform script, even if its legacy flag is enabled", () => {
   const previous = process.env.VITE_GROK_EXTENSIONS;
   process.env.VITE_GROK_EXTENSIONS = "1";
   try {
@@ -407,20 +366,11 @@ test("keeps the extensions script on commercial when the deployer enables it", (
       appName: "Demo",
       projectId: "proj-123",
     });
-    assert.match(out, /src="https:\/\/grok\.com\/grok-app-builder\/extensions\.js"/);
-    assert.match(out, /data-project-id="proj-123"/);
+    assert.doesNotMatch(out, /grok-app-builder|grok-project-id|grok:app_id/);
   } finally {
     if (previous === undefined) delete process.env.VITE_GROK_EXTENSIONS;
     else process.env.VITE_GROK_EXTENSIONS = previous;
   }
-});
-
-test("does not duplicate the extensions script", () => {
-  const ctx = { appName: "Demo", projectId: "proj-123" };
-  const once = injectGrokPwaHead("<html><head></head></html>", ctx);
-  const twice = injectGrokPwaHead(once, ctx);
-  assert.equal(once, twice);
-  assert.equal(twice.split("extensions.js").length - 1, 1);
 });
 
 test("is idempotent", () => {
@@ -483,20 +433,22 @@ test("strips install params from the app link", () => {
   assert.equal(stripInstallParams("/app?install=1&platform=ios&tab=2"), "/app?tab=2");
 });
 
-test("names the install page from host slug", () => {
-  assert.equal(appNameFromHost("localhost:8080"), "Grok App");
-  assert.equal(appNameFromHost("172.17.154.217:8080"), "Grok App");
-  assert.equal(appNameFromHost("wild-race.grok.me"), "Wild Race");
+test("uses the IAN TECH name for the install page on every host", () => {
+  assert.equal(appNameFromHost("localhost:8080"), "IAN TECH Schemes");
+  assert.equal(appNameFromHost("172.17.154.217:8080"), "IAN TECH Schemes");
+  assert.equal(appNameFromHost("wild-race.grok.me"), "IAN TECH Schemes");
 });
 
-test("rejects hosts that are not plain slugs", () => {
-  assert.equal(appNameFromHost("<script>alert(1)</script>"), "Grok App");
-  assert.equal(appNameFromHost('"><img src=x onerror=1>.grok.me'), "Grok App");
+test("host values cannot change the IAN TECH shortcut name", () => {
+  assert.equal(appNameFromHost("<script>alert(1)</script>"), "IAN TECH Schemes");
+  assert.equal(appNameFromHost('"><img src=x onerror=1>.grok.me'), "IAN TECH Schemes");
 });
 
 test("renders install page markup", () => {
   const html = renderInstallPage("wild-race.grok.me", "/?install=1&platform=ios");
-  assert.match(html, /Add Wild Race to your/);
+  assert.match(html, /Add IAN TECH Schemes to your/);
+  assert.match(html, /src="\/icons\/ian-tech-schemes\.svg"/);
+  assert.doesNotMatch(html, /Grok/);
   assert.match(html, /\/__grok\/install\/styles\.css/);
   assert.match(html, /href="\/"/);
   assert.equal(html.includes("{{APP_NAME}}"), false);
@@ -508,11 +460,13 @@ test("escapes host-derived values in the install page", () => {
   assert.equal(html.includes("<script>alert(1)</script>"), false);
 });
 
-test("renders the manifest with the per-app name", () => {
+test("renders the IAN TECH manifest and Chrome install icons", () => {
   const manifest = JSON.parse(renderWebManifest("wild-race.grok.me"));
-  assert.equal(manifest.name, "Wild Race");
-  assert.equal(manifest.short_name, "Wild Race");
-  assert.equal(manifest.icons[0].src, "/__grok/icon-180.png");
+  assert.equal(manifest.name, "IAN TECH Schemes");
+  assert.equal(manifest.short_name, "IAN TECH Schemes");
+  assert.equal(manifest.display, "standalone");
+  assert.deepEqual(manifest.icons.map((icon) => icon.sizes), ["192x192", "512x512", "180x180"]);
+  assert.equal(manifest.icons[0].src, "/icons/ian-tech-schemes-192.png");
 });
 
 // Tripwires: the deployed-app path only works if Nitro scans server/ — an
@@ -529,7 +483,10 @@ test("nitro middleware and its bundled assets exist", () => {
   assert.match(middleware, /install-page\.html\?raw/);
   assert.match(middleware, /virtual:grok-og-identity/);
   readFileSync(join(TEMPLATE_ROOT, "scripts/install-page.html"));
-  readFileSync(join(TEMPLATE_ROOT, "public/__grok/icon-180.png"));
+  readFileSync(join(TEMPLATE_ROOT, "public/icons/ian-tech-schemes.svg"));
+  readFileSync(join(TEMPLATE_ROOT, "public/icons/ian-tech-schemes-180.png"));
+  readFileSync(join(TEMPLATE_ROOT, "public/icons/ian-tech-schemes-192.png"));
+  readFileSync(join(TEMPLATE_ROOT, "public/icons/ian-tech-schemes-512.png"));
   readFileSync(join(TEMPLATE_ROOT, "public/__grok/install/styles.css"));
 });
 
@@ -538,4 +495,3 @@ test("vite plugin bakes og identity as a virtual module", () => {
   assert.match(plugin, /virtual:grok-og-identity/);
   assert.match(plugin, /snapshotOgIdentity/);
 });
-

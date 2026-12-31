@@ -17,4 +17,4 @@ Disallow: /status
 Disallow: /api
 Disallow: /auth
 
-Sitemap: https://iantech-9ifvkwbb.manus.space/sitemap.xml
+Sitemap: https://schemes.iantech1.eu.cc/sitemap.xml

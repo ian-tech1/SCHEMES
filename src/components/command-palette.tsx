@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import {
   BookOpen,
@@ -41,21 +41,37 @@ export function CommandPalette({
 }) {
   const navigate = useNavigate();
   const [docs, setDocs] = useState<DocMeta[] | null>(null);
+  const [loadError, setLoadError] = useState("");
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+
+  const loadDocuments = useCallback(async () => {
+    setLoadError("");
+    try {
+      setDocs(await listDocuments());
+    } catch (error) {
+      setDocs(null);
+      setLoadError(error instanceof Error ? error.message : "Your library could not be loaded.");
+    }
+  }, []);
 
   useEffect(() => {
     if (!open) return;
     setQuery("");
     setActive(0);
+    previousFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     window.setTimeout(() => inputRef.current?.focus(), 20);
-    if (docs) return;
-    listDocuments()
-      .then(setDocs)
-      .catch(() => setDocs([]));
-  }, [open, docs]);
+    void loadDocuments();
+  }, [open, loadDocuments]);
+
+  useEffect(() => {
+    if (open) return;
+    previousFocusRef.current?.focus();
+    previousFocusRef.current = null;
+  }, [open]);
 
   const pages = useMemo<Action[]>(
     () => [
@@ -107,6 +123,16 @@ export function CommandPalette({
     node?.scrollIntoView({ block: "nearest" });
   }, [active, open]);
 
+  function trapDialogTab(event: React.KeyboardEvent<HTMLDivElement>) {
+    if (event.key !== "Tab") return;
+    const nodes = [...event.currentTarget.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled]), [href], [tabindex]:not([tabindex="-1"])')];
+    const first = nodes[0];
+    const last = nodes[nodes.length - 1];
+    if (!first || !last) return;
+    if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+    else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+  }
+
   if (!open) return null;
 
   function choose(action: Action | undefined) {
@@ -121,6 +147,7 @@ export function CommandPalette({
       role="dialog"
       aria-modal="true"
       aria-label="Quick search"
+      onKeyDown={trapDialogTab}
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onOpenChange(false);
       }}
@@ -150,35 +177,41 @@ export function CommandPalette({
             placeholder="Search a scheme, a grade, a strand, or a page…"
             className="min-h-12 w-full bg-transparent text-base outline-none placeholder:text-ink/50"
             aria-label="Search"
+            role="combobox"
+            aria-autocomplete="list"
+            aria-controls="quick-search-results"
+            aria-expanded="true"
+            aria-activedescendant={results[active] ? `quick-search-option-${results[active]!.id}` : undefined}
           />
           <kbd className="hidden rounded border border-line px-1.5 py-0.5 text-xs text-ink/60 sm:block">Esc</kbd>
         </div>
-        <ul ref={listRef} className="max-h-[55vh] overflow-y-auto py-1">
+        <ul id="quick-search-results" ref={listRef} role="listbox" aria-label="Search results" className="max-h-[55vh] overflow-y-auto py-1">
           {docs === null ? (
-            <li className="px-3 py-2 text-sm text-ink/60">Loading your library…</li>
+            <li className="px-3 py-2 text-sm text-ink/60" role="status">{loadError ? <>{loadError} <button type="button" className="font-semibold text-leaf underline" onClick={() => void loadDocuments()}>Retry</button></> : "Loading your library…"}</li>
           ) : null}
-          {results.length === 0 ? (
+          {docs !== null && results.length === 0 ? (
             <li className="flex items-center gap-2 px-3 py-4 text-sm text-ink/70">
               <GraduationCap className="size-4" aria-hidden="true" />
               Nothing matches. Try a grade, a strand or a term.
             </li>
           ) : null}
           {results.map((action, index) => (
-            <li key={action.id}>
-              <button
-                type="button"
-                onMouseEnter={() => setActive(index)}
-                onClick={() => choose(action)}
-                className={`flex w-full items-center gap-3 px-3 py-2 text-left text-sm ${
-                  index === active ? "bg-leaf text-paper" : "text-ink hover:bg-paper"
-                }`}
-              >
+            <li
+              key={action.id}
+              id={`quick-search-option-${action.id}`}
+              role="option"
+              aria-selected={index === active}
+              onMouseEnter={() => setActive(index)}
+              onClick={() => choose(action)}
+              className={`flex cursor-pointer items-center gap-3 px-3 py-2 text-left text-sm ${
+                index === active ? "bg-leaf text-paper" : "text-ink hover:bg-paper"
+              }`}
+            >
                 <span className="shrink-0" aria-hidden="true">{action.icon}</span>
                 <span className="min-w-0 flex-1 truncate font-semibold">{action.label}</span>
                 <span className={`shrink-0 text-xs ${index === active ? "text-paper/80" : "text-ink/60"}`}>
                   {action.hint}
                 </span>
-              </button>
             </li>
           ))}
         </ul>

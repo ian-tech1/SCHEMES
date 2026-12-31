@@ -9,7 +9,7 @@ export const Route = createFileRoute("/updates")({
       { title: "Updates · IANTECH SCHEMES" },
       { name: "description", content: "Read the latest IAN TECH SCHEMES updates, Kenya CBE planning notes, term dates and teacher workflow improvements." },
     ],
-    links: [{ rel: "canonical", href: "https://iantech-9ifvkwbb.manus.space/updates" }],
+    links: [{ rel: "canonical", href: "https://schemes.iantech1.eu.cc/updates" }],
   }),
   component: UpdatesPage,
 });
@@ -19,9 +19,9 @@ const UPDATES = [
   "Transformers.js and WebLLM are not bundled into the server runtime.",
   "Practice papers now have a year, from 2019 to 2026.",
   "Grade 9 Mathematics for 2025 and 2026 uses the KJSEA layout: 20 multiple choice, then 20 structured items in five tasks.",
-  "Connected AI keys are tried before the site generator, including current Grok and Gemini models.",
+  "Manus AI is the preferred hosted writer; other tested provider keys can be used as backups.",
   "Notes follow teaching-notes order: strand, sub-strand, meaning, importance, steps, worked examples, exercise.",
-  "Email and password login is the confirmed path. Google and X still open the Grok account.",
+  "Email and password login is the confirmed path. Google sign-in remains available when configured.",
   "The paper front matter now has name, school, index number, tables and a calculator line.",
   "A rejected model no longer stops the next AI key.",
   "The site generator remains the backup when every key fails.",
@@ -30,9 +30,9 @@ const UPDATES = [
 ];
 
 const TERM_DATES = [
-  { term: "Term 1 2026", dates: "5 January – 3 April", note: "About 13 teaching weeks before the break." },
-  { term: "Term 2 2026", dates: "4 May – 7 August", note: "Confirm the county opening circular before you print." },
-  { term: "Term 3 2026", dates: "31 August – 23 October", note: "KJSEA practice sits in this term for Grade 9." },
+  { term: "Term 1 2027", dates: "4 January – 9 April", note: "About 14 teaching weeks; senior schools close 2 April." },
+  { term: "Term 2 2027", dates: "3 May – 30 July", note: "Confirm the county opening circular before you print." },
+  { term: "Term 3 2027", dates: "30 August – 5 November", note: "KPSEA and KJSEA sit 1 – 5 November in this term." },
 ];
 
 function bandFor(score: number) {
@@ -72,7 +72,7 @@ function UpdatesBody() {
       </Panel>
       <div className="grid gap-3 sm:grid-cols-2">
         <Panel>
-          <h2 className="font-display text-2xl">2026 term guide</h2>
+          <h2 className="font-display text-2xl">2027 term guide</h2>
           <ul className="mt-3 space-y-2 text-sm">
             {TERM_DATES.map((item) => (
               <li key={item.term} className="rounded-lg bg-paper px-3 py-2">
@@ -86,27 +86,27 @@ function UpdatesBody() {
         <Panel>
           <h2 className="font-display text-2xl">Scheme week calculator</h2>
           <label className="mt-3 block text-sm font-semibold">Weeks
-            <input className={`${fieldClass} mt-1`} type="number" min={1} max={20} value={weeks} onChange={(event) => setWeeks(Math.max(1, Number(event.target.value) || 1))} />
+            <input className={`${fieldClass} mt-1`} type="number" min={1} max={20} step={1} value={weeks} onChange={(event) => setWeeks(Math.min(20, Math.max(1, Math.floor(Number(event.target.value) || 1))))} />
           </label>
           <label className="mt-3 block text-sm font-semibold">Lessons a week
-            <input className={`${fieldClass} mt-1`} type="number" min={1} max={12} value={lessons} onChange={(event) => setLessons(Math.max(1, Number(event.target.value) || 1))} />
+            <input className={`${fieldClass} mt-1`} type="number" min={1} max={12} step={1} value={lessons} onChange={(event) => setLessons(Math.min(12, Math.max(1, Math.floor(Number(event.target.value) || 1))))} />
           </label>
           <p className="mt-3 text-sm">This scheme has <strong>{slots}</strong> lesson rows. Tick no more subtopics than that.</p>
         </Panel>
         <Panel>
           <h2 className="font-display text-2xl">CBC band</h2>
           <label className="mt-3 block text-sm font-semibold">Score out of 100
-            <input className={`${fieldClass} mt-1`} type="number" min={0} max={100} value={score} onChange={(event) => setScore(Math.min(100, Math.max(0, Number(event.target.value) || 0)))} />
+            <input className={`${fieldClass} mt-1`} type="number" min={0} max={100} step={1} value={score} onChange={(event) => setScore(Math.min(100, Math.max(0, Math.round(Number(event.target.value) || 0))))} />
           </label>
           <p className="mt-3 text-sm">School reporting band: <strong>{band}</strong>. This is not a KNEC grade.</p>
         </Panel>
         <Panel>
           <h2 className="font-display text-2xl">Class split</h2>
           <label className="mt-3 block text-sm font-semibold">Learners
-            <input className={`${fieldClass} mt-1`} type="number" min={0} value={learners} onChange={(event) => setLearners(Math.max(0, Number(event.target.value) || 0))} />
+            <input className={`${fieldClass} mt-1`} type="number" min={0} max={120} step={1} value={learners} onChange={(event) => { const next = Math.min(120, Math.max(0, Math.floor(Number(event.target.value) || 0))); setLearners(next); setBoys((current) => Math.min(current, next)); }} />
           </label>
           <label className="mt-3 block text-sm font-semibold">Boys
-            <input className={`${fieldClass} mt-1`} type="number" min={0} value={boys} onChange={(event) => setBoys(Math.max(0, Number(event.target.value) || 0))} />
+            <input className={`${fieldClass} mt-1`} type="number" min={0} max={learners} step={1} value={boys} onChange={(event) => setBoys(Math.min(learners, Math.max(0, Math.floor(Number(event.target.value) || 0))))} />
           </label>
           <p className="mt-3 text-sm">{learners} learners · {Math.min(boys, learners)} boys · {girls} girls. Use this on the scheme cover.</p>
         </Panel>

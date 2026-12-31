@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
-import { ArrowUpRight, CheckCircle2, CloudDownload, Palette, Sparkles } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { ArrowUpRight, CheckCircle2, CloudDownload, Download, Palette } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { AppShell, useDesk } from "@/components/shell";
 import { buttonClass, Panel } from "@/components/bits";
@@ -33,6 +33,14 @@ const QUICK_TABS = [
   ["/calendar", "Calendar", "Keep terms, dates and tasks visible."],
 ] as const;
 
+function documentTime(doc: DocMeta) {
+  const value = Date.parse(doc.createdAt.replace(" ", "T"));
+  return Number.isNaN(value) ? 0 : value;
+}
+function localDateKey(date = new Date()) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
 function BackgroundPicker() {
   const [background, setBackground] = useState<DeskBackground>("original");
   useEffect(() => setBackground(readBackground()), []);
@@ -42,14 +50,32 @@ function BackgroundPicker() {
     ["sunrise", "Gold"],
     ["night", "Night"],
   ];
+  function downloadBackground() {
+    const palettes: Record<DeskBackground, [string, string, string]> = {
+      original: ["#f4efe4", "#d8c8a8", "#1f6b45"],
+      mint: ["#e8f5ed", "#a5d6b6", "#1f6b45"],
+      sunrise: ["#fff0d2", "#e2b957", "#a94731"],
+      night: ["#10171d", "#244b59", "#57b98a"],
+    };
+    const [base, glow, accent] = palettes[background];
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="${base}"/><stop offset="1" stop-color="${glow}"/></linearGradient><radialGradient id="r"><stop stop-color="${accent}" stop-opacity=".23"/><stop offset="1" stop-color="${accent}" stop-opacity="0"/></radialGradient></defs><rect width="1920" height="1080" fill="url(#g)"/><circle cx="230" cy="120" r="620" fill="url(#r)"/><circle cx="1650" cy="940" r="560" fill="url(#r)"/><g fill="none" stroke="${accent}" stroke-opacity=".12"><circle cx="1510" cy="220" r="130"/><circle cx="1510" cy="220" r="185"/><path d="M0 850 Q540 620 1020 870 T1920 790" stroke-width="3"/></g></svg>`;
+    const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml;charset=utf-8" }));
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `ian-tech-${background}-background.svg`;
+    anchor.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
   return (
     <div className="relative z-10 rounded-2xl border border-white/20 bg-white/10 p-3 backdrop-blur-sm">
       <div className="flex items-center gap-2 text-sm font-semibold text-white"><Palette className="size-4 text-gold" aria-hidden="true" /> Desk background</div>
+      <p className="mt-1 text-xs text-white/75">Choose a look or save it as a wallpaper.</p>
       <div className="mt-2 flex flex-wrap gap-1.5">
         {choices.map(([value, label]) => (
-          <button key={value} type="button" onClick={() => { applyBackground(value); setBackground(value); }} className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${background === value ? "bg-gold text-ink" : "border border-white/25 text-white hover:bg-white/10"}`} aria-pressed={background === value}>{label}</button>
+          <button key={value} type="button" onClick={() => { applyBackground(value); setBackground(value); }} className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition ${background === value ? "bg-gold text-ink" : "border border-white/25 text-white hover:bg-white/10"}`} aria-pressed={background === value}><span className={`background-swatch background-swatch-${value}`} aria-hidden="true" />{label}</button>
         ))}
       </div>
+      <button type="button" onClick={downloadBackground} className="mt-2 inline-flex min-h-9 items-center gap-2 rounded-lg border border-white/30 px-3 text-xs font-semibold text-white hover:bg-white/10"><Download className="size-3.5" aria-hidden="true" /> Download background</button>
     </div>
   );
 }
@@ -64,17 +90,24 @@ function DeskBody() {
   const [docs, setDocs] = useState<DocMeta[]>([]);
   const [calendar, setCalendar] = useState<CalendarEvent[]>([]);
   const [progress, setProgress] = useState<ProgressSummary[]>([]);
-  useEffect(() => {
-    listDocuments()
-      .then(setDocs)
-      .catch(() => setDocs([]));
-    listCalendarEvents()
-      .then(setCalendar)
-      .catch(() => setCalendar([]));
-    getProgressSummary()
-      .then(setProgress)
-      .catch(() => setProgress([]));
+  const [dashboardLoading, setDashboardLoading] = useState(true);
+  const [dashboardError, setDashboardError] = useState("");
+  const refreshDashboard = useCallback(async () => {
+    setDashboardLoading(true);
+    setDashboardError("");
+    const [documents, events, summary] = await Promise.allSettled([listDocuments(), listCalendarEvents(), getProgressSummary()]);
+    const errors: string[] = [];
+    if (documents.status === "fulfilled") setDocs(documents.value); else errors.push("Library");
+    if (events.status === "fulfilled") setCalendar(events.value); else errors.push("calendar");
+    if (summary.status === "fulfilled") setProgress(summary.value); else errors.push("teaching progress");
+    setDashboardError(errors.length ? `${errors.join(", ")} could not be refreshed.` : "");
+    setDashboardLoading(false);
   }, []);
+  useEffect(() => {
+    void refreshDashboard();
+  }, [refreshDashboard]);
+  const recentDocs = useMemo(() => [...docs].sort((a, b) => documentTime(b) - documentTime(a)), [docs]);
+  const upcomingEvents = useMemo(() => calendar.filter((event) => !event.completed && event.endsOn >= localDateKey()).sort((a, b) => a.startsOn.localeCompare(b.startsOn)).slice(0, 3), [calendar]);
   if (!me) return null;
   const incomplete =
     me.profile.schoolName.length < 2 || me.profile.phone.replace(/\D/g, "").length < 9;
@@ -82,6 +115,8 @@ function DeskBody() {
 
   return (
     <div className="space-y-5">
+      {dashboardLoading ? <p role="status" className="text-sm text-ink/70">Refreshing your dashboard…</p> : null}
+      {dashboardError ? <Panel className="flex flex-wrap items-center justify-between gap-3 border-clay"><p role="alert" className="text-sm text-clay">{dashboardError} Any previously loaded results are kept.</p><button type="button" className={buttonClass("ghost")} onClick={() => void refreshDashboard()}>Try again</button></Panel> : null}
       <section className="desk-hero grid gap-6 p-5 sm:p-7 lg:grid-cols-[1fr_auto] lg:items-end">
         <div className="relative z-10">
           <p className="eyebrow text-gold">IAN TECH · SCHOOL WORKSPACE</p>
@@ -131,7 +166,7 @@ function DeskBody() {
         </Link>
         <Link to="/past-papers" className="rounded-2xl border border-line bg-card p-4">
           <p className="font-display text-xl">Practice papers</p>
-          <p className="mt-1 text-sm text-ink/70">Choose the year, including 2026.</p>
+          <p className="mt-1 text-sm text-ink/70">AI practice only — a year is a style reference, not an official paper.</p>
         </Link>
         <Link to="/updates" className="rounded-2xl border border-line bg-card p-4">
           <p className="font-display text-xl">Updates</p>
@@ -171,10 +206,10 @@ function DeskBody() {
         </Panel>
         <Panel>
           <p className="text-sm text-ink/70">Saved files</p>
-          <p className="font-display text-3xl">{docs.length}</p>
+          <p className="font-display text-3xl">{dashboardLoading && docs.length === 0 ? "—" : docs.length}</p>
           <p className="text-sm text-ink/70">{me.profile.schoolName || "School not set yet"}</p>
           <p className="text-sm text-ink/70">
-            {docs.filter((doc) => !doc.unlocked).length} still need payment
+            {dashboardLoading && docs.length === 0 ? "Library loading" : `${docs.filter((doc) => !doc.unlocked).length} still need payment`}
           </p>
         </Panel>
       </div>
@@ -188,10 +223,10 @@ function DeskBody() {
         <Link to="/generate" search={{ from: "" }} className={buttonClass("leaf")}>
           Write a scheme
         </Link>
-        {docs[0] ? (
+        {recentDocs[0] ? (
           <Link
             to="/library/$id"
-            params={{ id: String(docs[0].id) }}
+            params={{ id: String(recentDocs[0].id) }}
             className={buttonClass("ink")}
           >
             Continue last file
@@ -246,19 +281,9 @@ function DeskBody() {
             Manage calendar →
           </Link>
         </div>
-        {calendar
-          .filter(
-            (event) => !event.completed && event.endsOn >= new Date().toISOString().slice(0, 10),
-          )
-          .slice(0, 3).length ? (
+        {upcomingEvents.length ? (
           <ul className="mt-3 grid gap-2 sm:grid-cols-3">
-            {calendar
-              .filter(
-                (event) =>
-                  !event.completed && event.endsOn >= new Date().toISOString().slice(0, 10),
-              )
-              .slice(0, 3)
-              .map((event) => (
+            {upcomingEvents.map((event) => (
                 <li key={event.id} className="rounded-xl bg-paper px-3 py-3">
                   <p className="font-semibold">{event.title}</p>
                   <p className="text-sm text-ink/70">
@@ -284,7 +309,7 @@ function DeskBody() {
           </p>
         ) : (
           <ul className="mt-3 space-y-2">
-            {docs.slice(0, 5).map((doc) => (
+            {recentDocs.slice(0, 5).map((doc) => (
               <li key={doc.id}>
                 <Link
                   to="/library/$id"
