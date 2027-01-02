@@ -1179,7 +1179,7 @@ function normalizeNotes(raw: unknown, input: GenInput): NotesBody {
       page: Number.isFinite(page) && page > 0 ? Math.round(page) : 3,
     };
   }).filter((row) => row.substrand);
-  const minimumSections = full ? Math.max(1, (input.selectedTopics ?? []).length || 1) : 1;
+  const minimumSections = full ? Math.max(1, (input.selectedTopics ?? []).filter((topic) => (topic.subtopics ?? []).length > 0).length || 1) : 1;
   const minimumPractice = full ? exerciseCount : 3;
   if (!contents.length) {
     const selected = (input.selectedTopics ?? []).flatMap((row) => row.subtopics.length ? row.subtopics.map((item) => ({ strand: row.strand || input.strand, substrand: item.title })) : [{ strand: row.strand || input.strand, substrand: row.topic }]);
