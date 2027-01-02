@@ -128,7 +128,7 @@ export function repairNotesOutput<T extends Rec>(output: T, expectedSections: nu
   const headings = sections.map((s) => str(s.heading)).filter(Boolean);
   const allExercise = sections.flatMap((s) => strs(s.exercise));
   const allAnswers = sections.flatMap((s) => strs(s.exerciseAnswers));
-  out.assignment = repairAssignment(out.assignment, headings.length ? headings : labels, allExercise);
+  out.assignment = repairAssignment(out.assignment, headings.length ? headings : labels, [...allExercise, ...strs(out.tryThis)]);
   // tryThis/answerKey: paired, 8-10, round-robin across sections for coverage
   let tryThis = strs(out.tryThis); let answerKey = strs(out.answerKey);
   const paired = Math.min(tryThis.length, answerKey.length);
