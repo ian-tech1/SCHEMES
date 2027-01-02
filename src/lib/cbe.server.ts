@@ -1134,7 +1134,7 @@ function normalizeNotes(raw: unknown, input: GenInput): NotesBody {
   const requestedNames = [...new Set([...selectedNames, ...input.substrands, input.substrand].filter((item) => item && !parentNames.has(item.trim().toLowerCase())))];
   const exerciseCount = full ? 8 : 4;
   const practice = blockList(rec.tryThis, exerciseCount, full ? 900 : 420);
-  const assignment = blockList(rec.assignment, full ? 5 : 3, 700);
+  const assignment = blockList(rec.assignment, 3, 700);
   const notes: NotesBody = {
     summary: textBlock(rec.summary, full ? 2400 : 800),
     objectives: list(rec.objectives, full ? 6 : 3, 220),
@@ -1179,7 +1179,7 @@ function normalizeNotes(raw: unknown, input: GenInput): NotesBody {
       page: Number.isFinite(page) && page > 0 ? Math.round(page) : 3,
     };
   }).filter((row) => row.substrand);
-  const minimumSections = full ? Math.max(1, (input.selectedTopics ?? []).filter((topic) => (topic.subtopics ?? []).length > 0).length || 1) : 1;
+  const minimumSections = 1;
   const minimumPractice = full ? exerciseCount : 3;
   if (!contents.length) {
     const selected = (input.selectedTopics ?? []).flatMap((row) => row.subtopics.length ? row.subtopics.map((item) => ({ strand: row.strand || input.strand, substrand: item.title })) : [{ strand: row.strand || input.strand, substrand: row.topic }]);
