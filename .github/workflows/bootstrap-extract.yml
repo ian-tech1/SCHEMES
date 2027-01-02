@@ -1,0 +1,153 @@
+name: Bootstrap port full-notes fix
+on:
+  push:
+    branches: [fix/full-notes-generation-live]
+    paths: [.github/workflows/bootstrap-extract.yml]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  port:
+    if: github.ref == 'refs/heads/fix/full-notes-generation-live'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: fix/full-notes-generation-live
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Port staged hunks preserving production queue normaliser MAX24000
+        run: |
+          python3 - <<'PY'
+          import pathlib
+          p = pathlib.Path('src/lib/ai.server.ts')
+          s = p.read_text()
+          staged = pathlib.Path('.staged-review/ai.server.ts.txt').read_text()
+          def rep(old, new):
+              global s
+              assert s.count(old) == 1, old
+              s = s.replace(old, new)
+          rep('import { FULL_NOTES_RULES } from "./full-notes.ts";', 'import { FULL_NOTES_RULES, mergeNotesChunks, repairNotesOutput } from "./full-notes.ts";')
+          rep('import { requireAiDocumentQuality } from "./ai-quality-gates.ts";', 'import { auditAiDocument, requestedNoteSubstrands, requireAiDocumentQuality } from "./ai-quality-gates.ts";')
+          a = staged.index('function notesSchema')
+          b = staged.index('\nfunction revisionSchema', a)
+          notes_schema = staged[a:b]
+          a2 = s.index('function notesSchema')
+          b2 = s.index('\n/** One tested prompt constructor', a2)
+          s = s[:a2] + notes_schema + '\n' + s[b2:]
+          rep('? buildNotesPrompt(notesRequestFromBrief(brief))', '? (brief.depth === "full" ? userPrompt(brief) : buildNotesPrompt(notesRequestFromBrief(brief)))')
+          a3 = staged.index('function notesChunkBriefs')
+          b3 = staged.index('\nexport async function writeCbe', a3)
+          chunk_fn = staged[a3:b3]
+          helper = r'''
+          /** Gate with deterministic repair first, then ONE AI repair-retry naming the
+           * exact failures, inside the production writer queue attempt so failover,
+           * the generated-notes normaliser and MAX tokens are preserved. */
+          async function draftWithRepair(provider: AiProvider, key: string, brief: Brief, timeoutMs: number, notesRequest: NotesRequest | null, examRequest: ExamRequest | null): Promise<Record<string, unknown>> {
+            const finish = (parsed: unknown): Record<string, unknown> => {
+              if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("The AI reply was not a usable document.");
+              let input = parsed as Record<string, unknown>;
+              if (notesRequest && brief.depth === "full") {
+                const labels = requestedNoteSubstrands(brief);
+                const expected = brief.chunk && brief.chunk.of > 1 ? 1 : Math.max(1, labels.length);
+                input = repairNotesOutput(input, expected, labels);
+              }
+              if (examRequest) {
+                const validated = validateAiExam(input, examRequest);
+                if (!validated.ok || !validated.exam) throw new Error("The AI exam did not pass validation: " + validated.errors.join("; "));
+                return examDraft(brief, validated.exam);
+              }
+              if (notesRequest) {
+                const validated = validateAiNotes(input, notesRequest);
+                if (!validated.ok || !validated.notes) throw new Error(`The AI notes did not pass validation: ${validated.errors.join("; ")}`);
+                return notesDraft(brief, validated.notes);
+              }
+              return input;
+            };
+            const qualityInput = (draft: Record<string, unknown>): Record<string, unknown> => {
+              if (!notesRequest) return draft;
+              const { notes: _notes, markdown: _markdown, ...fields } = draft;
+              return fields;
+            };
+            const raw = await retryProviderOnce(() => callProvider(provider, key, brief, buildGenerationPrompt(brief), timeoutMs));
+            let draft = finish(parseModelJson(raw));
+            if (examRequest) return draft;
+            let audit = auditAiDocument(brief, qualityInput(draft));
+            if (!audit.passed && notesRequest && brief.depth === "full") {
+              const failures = audit.gates.filter((g) => !g.passed).map((g) => `${g.name}: ${g.detail}`).join("; ");
+              const repairPrompt = `${buildGenerationPrompt(brief)}\n\nYour previous draft FAILED these checks: ${failures}. Return the COMPLETE corrected JSON only: keep all good content, add the missing sections/subtopics/diagrams/exercise/assignment tasks (assignment = exactly 3 separate strings, vocabulary = exactly 8 terms), and match every count exactly. Previous draft: ${boundedJson(qualityInput(draft), 30_000)}`;
+              try {
+                const retryText = await callProvider(provider, key, brief, repairPrompt, timeoutMs);
+                const repaired = finish(parseModelJson(retryText));
+                if (auditAiDocument(brief, qualityInput(repaired)).passed) draft = repaired;
+              } catch { /* keep first draft; gate below decides, queue tries next key */ }
+              audit = auditAiDocument(brief, qualityInput(draft));
+            }
+            if (!audit.passed) requireAiDocumentQuality(brief, qualityInput(draft));
+            return draft;
+          }
+
+          '''
+          marker = 'export async function writeCbe('
+          assert s.count(marker) == 1
+          s = s.replace(marker, helper + chunk_fn + '\n\n' + marker)
+          start = s.index('        const raw = await retryProviderOnce')
+          end = s.index('        return JSON.stringify({ ...draft,', start)
+          s = s[:start] + '        const draft = await draftWithRepair(attempt.provider, key, groundedBrief, timeoutMs, notesRequest, examRequest);\n        ' + s[end:]
+          chunk_block = r'''
+            const chunkBriefs = notesChunkBriefs(groundedBrief);
+            if (chunkBriefs.length > 1) {
+              // One queued call per sub-strand (concurrency 2): a single call cannot
+              // fit many full sections, which collapsed live output to 1 section.
+              const parts: (Record<string, unknown> | null)[] = chunkBriefs.map(() => null);
+              let nextChunk = 0;
+              const chunkWorker = async () => {
+                while (nextChunk < chunkBriefs.length) {
+                  const i = nextChunk++;
+                  try {
+                    const part = await writeCbe(chunkBriefs[i], credentials, personalKey);
+                    const prov = part.generationProvenance as GenerationProvenance | undefined;
+                    if (prov?.mode === "ai") parts[i] = part;
+                  } catch { /* fall through to the single-document queue below */ }
+                }
+              };
+              await Promise.all([chunkWorker(), chunkWorker()]);
+              if (parts.every(Boolean)) {
+                try {
+                  const merged = mergeNotesChunks(parts as Record<string, unknown>[]);
+                  const finalDraft = repairNotesOutput(merged, chunkBriefs.length, requestedNoteSubstrands(groundedBrief));
+                  requireAiDocumentQuality(groundedBrief, finalDraft);
+                  const label = (parts[0]?.generationProvenance as GenerationProvenance | undefined)?.label ?? "";
+                  const writer = label.replace(/^Written by /, "") || "AI";
+                  return { ...finalDraft, generationProvenance: provenance("ai", writer) };
+                } catch (error) {
+                  console.warn(`[ai] chunked full notes did not pass the final gate (${error instanceof Error ? error.message.slice(0, 140) : "unknown"}); trying single document.`);
+                }
+              }
+            }
+          '''
+          host = '  const hostKey = process.env.MANUS_API_KEY?.trim();'
+          assert s.count(host) == 1
+          s = s.replace(host, chunk_block + host)
+          for keep in ['notes: 24000', 'runWriterWithFailover', 'validateAiNotes', 'mergeKeyRings', 'buildGenerationPrompt', 'repairNotesOutput', 'notesChunkBriefs', 'draftWithRepair', 'mergeNotesChunks']:
+              assert keep in s, keep
+          p.write_text(s)
+          print('ported ok')
+          PY
+          git diff --stat
+      - run: npm ci
+      - run: npm test
+      - run: npm run typecheck
+      - run: npm run build:dev
+      - name: Commit port and delete bootstrap
+        run: |
+          set -euo pipefail
+          rm -rf .staged-review .github/workflows/bootstrap-extract.yml
+          git config user.name 'ian-tech1'
+          git config user.email 'ian-tech1@users.noreply.github.com'
+          git add -A
+          git status --short
+          git commit -m 'fix: port full-notes repair into production writer queue'
+          git push origin HEAD:fix/full-notes-generation-live
