@@ -1132,7 +1132,7 @@ function normalizeNotes(raw: unknown, input: GenInput): NotesBody {
   const parentNames = new Set((input.selectedTopics ?? []).map((row) => row.topic.trim().toLowerCase()).filter(Boolean));
   const selectedNames = (input.selectedTopics ?? []).flatMap((row) => row.subtopics.length ? row.subtopics.map((item) => item.title) : [row.topic]);
   const requestedNames = [...new Set([...selectedNames, ...input.substrands, input.substrand].filter((item) => item && !parentNames.has(item.trim().toLowerCase())))];
-  const exerciseCount = full ? Math.max(1, requestedNames.length) * 12 : 4;
+  const exerciseCount = full ? 8 : 4;
   const practice = blockList(rec.tryThis, exerciseCount, full ? 900 : 420);
   const assignment = blockList(rec.assignment, full ? 5 : 3, 700);
   const notes: NotesBody = {
@@ -1154,7 +1154,7 @@ function normalizeNotes(raw: unknown, input: GenInput): NotesBody {
           return { label: text(row.label, 80), content: text(row.content, full ? 1200 : 500) };
         }).filter((category) => category.label && category.content),
         paragraphs: blockList(s.paragraphs, full ? 8 : 2, full ? 1200 : 500),
-        examples: blockList(s.examples, full ? 4 : 2, full ? 1200 : 500),
+        examples: blockList(s.examples, full ? 4 : 2, full ? 1200 : 500), summary: textBlock(s.summary, 1200), subtopics: (Array.isArray(s.subtopics) ? s.subtopics : []).slice(0, 16).map((item) => { const row = asRecord(item); return { title: text(row.title, 160), content: textBlock(row.content, 1600), example: textBlock(row.example, 1200) }; }).filter((row) => row.title && row.content), diagrams: (Array.isArray(s.diagrams) ? s.diagrams : []).slice(0, 4) as NotesBody["sections"][number]["diagrams"], exercise: blockList(s.exercise, 12, 700), exerciseAnswers: blockList(s.exerciseAnswers, 12, 900),
       };
     }),
     activities: list(rec.activities, 16, 900),
@@ -1179,7 +1179,7 @@ function normalizeNotes(raw: unknown, input: GenInput): NotesBody {
       page: Number.isFinite(page) && page > 0 ? Math.round(page) : 3,
     };
   }).filter((row) => row.substrand);
-  const minimumSections = full ? Math.max(1, Math.min(12, requestedNames.length || 1)) : 1;
+  const minimumSections = full ? Math.max(1, (input.selectedTopics ?? []).length || 1) : 1;
   const minimumPractice = full ? exerciseCount : 3;
   if (!contents.length) {
     const selected = (input.selectedTopics ?? []).flatMap((row) => row.subtopics.length ? row.subtopics.map((item) => ({ strand: row.strand || input.strand, substrand: item.title })) : [{ strand: row.strand || input.strand, substrand: row.topic }]);
