@@ -1,2 +1,0 @@
-staged ai: /tmp/staged/src/lib/ai.server.ts
-production ai: src/lib/ai.server.ts

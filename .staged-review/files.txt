@@ -1,5 +1,0 @@
-./docs/full-notes-fix-2027-01-02.md
-./src/lib/ai-quality-gates.ts
-./src/lib/ai.server.ts
-./src/lib/full-notes.test.ts
-./src/lib/full-notes.ts
