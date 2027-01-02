@@ -93,7 +93,7 @@ jobs:
           marker = 'export async function writeCbe('
           assert s.count(marker) == 1
           s = s.replace(marker, helper + chunk_fn + '\n\n' + marker)
-          start = s.index('        void qualityInput; const raw = await retryProviderOnce')
+          start = s.index('        const raw = await retryProviderOnce')
           end = s.index('        return JSON.stringify({ ...draft,', start)
           s = s[:start] + '        const draft = await draftWithRepair(attempt.provider, key, groundedBrief, timeoutMs, notesRequest, examRequest);\n        ' + s[end:]
           chunk_block = r'''
