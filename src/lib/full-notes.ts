@@ -62,14 +62,14 @@ export function splitPackedList(items: string[]): string[] {
 
 /** Exactly 3-5 distinct assignment tasks; pad from real section scope. */
 export function repairAssignment(raw: unknown, sectionHeadings: string[], exercise: string[]): string[] {
-  let tasks = dedupe(splitPackedList(strs(raw))).slice(0, 5);
+  let tasks = dedupe(splitPackedList(strs(raw))).filter((task) => !exercise.some((q) => q && (task.toLowerCase().includes(q.toLowerCase()) || q.toLowerCase().includes(task.toLowerCase())))).slice(0, 3);
   const seeds = [
     ...sectionHeadings.map((h) => `Write a one-page summary of ${h.replace(/^\d+[.)]\s*/, "")} with two worked examples from class, showing every step.`),
-    ...exercise.slice(0, 3).map((q) => `Redo this exercise question with full working and a check: ${q}`),
+    ...sectionHeadings.map((h) => `Create a real-life word problem about ${h.replace(/^\d+[.)]\s*/, "")}, solve it with full working and explain how you checked the answer.`),
     ...sectionHeadings.map((h) => `Prepare five revision questions on ${h.replace(/^\d+[.)]\s*/, "")} with a marking guide, easy to exam-style.`),
   ];
   for (const seed of seeds) { if (tasks.length >= 3) break; if (!tasks.includes(seed)) tasks.push(seed); }
-  return tasks.slice(0, 5);
+  return tasks.slice(0, 3);
 }
 
 function repairSection(section: Rec): Rec {
@@ -136,7 +136,7 @@ export function repairNotesOutput<T extends Rec>(output: T, expectedSections: nu
   for (let i = 0; tryThis.length < 8 && i < allExercise.length; i++) {
     if (!tryThis.includes(allExercise[i])) { tryThis.push(allExercise[i]); answerKey.push(allAnswers[i] ?? "See the worked answer in the section exercise."); }
   }
-  out.tryThis = tryThis.slice(0, 10); out.answerKey = answerKey.slice(0, (out.tryThis as string[]).length);
+  out.tryThis = tryThis.slice(0, 8); out.answerKey = answerKey.slice(0, (out.tryThis as string[]).length);
   // vocabulary: gate needs 8; pad from subtopic titles+content, dedupe by term
   const vocab = arr(out.vocabulary).map(rec).filter((v) => str(v.term) && str(v.meaning));
   const seen = new Set(vocab.map((v) => str(v.term).toLowerCase()));
@@ -145,7 +145,7 @@ export function repairNotesOutput<T extends Rec>(output: T, expectedSections: nu
     const term = str(t.title);
     if (term && str(t.content) && !seen.has(term.toLowerCase())) { vocab.push({ term, meaning: str(t.content).slice(0, 220) }); seen.add(term.toLowerCase()); }
   }
-  out.vocabulary = vocab.slice(0, 10);
+  out.vocabulary = vocab.slice(0, 8);
   const padList = (key: string, seeds: string[]) => {
     const items = dedupe(strs(out[key]));
     for (const seed of seeds) { if (items.length >= 4) break; if (seed && !items.includes(seed)) items.push(seed); }
