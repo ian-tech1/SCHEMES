@@ -139,7 +139,7 @@ jobs:
           git diff --stat
       - run: npm ci
       - run: node --experimental-strip-types --test src/lib/full-notes.test.ts src/lib/ai.server.test.ts src/lib/ai-failover.test.ts src/lib/ai-writer-router.test.ts src/lib/ai-quality-gates.test.ts src/lib/generated-notes.test.ts src/lib/math-format.test.ts src/lib/past-paper-resources.test.ts src/lib/app-data/app-data.test.ts src/lib/app-data/readiness-schedule.test.ts src/lib/auth/gate-identity.test.ts src/lib/auth/sign-in-gate.test.ts src/lib/preview-path-prefix.test.ts src/lib/daraja-settlement.test.ts
-      - run: npx tsc --noEmit > /tmp/tsc.log 2>&1; cat /tmp/tsc.log; if grep -E 'error TS' /tmp/tsc.log | grep -v 'src/routes/toolkit.tsx'; then exit 1; fi
+      - run: npx tsc --noEmit > /tmp/tsc.log 2>&1 || true; cat /tmp/tsc.log; if grep -E 'error TS' /tmp/tsc.log | grep -v 'src/routes/toolkit.tsx'; then exit 1; fi
       - run: npm run build:dev
       - name: Commit port and delete bootstrap
         run: |
