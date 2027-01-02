@@ -2,8 +2,8 @@ import { hostEnvKeyRing, mergeKeyRings } from "./ai-provider-env.ts";
 import { recordProviderProbe, runWriterWithFailover } from "./ai-writer-router.server.ts";
 import { AI_PROVIDERS, AI_PROVIDER_LABELS, AI_PROVIDER_SETUP_INFO, MAX_API_KEYS_PER_PROVIDER, type AiProvider } from "./ai-provider-types.ts";
 import { MATHS_NOTATION_RULES } from "./math-format.ts";
-import { FULL_NOTES_RULES } from "./full-notes.ts";
-import { joinTextbooks } from "./cbe-types";
+import { FULL_NOTES_RULES, mergeNotesChunks, repairNotesOutput } from "./full-notes.ts";
+import { joinTextbooks } from "./cbe-types.ts";
 import { createLocalDraft } from "./local-generator.server.ts";
 import {
   buildNotesPrompt,
@@ -22,7 +22,7 @@ import {
   type GeneratedExam,
 } from "./generated-exam.ts";
 import type { AiProviderCredentials } from "./ai-secrets.server.ts";
-import { requireAiDocumentQuality } from "./ai-quality-gates.ts";
+import { auditAiDocument, requestedNoteSubstrands, requireAiDocumentQuality } from "./ai-quality-gates.ts";
 import type { ResearchSource } from "./web-research.server.ts";
 import { collectPublicResearch } from "./web-research.server.ts";
 import type { GenerationProvenance } from "./cbe-types.ts";
@@ -311,14 +311,14 @@ Write learner notes JSON that still teaches the subject, not study tips:
   const parentTopics = new Set(selectedTopics.map((row) => row.topic.trim().toLowerCase()).filter(Boolean));
   const legacy = [...b.substrands, b.substrand].filter((item) => !parentTopics.has(item.trim().toLowerCase()));
   const coverage = [...new Set([...selected, ...legacy.map((item) => `${b.strand}: ${item}`)].filter((item) => !item.endsWith(": ")))].slice(0, 12);
-  const contents = coverage.map((item) => {
+  const contents = coverage.map((item, index) => {
     const [strand, ...parts] = item.split(":");
-    return `{"strand":"${strand?.trim() || b.strand}","substrand":"${parts.join(":").trim() || b.substrand}"}`;
+    return `{"strand":"${strand?.trim() || b.strand}","substrand":"${parts.join(":").trim() || b.substrand}","page":${index + 3}}`;
   }).join(",\n    ");
-  return `Write full, textbook-depth learner notes for ${b.grade} ${b.subject}. Use Kenyan English and stay strictly within the selected scope. Finish each selected sub-strand before the next. This is an original teaching resource, not an official textbook; never invent source-book page references.
-Follow the uploaded school-note layout: identify grade and learning area, then print STRAND and SUB-STRAND clearly. Use original accurate subject knowledge and supplied sources; do not copy textbook wording or fabricate official curriculum claims.
-Required order: summary; contents; 3 measurable outcomes; prerequisite recap; at least 8 useful vocabulary terms; one section for EACH selected sub-strand; at least 12 mixed-difficulty practice questions per sub-strand; 3–5 distinct follow-up assignment tasks; a complete matching worked answer for every exercise; at least 4 common mistakes with corrections; 5 recap points; and a mixed revision test with answers and marking guide.
-Each section must include precise definitions, why methods work, numbered rules and steps, text-described representations, Kenyan real-life applications, guided practice, and all 10 labelled teaching blocks: Learning outcomes, Prerequisite, Definitions, Why the method works, Rules and steps, Representations, Applications, Common errors, Guided practice, Formula and rule summary. Include at least 4 distinct fully worked examples per sub-strand, easy through exam-style, with every step, checked calculations and a final Answer: line. End each section with a clear formula/rule summary box. For Mathematics, use correct units and plain readable notation; verify by substitution, reverse operation, estimate or independent calculation. Do not use generic filler, placeholders, repeated sentences, or unselected topics.
+  return `Write concise, classroom-ready full learner notes for ${b.grade} ${b.subject}. Use Kenyan English and stay strictly within the selected scope. Finish each selected sub-strand before the next. This is an original teaching resource, not an official textbook; never invent source-book page references.
+Follow the uploaded school-note layout: identify grade and learning area, then print STRAND and SUB-STRAND clearly, give the topic heading, introduce and explain the idea in short connected teaching paragraphs, state definitions/rules/steps where they belong, show worked examples, and set EXERCISE and ASSIGNMENT sections. Keep learner-facing wording natural; do not force the same generic category labels into every subject.
+Required order: summary; contents; 3 measurable outcomes; prerequisite; exactly 8 vocabulary terms; EXACTLY ${coverage.length} numbered section(s), one for EACH of: ${coverage.join(" | ")}; exactly 8 practice questions under EXERCISE; exactly 3 distinct ASSIGNMENT tasks as 3 separate strings; 8 matching worked exercise solutions; 4 common mistakes with corrections; 5 recap points. Keep explanations direct and age-appropriate. Do not pad with generic uses, repeat sections, or add unselected topics.
+In each section, include the exact strand and sub-strand, a concise introduction/meaning, relevant subject-specific rules or a numbered method, and at least 4 short labelled teaching blocks only when useful. Labels should read like the supplied notes (for example Introduction, Meaning, Rules, Steps, or Safety), not generic filler. Give exactly 3 distinct worked examples easy to exam-style for each sub-strand, with clear steps and a final answer. For Mathematics, examples and practice must test the named mathematical idea, use correct rules and units, and show a check where suitable. ${MATHS_NOTATION_RULES} ${FULL_NOTES_RULES} For other subjects, use evidence and examples genuinely relevant to that sub-strand.
 Return valid JSON only in this shape (empty paragraphs are permitted when categories are supplied):
 {
   "summary": "A concise paragraph naming the grade, strand and central idea.",
@@ -326,27 +326,24 @@ Return valid JSON only in this shape (empty paragraphs are permitted when catego
   "prerequisite": "Prior knowledge needed.",
   "contents": [${contents}],
   "vocabulary": [{"term":"...","meaning":"clear learner-friendly definition"}],
-  "sections": [{"heading":"1. Sub-strand name","strand":"${b.strand}","substrand":"selected sub-strand","categories":[{"label":"Learning outcomes","content":"..."},{"label":"Prerequisite","content":"..."},{"label":"Definitions","content":"..."},{"label":"Why the method works","content":"..."},{"label":"Rules and steps","content":"..."},{"label":"Representation","content":"..."},{"label":"Applications","content":"..."},{"label":"Common errors and correction","content":"..."},{"label":"Guided practice","content":"..."},{"label":"Formula and rule summary","content":"..."}],"paragraphs":[],"examples":["At least four full step-by-step examples, each with a checked Answer: ..."]}],
-  "activities": ["Guided practice ..."],
-  "assessment": [{"question":"...","answerGuide":"..."}],
-  "homework": ["..."],
-  "tryThis": ["At least twelve distinct questions per sub-strand, easy to harder, without answers beside them"],
-  "assignment": ["Three to five original follow-up tasks, distinct from the exercise and scoped to the selected sub-strands"],
-  "answerKey": ["One fully worked answer per exercise question, in matching order"],
+  "sections": [{"heading":"1. Sub-strand name","strand":"${b.strand}","substrand":"selected sub-strand","categories":[{"label":"Introduction","content":"..."},{"label":"Meaning","content":"..."},{"label":"Rules or steps","content":"..."},{"label":"Subject-specific teaching point","content":"..."}],"paragraphs":[],"subtopics":[{"title":"Subtopic subtitle","content":"theory + rule","example":"mini worked example"}],"diagrams":[{"kind":"bar","title":"...","labels":["..."],"values":[1]}],"exercise":["10 questions easy to exam"],"exerciseAnswers":["fully worked answers"],"summary":["section summary"],"examples":["Given/Find; Step 1: ...; Answer: ...; Check: ...","medium example","exam-style example"]}],
+  "tryThis": ["Eight distinct questions, easy to harder, no answers alongside them"],
+  "assignment": ["Assignment task 1: ...", "Assignment task 2: ...", "Assignment task 3: ..."],
+  "answerKey": ["One fully worked answer per question, in matching order"],
   "answerKeyNote": "Model solutions for the teacher.",
   "remember": ["Five useful recap points"],
-  "mistakes": ["Four topic-specific mistakes and corrections"],
-  "mixedRevisionTest": [{"question":"...","answer":"...","marking":"..."}]
+  "mistakes": ["Four topic-specific mistakes and corrections"], "mixedRevisionTest": [{"question":"...","answer":"...","marking":"..."}]
 }
-Write original explanations and check all computations. Do not invent curriculum quotations, textbook citations, page references, or KICD/KNEC approval claims.`;
+Counts are checked automatically and the document is rejected if wrong: exactly 8 vocabulary terms; exactly ${coverage.length} section(s); per section 4 categories, 6-13 subtopics, 3 worked examples, 1 diagram, 10 exercise questions with 10 worked answers; tryThis exactly 8 with 8 answerKey items; assignment exactly 3 separate strings. mixedRevisionTest exactly 6 items, each with question, answer and marking. at least 12 mixed-difficulty practice questions per sub-strand across EXERCISE and tryThis; distinct follow-up assignment tasks; all 10 labelled teaching blocks where useful; correct units and plain readable notation; at least 4 distinct fully worked examples per sub-strand. Do not merge sections or assignment tasks into one item. Write original explanations; do not copy the supplied reference notes. Do not invent curriculum quotations, textbook citations, page references, or KICD/KNEC approval claims.`;
 }
+
 
 /** One tested prompt constructor shared by every configured provider adapter. */
 export function buildGenerationPrompt(brief: Brief): string {
   const prompt = brief.kind === "exam" || brief.kind === "cat"
     ? buildExamPrompt(examRequestFromBrief(brief))
     : brief.kind === "notes"
-      ? buildNotesPrompt(notesRequestFromBrief(brief))
+      ? (brief.depth === "full" ? userPrompt(brief) : buildNotesPrompt(notesRequestFromBrief(brief)))
       : userPrompt(brief);
   const sharedDepth = brief.depth === "full"
     ? "FULL DEPTH: Fully teach and cover every selected subtopic; do not summarize, omit sections, use placeholders, or repeat generic filler. Include precise definitions, prerequisite recall, why and how methods work, stepwise worked reasoning, locally relevant applications, misconceptions with corrections, practice and complete worked answers. Check all calculations independently. If the requested structure cannot fit, return a valid complete part only when the request explicitly defines chunks; otherwise do not silently truncate."
@@ -812,7 +809,7 @@ const writerCache = new Map<string, CachedWriterResult>();
 const writerInFlight = new Map<string, Promise<CachedWriterResult>>();
 async function callProvider(provider: AiProvider, key: string, brief: Brief, prompt: string, timeoutMs = 50_000, onModel?: (model: string) => void, strictModel = false): Promise<string> {
   const cacheKey = `${provider}\n${key.length}:${key.slice(-4)}\n${strictModel}\n${JSON.stringify(brief)}\n${prompt}`;
-  const hit = writerCache.get(cacheKey);
+  const hit = brief.depth === "full" ? writerCache.get(cacheKey) : undefined;
   if (hit && hit.expires > Date.now()) { if (hit.model) onModel?.(hit.model); return hit.text; }
   const pending = writerInFlight.get(cacheKey);
   if (pending) { const result = await pending; if (result.model) onModel?.(result.model); return result.text; }
@@ -1040,6 +1037,70 @@ function notesDraft(brief: Brief, notes: GeneratedNotes): Record<string, unknown
   };
 }
 
+
+/** Gate with deterministic repair first, then ONE AI repair-retry naming the
+ * exact failures, inside the production writer queue attempt so failover,
+ * the generated-notes normaliser and MAX tokens are preserved. */
+async function draftWithRepair(provider: AiProvider, key: string, brief: Brief, timeoutMs: number, notesRequest: NotesRequest | null, examRequest: ExamRequest | null): Promise<Record<string, unknown>> {
+  const finish = (parsed: unknown): { draft: Record<string, unknown>; quality: Record<string, unknown> } => {
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("The AI reply was not a usable document.");
+    let input = parsed as Record<string, unknown>;
+    if (notesRequest && brief.depth === "full") {
+      const labels = requestedNoteSubstrands(brief);
+      const expected = brief.chunk && brief.chunk.of > 1 ? 1 : Math.max(1, labels.length);
+      input = repairNotesOutput(input, expected, labels);
+    }
+    if (examRequest) {
+      const validated = validateAiExam(input, examRequest);
+      if (!validated.ok || !validated.exam) throw new Error("The AI exam did not pass validation: " + validated.errors.join("; "));
+      return { draft: examDraft(brief, validated.exam), quality: input };
+    }
+    if (notesRequest) {
+      const validated = validateAiNotes(input, notesRequest);
+      if (!validated.ok || !validated.notes) { if (brief.depth !== "full") return { draft: input, quality: input }; throw new Error(`The AI notes did not pass validation: ${validated.errors.join("; ")}`); }
+      return { draft: notesDraft(brief, validated.notes), quality: input };
+    }
+    return { draft: input, quality: input };
+  };
+  const qualityInput = (draft: Record<string, unknown>): Record<string, unknown> => {
+    if (!notesRequest) return draft;
+    const { notes: _notes, markdown: _markdown, ...fields } = draft;
+    return fields;
+  };
+  void qualityInput; const raw = await retryProviderOnce(() => callProvider(provider, key, brief, buildGenerationPrompt(brief), timeoutMs));
+  let { draft, quality } = finish(parseModelJson(raw));
+  if (examRequest || (notesRequest && brief.depth !== "full")) return draft;
+  let audit = auditAiDocument(brief, quality);
+  if (!audit.passed && notesRequest && brief.depth === "full") {
+    const failures = audit.gates.filter((g) => !g.passed).map((g) => `${g.name}: ${g.detail}`).join("; ");
+    const repairPrompt = `${buildGenerationPrompt(brief)}\n\nYour previous draft FAILED these checks: ${failures}. Return the COMPLETE corrected JSON only: keep all good content, add the missing sections/subtopics/diagrams/exercise/assignment tasks (assignment = exactly 3 separate strings, vocabulary = exactly 8 terms), and match every count exactly. Previous draft: ${boundedJson(quality, 30_000)}`;
+    try {
+      const retryText = await callProvider(provider, key, brief, repairPrompt, timeoutMs);
+      const repaired = finish(parseModelJson(retryText));
+      if (auditAiDocument(brief, repaired.quality).passed) { draft = repaired.draft; quality = repaired.quality; }
+    } catch { /* keep first draft; gate below decides, queue tries next key */ }
+    audit = auditAiDocument(brief, quality);
+  }
+  if (!audit.passed) requireAiDocumentQuality(brief, quality);
+  return draft;
+}
+
+function notesChunkBriefs(brief: Brief): Brief[] {
+  if (brief.kind !== "notes" || brief.depth !== "full" || brief.chunk) return [brief];
+  const coverage = requestedNoteSubstrands(brief);
+  if (coverage.length < 2) return [brief];
+  return coverage.map((item, i) => ({
+    ...brief, substrand: item, substrands: [item],
+    selectedTopics: (brief.selectedTopics ?? []).flatMap((row) => {
+      const subs = row.subtopics.filter((t) => t.title === item);
+      return subs.length ? [{ ...row, subtopics: subs }] : row.topic === item ? [{ ...row, subtopics: [] }] : [];
+    }),
+    chunk: { part: i + 1, of: coverage.length, fromNumber: i + 1,
+      note: `Write ONLY the one section for "${item}" (sections array length exactly 1), plus summary/objectives/vocabulary/tryThis/assignment for this section only. Other sections are written separately and merged.` },
+  }));
+}
+
+
 export async function writeCbe(
   brief: Brief,
   credentials: AiProviderCredentials = { preferred: "manus", keys: {}, collaborativeReview: true },
@@ -1065,6 +1126,37 @@ export async function writeCbe(
       ...(shareAlike ? { licenseNotice: "This resource includes text adapted from Wikimedia article(s). Attribution and source links are listed below. The adapted text and contributions to it are released under CC BY-SA 4.0: https://creativecommons.org/licenses/by-sa/4.0/. Changes were made; further sharing must preserve attribution and the same license. This does not imply KICD or KNEC approval." } : {}),
     };
   };
+
+  const chunkBriefs = notesChunkBriefs(groundedBrief);
+  if (chunkBriefs.length > 1) {
+    // One queued call per sub-strand (concurrency 2): a single call cannot
+    // fit many full sections, which collapsed live output to 1 section.
+    const parts: (Record<string, unknown> | null)[] = chunkBriefs.map(() => null);
+    let nextChunk = 0;
+    const chunkWorker = async () => {
+      while (nextChunk < chunkBriefs.length) {
+        const i = nextChunk++;
+        try {
+          const part = await writeCbe(chunkBriefs[i], credentials, personalKey) as Record<string, unknown>;
+          const prov = part.generationProvenance as GenerationProvenance | undefined;
+          if (prov?.mode === "ai") parts[i] = part;
+        } catch { /* fall through to the single-document queue below */ }
+      }
+    };
+    await Promise.all([chunkWorker(), chunkWorker()]);
+    if (parts.every(Boolean)) {
+      try {
+        const merged = mergeNotesChunks(parts as Record<string, unknown>[]);
+        const finalDraft = repairNotesOutput(merged, chunkBriefs.length, requestedNoteSubstrands(groundedBrief));
+        if (!Array.isArray(finalDraft.mixedRevisionTest) || finalDraft.mixedRevisionTest.length < 6) finalDraft.mixedRevisionTest = (parts[0] as Record<string, unknown>).mixedRevisionTest; requireAiDocumentQuality(groundedBrief, finalDraft);
+        const label = (parts[0]?.generationProvenance as GenerationProvenance | undefined)?.label ?? "";
+        const writer = label.replace(/^Written by /, "") || "AI";
+        return { ...finalDraft, generationProvenance: provenance("ai", writer) };
+      } catch (error) {
+        console.warn(`[ai] chunked full notes did not pass the final gate (${error instanceof Error ? error.message.slice(0, 140) : "unknown"}); trying single document.`);
+      }
+    }
+  }
   const hostKey = process.env.MANUS_API_KEY?.trim();
   const attempts = writerAttempts(credentials, personalKey, hostKey);
   const ring: Record<string, string[]> = {};
@@ -1083,43 +1175,8 @@ export async function writeCbe(
           groundedBrief.kind === "exam" || groundedBrief.kind === "cat"
             ? examRequestFromBrief(groundedBrief)
             : null;
-        const raw = await retryProviderOnce(() =>
-          callProvider(
-            attempt.provider,
-            key,
-            groundedBrief,
-            buildGenerationPrompt(groundedBrief),
-            timeoutMs,
-          ),
-        );
-        const parsed = parseModelJson(raw);
-        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("The AI reply was not a usable document.");
-        let draft: Record<string, unknown> = parsed as Record<string, unknown>;
-        if (examRequest) {
-          const validated = validateAiExam(parsed, examRequest);
-          if (!validated.ok || !validated.exam)
-            throw new Error(
-              "The AI exam did not pass validation: " + validated.errors.join("; "),
-            );
-          draft = examDraft(groundedBrief, validated.exam);
-        } else if (notesRequest) {
-          const validated = validateAiNotes(parsed, notesRequest);
-          if (!validated.ok || !validated.notes)
-            throw new Error(
-              `The AI notes did not pass validation: ${validated.errors.join("; ")}`,
-            );
-          draft = notesDraft(groundedBrief, validated.notes);
-        }
-        if (!examRequest) {
-          let qualityInput = draft;
-          if (notesRequest) {
-            const { notes: _notes, markdown: _markdown, ...fields } = draft;
-            qualityInput = fields;
-          }
-          requireAiDocumentQuality(groundedBrief, qualityInput);
-        }
-        
-        return JSON.stringify({ ...draft, generationProvenance: provenance("ai", attempt.provider === "manus" ? "Manus AI" : AI_PROVIDER_LABELS[attempt.provider]) });
+        const draft = await draftWithRepair(attempt.provider, key, groundedBrief, timeoutMs, notesRequest, examRequest);
+                return JSON.stringify({ ...draft, generationProvenance: provenance("ai", attempt.provider === "manus" ? "Manus AI" : AI_PROVIDER_LABELS[attempt.provider]) });
       } catch (error) { lastProblem = error instanceof Error ? error.message : String(error); throw error; }
     },
     localFallback: () =>

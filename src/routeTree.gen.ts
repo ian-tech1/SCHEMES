@@ -28,6 +28,7 @@ import { Route as StatusRouteImport } from './routes/status'
 import { Route as StudioRouteImport } from './routes/studio'
 import { Route as TeacherDeskRouteImport } from './routes/teacher-desk'
 import { Route as TermsRouteImport } from './routes/terms'
+import { Route as ToolkitRouteImport } from './routes/toolkit'
 import { Route as UpdatesRouteImport } from './routes/updates'
 import { Route as VariablesRouteImport } from './routes/variables'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
@@ -134,6 +135,11 @@ const TermsRoute = TermsRouteImport.update({
   path: '/terms',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ToolkitRoute = ToolkitRouteImport.update({
+  id: '/toolkit',
+  path: '/toolkit',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const UpdatesRoute = UpdatesRouteImport.update({
   id: '/updates',
   path: '/updates',
@@ -205,6 +211,7 @@ export interface FileRoutesByFullPath {
   '/studio': typeof StudioRoute
   '/teacher-desk': typeof TeacherDeskRoute
   '/terms': typeof TermsRoute
+  '/toolkit': typeof ToolkitRoute
   '/updates': typeof UpdatesRoute
   '/variables': typeof VariablesRoute
   '/api/health': typeof ApiHealthRoute
@@ -235,6 +242,7 @@ export interface FileRoutesByTo {
   '/studio': typeof StudioRoute
   '/teacher-desk': typeof TeacherDeskRoute
   '/terms': typeof TermsRoute
+  '/toolkit': typeof ToolkitRoute
   '/updates': typeof UpdatesRoute
   '/variables': typeof VariablesRoute
   '/api/health': typeof ApiHealthRoute
@@ -267,6 +275,7 @@ export interface FileRoutesById {
   '/studio': typeof StudioRoute
   '/teacher-desk': typeof TeacherDeskRoute
   '/terms': typeof TermsRoute
+  '/toolkit': typeof ToolkitRoute
   '/updates': typeof UpdatesRoute
   '/variables': typeof VariablesRoute
   '/api/health': typeof ApiHealthRoute
@@ -300,6 +309,7 @@ export interface FileRouteTypes {
     | '/studio'
     | '/teacher-desk'
     | '/terms'
+    | '/toolkit'
     | '/updates'
     | '/variables'
     | '/api/health'
@@ -330,6 +340,7 @@ export interface FileRouteTypes {
     | '/studio'
     | '/teacher-desk'
     | '/terms'
+    | '/toolkit'
     | '/updates'
     | '/variables'
     | '/api/health'
@@ -361,6 +372,7 @@ export interface FileRouteTypes {
     | '/studio'
     | '/teacher-desk'
     | '/terms'
+    | '/toolkit'
     | '/updates'
     | '/variables'
     | '/api/health'
@@ -393,6 +405,7 @@ export interface RootRouteChildren {
   StudioRoute: typeof StudioRoute
   TeacherDeskRoute: typeof TeacherDeskRoute
   TermsRoute: typeof TermsRoute
+  ToolkitRoute: typeof ToolkitRoute
   UpdatesRoute: typeof UpdatesRoute
   VariablesRoute: typeof VariablesRoute
   ApiHealthRoute: typeof ApiHealthRoute
@@ -537,6 +550,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TermsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/toolkit': {
+      id: '/toolkit'
+      path: '/toolkit'
+      fullPath: '/toolkit'
+      preLoaderRoute: typeof ToolkitRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/updates': {
       id: '/updates'
       path: '/updates'
@@ -655,6 +675,7 @@ const rootRouteChildren: RootRouteChildren = {
   StudioRoute: StudioRoute,
   TeacherDeskRoute: TeacherDeskRoute,
   TermsRoute: TermsRoute,
+  ToolkitRoute: ToolkitRoute,
   UpdatesRoute: UpdatesRoute,
   VariablesRoute: VariablesRoute,
   ApiHealthRoute: ApiHealthRoute,
@@ -666,3 +687,12 @@ const rootRouteChildren: RootRouteChildren = {
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
+
+import type { getRouter } from './router.tsx'
+import type { createStart } from '@tanstack/react-start'
+declare module '@tanstack/react-start' {
+  interface Register {
+    ssr: true
+    router: Awaited<ReturnType<typeof getRouter>>
+  }
+}
