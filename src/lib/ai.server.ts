@@ -1047,7 +1047,7 @@ async function draftWithRepair(provider: AiProvider, key: string, brief: Brief, 
     let input = parsed as Record<string, unknown>;
     if (notesRequest && brief.depth === "full") {
       const labels = requestedNoteSubstrands(brief);
-      const expected = brief.chunk && brief.chunk.of > 1 ? 1 : Math.max(1, labels.length);
+      const expected = Math.max(1, labels.length);
       input = repairNotesOutput(input, expected, labels);
     }
     if (examRequest) {
@@ -1147,7 +1147,7 @@ export async function writeCbe(
     if (parts.every(Boolean)) {
       try {
         const merged = mergeNotesChunks(parts as Record<string, unknown>[]);
-        const finalDraft = repairNotesOutput(merged, chunkBriefs.length, requestedNoteSubstrands(groundedBrief));
+        const finalDraft = repairNotesOutput(merged, Array.isArray(merged.sections) ? merged.sections.length : chunkBriefs.length, requestedNoteSubstrands(groundedBrief));
         if (!Array.isArray(finalDraft.mixedRevisionTest) || finalDraft.mixedRevisionTest.length < 6) finalDraft.mixedRevisionTest = (parts[0] as Record<string, unknown>).mixedRevisionTest; requireAiDocumentQuality(groundedBrief, finalDraft);
         const label = (parts[0]?.generationProvenance as GenerationProvenance | undefined)?.label ?? "";
         const writer = label.replace(/^Written by /, "") || "AI";

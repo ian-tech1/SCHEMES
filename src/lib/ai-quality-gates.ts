@@ -35,7 +35,7 @@ export function requestedNoteSubstrands(brief: Brief): string[] {
 
 function answerChecks(brief: Brief, output: Record<string, unknown>): string[] {
   if (brief.kind === "notes") {
-    const expectedSections = brief.depth === "summary" ? 2 : Math.max(1, (brief.chunk && brief.chunk.of > 1 ? 1 : requestedNoteSubstrands(brief).length));
+    const expectedSections = brief.depth === "summary" ? 2 : Math.max(1, requestedNoteSubstrands(brief).length);
     const minimum = brief.depth === "summary" ? 3 : 8;
     const maximum = brief.depth === "summary" ? 3 : Math.max(8, expectedSections * 12);
     const practice = list(output, "tryThis").filter((item) => text(item));
@@ -66,7 +66,7 @@ function structureChecks(brief: Brief, output: Record<string, unknown>): string[
   if (brief.kind === "notes") {
     const sections = list(output, "sections").map(record).filter((item): item is Record<string, unknown> => Boolean(item));
     const vocabulary = list(output, "vocabulary");
-    const expectedSections = brief.depth === "summary" ? 2 : Math.max(1, (brief.chunk && brief.chunk.of > 1 ? 1 : requestedNoteSubstrands(brief).length));
+    const expectedSections = brief.depth === "summary" ? 2 : Math.max(1, requestedNoteSubstrands(brief).length);
     const expectedVocabulary = brief.depth === "summary" ? 4 : 8;
     const failures: string[] = [];
     if (text(output.summary).length < 40) failures.push("Notes need a meaningful topic summary of at least 40 characters.");
@@ -86,7 +86,7 @@ function structureChecks(brief: Brief, output: Record<string, unknown>): string[
     if (thin.length) failures.push(`${thin.length} full-note section(s) need at least four labelled teaching blocks.`);
     if (noWorkedExamples.length) failures.push(`${noWorkedExamples.length} full-note section(s) need at least four worked examples.`);
     if (false) failures.push("Full notes need a meaningful prerequisite recap.");
-    const expectedPractice = Math.max(1, (brief.chunk && brief.chunk.of > 1 ? 1 : requestedNoteSubstrands(brief).length)) * 12;
+    const expectedPractice = Math.max(1, requestedNoteSubstrands(brief).length) * 12;
     if (list(output, "tryThis").filter((item) => text(item)).length !== expectedPractice && list(output, "tryThis").length !== 8) failures.push(`Full notes need exactly twelve exercise questions per subtopic (${expectedPractice} total).`);
     if (list(output, "answerKey").filter((item) => text(item)).length !== expectedPractice && list(output, "answerKey").length !== 8) failures.push("Full notes need a complete worked answer key for every exercise question.");
       if (list(output, "mistakes").filter((item) => text(item)).length < 4) failures.push("Full notes need at least four topic-specific mistakes with corrections.");
@@ -178,7 +178,7 @@ function auditAiDocumentProduction(brief: Brief, value: unknown): { passed: bool
     { name: "Grade and subject scope", passed: Boolean(brief.grade.trim() && brief.subject.trim() && brief.strand.trim()), detail: "Generation request includes grade, subject, and strand." },
     { name: "No template placeholders or filler", passed: !placeholder && !genericFiller && !repeatedSentence, detail: placeholder ? "Remove placeholder or template text." : genericFiller || repeatedSentence ? "Remove repeated or generic filler sentences; make every section topic-specific." : "No obvious unfinished template placeholders or repeated filler." },
     { name: "Document completeness", passed: structural.length === 0, detail: structural.join(" ") || "Requested sections/rows/questions are present." },
-    { name: "Teaching depth", passed: brief.kind !== "notes" || (list(output, "sections").length >= (brief.depth === "full" ? Math.max(1, (brief.chunk && brief.chunk.of > 1 ? 1 : requestedNoteSubstrands(brief).length)) : 2)), detail: brief.kind === "notes" ? "Notes depth checked for requested mode and selected sub-strands." : "Not a notes document." },
+    { name: "Teaching depth", passed: brief.kind !== "notes" || (list(output, "sections").length >= (brief.depth === "full" ? Math.max(1, requestedNoteSubstrands(brief).length) : 2)), detail: brief.kind === "notes" ? "Notes depth checked for requested mode and selected sub-strands." : "Not a notes document." },
     { name: "Worked practice and answer key", passed: answers.length === 0, detail: answers.join(" ") || (brief.kind === "notes" || brief.kind === "revision" ? "Practice items have matching answers/marking." : "Not an assessment document.") },
     { name: "CBE activity or marking rubric", passed: rubric.length === 0, detail: rubric.join(" ") || "Activities or marking details meet the structural checks." },
     { name: "Official-source honesty", passed: !falselyOfficial, detail: falselyOfficial ? "Generated content must not claim KICD/KNEC issued or approved it." : "No false official-issue/approval claim detected." },
